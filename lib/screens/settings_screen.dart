@@ -1,0 +1,252 @@
+import 'package:flutter/material.dart';
+
+import '../core/settings_controller.dart';
+import '../theme/app_theme.dart';
+import '../widgets/game_dock.dart';
+
+class SettingsScreen extends StatelessWidget {
+  final SettingsController settings;
+
+  const SettingsScreen({super.key, required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('Settings')),
+      body: PaperBackground(
+        child: SafeArea(
+          child: ListenableBuilder(
+            listenable: settings,
+            builder: (context, _) {
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: [
+                  _Section(
+                    title: 'Appearance',
+                    child: _ThemeModeSelector(
+                      mode: settings.themeMode,
+                      onChanged: settings.setThemeMode,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _Section(
+                    title: 'Sound & haptics',
+                    child: Column(
+                      children: [
+                        _SwitchRow(
+                          icon: Icons.volume_up_rounded,
+                          label: 'Sound effects',
+                          value: settings.soundEnabled,
+                          onChanged: settings.setSoundEnabled,
+                        ),
+                        Divider(height: 1, color: context.palette.surfaceLine),
+                        _SwitchRow(
+                          icon: Icons.vibration_rounded,
+                          label: 'Vibration',
+                          value: settings.hapticsEnabled,
+                          onChanged: settings.setHapticsEnabled,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const _Section(
+                    title: 'About',
+                    child: _AboutCard(),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A labelled section: a heading over a rounded surface card holding [child].
+class _Section extends StatelessWidget {
+  final String title;
+  final Widget child;
+
+  const _Section({required this.title, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
+          child: Text(
+            title,
+            style: AppTextStyles.title
+                .copyWith(fontSize: 15, color: context.palette.inkSoft),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: context.palette.surface,
+            borderRadius: AppRadii.cardRadius,
+            border: Border.all(color: context.palette.surfaceLine),
+            boxShadow: kSoftShadow,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+/// System / Light / Dark chooser, styled like the setup player-count selector.
+class _ThemeModeSelector extends StatelessWidget {
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onChanged;
+
+  const _ThemeModeSelector({required this.mode, required this.onChanged});
+
+  static const _options = [
+    (ThemeMode.system, Icons.brightness_auto_rounded, 'System'),
+    (ThemeMode.light, Icons.light_mode_rounded, 'Light'),
+    (ThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          for (final (value, icon, label) in _options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(value),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color:
+                        value == mode ? AppColors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.card - 8),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        icon,
+                        size: 24,
+                        color: value == mode
+                            ? Colors.white
+                            : context.palette.inkSoft,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: value == mode
+                              ? Colors.white
+                              : context.palette.inkSoft,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SwitchRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, color: context.palette.inkSoft, size: 24),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: context.palette.ink,
+              ),
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutCard extends StatelessWidget {
+  const _AboutCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.primary, AppColors.primaryDeep],
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.casino_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Board Games',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: context.palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Ludo & Snakes and Ladders · v1',
+                  style: AppTextStyles.body
+                      .copyWith(fontSize: 13, color: context.palette.inkSoft),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

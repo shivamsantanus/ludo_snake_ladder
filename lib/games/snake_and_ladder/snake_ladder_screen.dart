@@ -1,0 +1,199 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/audio_service.dart';
+import '../../core/game_event.dart';
+import '../../core/game_storage.dart';
+import '../../core/haptics_service.dart';
+import '../../core/models/player.dart';
+import '../../widgets/ad_banner_slot.dart';
+import '../../widgets/dice_widget.dart';
+import '../../widgets/exit_game_dialog.dart';
+import '../../widgets/game_dock.dart';
+import '../../widgets/game_result_view.dart';
+import '../../widgets/turn_banner.dart';
+import 'snake_ladder_board.dart';
+import 'snake_ladder_board_view.dart';
+import 'snake_ladder_game.dart';
+
+class SnakeLadderScreen extends StatefulWidget {
+  final List<Player> players;
+
+  /// A restored in-progress game to resume; null starts a fresh match.
+  final SnakeLadderGame? existingGame;
+
+  const SnakeLadderScreen({
+    super.key,
+    required this.players,
+    this.existingGame,
+  });
+
+  @override
+  State<SnakeLadderScreen> createState() => _SnakeLadderScreenState();
+}
+
+class _SnakeLadderScreenState extends State<SnakeLadderScreen>
+    with WidgetsBindingObserver {
+  late final SnakeLadderGame game;
+  late final StreamSubscription<GameEvent> _audioSub;
+  final GameStorage _storage = GameStorage();
+
+  @override
+  void initState() {
+    super.initState();
+    game = widget.existingGame ?? SnakeLadderGame(widget.players);
+    _audioSub = game.events.listen(_onEvent);
+    game.addListener(_persist);
+    WidgetsBinding.instance.addObserver(this);
+    // Claim the single resume slot immediately, so starting a new game replaces
+    // any older save even before the first roll.
+    _persist();
+    // Play full-screen: hide the status/navigation bars; they reappear when the
+    // player swipes from an edge (immersive "sticky" mode).
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  /// Save at stable points so the match survives a background/kill; clear the
+  /// slot once it's won. Mid-animation states (`isMoving`) are skipped so a
+  /// resumed game never restarts from a half-finished move.
+  void _persist() {
+    if (game.winnerId != null) {
+      _storage.clear();
+    } else if (!game.isMoving) {
+      _storage.save(game.toEnvelope());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Backgrounding is the moment Android may later kill us — save now.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _persist();
+    }
+  }
+
+  void _onEvent(GameEvent event) {
+    // Snake/ladder play as a "whoosh" that lasts the slide/climb: the game set
+    // [tokenAnimDuration] to the span-proportional slide time just before
+    // emitting, so the sound runs exactly as long as the token is moving.
+    if (event == GameEvent.snakeBite || event == GameEvent.ladderClimb) {
+      AudioService.instance.playSlide(event, game.tokenAnimDuration);
+    } else {
+      AudioService.instance.play(event);
+    }
+    HapticsService.instance.feedback(event);
+  }
+
+  /// Guard against a mis-tapped back destroying an in-progress match. A finished
+  /// game (winner shown) exits freely. Returns whether it's OK to leave.
+  Future<bool> _confirmLeave() async {
+    if (game.winnerId != null) return true;
+    return confirmExitGame(
+      context,
+      accent: game.turnManager.currentPlayer.color,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    game.removeListener(_persist);
+    _audioSub.cancel();
+    game.dispose();
+    // Restore the normal system bars for the rest of the app.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  Player _player(String id) => widget.players.firstWhere((p) => p.id == id);
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: game.winnerId != null,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmLeave()) {
+          navigator.pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Snakes & Ladders')),
+        body: PaperBackground(
+          child: ListenableBuilder(
+            listenable: game,
+            builder: (context, _) {
+              if (game.winnerId != null) {
+                final ranked = [...widget.players]..sort((a, b) =>
+                    game.positions[b.id]!.compareTo(game.positions[a.id]!));
+                final winner = _player(game.winnerId!);
+                return GameResultView(
+                  winnerName: winner.name,
+                  accent: winner.color,
+                  standings: [
+                    for (int i = 0; i < ranked.length; i++)
+                      ResultStanding(
+                        rank: i + 1,
+                        name: ranked[i].name,
+                        color: ranked[i].color,
+                        detail: game.positions[ranked[i].id] == boardSize
+                            ? 'Finished'
+                            : 'Square ${game.positions[ranked[i].id]}',
+                        isWinner: ranked[i].id == game.winnerId,
+                      ),
+                  ],
+                  onRematch: game.reset,
+                  onBackToMenu: () => Navigator.of(context).pop(),
+                );
+              }
+              final player = game.turnManager.currentPlayer;
+              final inHouse = (game.positions[player.id] ?? 0) == 0;
+              return Column(
+                children: [
+                  const AdBannerSlot(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: TurnBanner(
+                      text: inHouse
+                          ? "${player.name}: roll a 1 to start"
+                          : "${player.name}'s turn",
+                      accent: player.color,
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Center(
+                        child: SnakeLadderBoardView(
+                          positions: game.positions,
+                          players: widget.players,
+                          snakes: game.snakes,
+                          ladders: game.ladders,
+                          moveDuration: game.tokenAnimDuration,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GameDock(
+                    child: DiceWidget(
+                      value: game.lastRoll,
+                      accent: player.color,
+                      onRoll: game.isMoving ? null : game.rollAndMove,
+                      autoRollAfter: const Duration(seconds: 5),
+                      size: 64,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

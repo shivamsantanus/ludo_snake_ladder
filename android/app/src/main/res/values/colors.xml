@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm paper background for the native launch screen (light). -->
+    <color name="splash_bg">#F6F3EA</color>
+</resources>

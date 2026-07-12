@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand dice mark shown on the native launch background. Matches the in-app
+     splash / home brand (amber rounded die with a five-pip face). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded die body -->
+    <path
+        android:fillColor="#B5763A"
+        android:pathData="M38,24 L70,24 Q84,24 84,38 L84,70 Q84,84 70,84 L38,84 Q24,84 24,70 L24,38 Q24,24 38,24 Z" />
+    <!-- Five pips -->
+    <path android:fillColor="#FFFFFF" android:pathData="M32.5,38 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M64.5,38 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48.5,54 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M32.5,70 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M64.5,70 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+</vector>
