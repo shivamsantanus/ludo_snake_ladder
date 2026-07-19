@@ -94,9 +94,9 @@ adb devices                                                   # list running dev
 adb -s emulator-5554 exec-out screencap -p > shot.png         # screenshot to file
 adb -s emulator-5554 shell input keyevent KEYCODE_HOME        # go home
 adb -s emulator-5554 shell input keyevent 4                   # back
-adb -s emulator-5554 shell am force-stop com.example.ludo_snake_ladder   # kill app
+adb -s emulator-5554 shell am force-stop com.tristech.boardgames   # kill app
 # cold-launch the app (fresh process — good for seeing the splash):
-adb -s emulator-5554 shell monkey -p com.example.ludo_snake_ladder -c android.intent.category.LAUNCHER 1
+adb -s emulator-5554 shell monkey -p com.tristech.boardgames -c android.intent.category.LAUNCHER 1
 ```
 
 Wait for a freshly-booted emulator to be ready before driving it:
@@ -111,7 +111,7 @@ adb -s emulator-5554 shell getprop sys.boot_completed   # prints 1 when ready
 
 ## App identity (current values)
 
-- **Package id:** `com.example.ludo_snake_ladder`
+- **Package id:** `com.tristech.boardgames`
 - **Display name:** `Board Games` (`android/app/src/main/AndroidManifest.xml`
   → `android:label`)
 - **Launcher icon:** plugin-free adaptive icon —

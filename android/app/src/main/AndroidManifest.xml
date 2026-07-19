@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for loading ads over the network (release builds strip the
+         debug manifest's implicit INTERNET permission). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Board Games"
         android:name="${applicationName}"
@@ -26,6 +29,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- AdMob application ID — the real "Board Games" (Android) app ID from
+             our AdMob account. Test *ad units* still serve fine under it, so
+             debug builds (which use test unit IDs) are unaffected. Required: the
+             app crashes on MobileAds init if this meta-data is missing.
+             (Google's test app ID is ca-app-pub-3940256099942544~3347511713.) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-6089854441357564~6251788973"/>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

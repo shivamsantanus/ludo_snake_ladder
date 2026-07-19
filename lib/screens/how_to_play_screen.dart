@@ -35,8 +35,8 @@ class HowToPlayScreen extends StatelessWidget {
     _Rule(
       icon: Icons.casino_rounded,
       title: 'A 6 rolls again',
-      body: 'Rolling a 6 earns you an extra roll. But roll three 6s in a '
-          'row and your turn is forfeited — nothing moves.',
+      body: 'Rolling a 6 earns you an extra roll — however many 6s you '
+          'roll in a row, you keep going.',
     ),
     _Rule(
       icon: Icons.route_rounded,

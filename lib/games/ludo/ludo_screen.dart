@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/ads_service.dart';
 import '../../core/audio_service.dart';
 import '../../core/game_event.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
-import '../../widgets/ad_banner_slot.dart';
+import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_dock.dart';
@@ -38,13 +39,19 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
 
+  // Fires the post-match interstitial once per finished match (the game notifies
+  // many times after a win); re-armed when a rematch clears the winner.
+  bool _matchEndAdShown = false;
+
   @override
   void initState() {
     super.initState();
     game = widget.existingGame ?? LudoGame(widget.players);
     _audioSub = game.events.listen(_onEvent);
-    game.addListener(_persist);
+    game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
+    // A match is starting — get a post-match interstitial ready.
+    AdsService.instance.loadInterstitial();
     // Claim the single resume slot immediately, so starting a new game replaces
     // any older save even before the first roll.
     _persist();
@@ -60,8 +67,22 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   void _persist() {
     if (game.winnerId != null) {
       _storage.clear();
-    } else if (!game.isResolving && game.movableTokens.isEmpty) {
+    } else if (!game.isResolving && !game.isAnimating && game.movableTokens.isEmpty) {
       _storage.save(game.toEnvelope());
+    }
+  }
+
+  /// Game-state listener: persist, and fire the one-per-match interstitial the
+  /// moment a winner is decided (it shows full-screen over the results view).
+  void _onGameChanged() {
+    _persist();
+    if (game.winnerId != null) {
+      if (!_matchEndAdShown) {
+        _matchEndAdShown = true;
+        AdsService.instance.maybeShowInterstitial();
+      }
+    } else {
+      _matchEndAdShown = false; // rematch/reset re-arms it
     }
   }
 
@@ -88,7 +109,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    game.removeListener(_persist);
+    game.removeListener(_onGameChanged);
     _audioSub.cancel();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
@@ -136,36 +157,9 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                 );
               }
 
-              // Whose turn is shown by the blinking house on the board, so we
-              // don't repeat it in a banner. We still surface the game message for
-              // eventful states (choose a token, no valid move, extra turn, etc.),
-              // but not the plain "…'s turn — roll the dice" prompt.
-              final defaultPrompt =
-                  "${game.currentPlayer.name}'s turn — roll the dice";
-              final eventMessage =
-                  game.message == defaultPrompt ? null : game.message;
-
               return Column(
                 children: [
-                  const AdBannerSlot(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                    child: SizedBox(
-                      height: 28,
-                      child: Center(
-                        child: eventMessage == null
-                            ? null
-                            : Text(
-                                eventMessage,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: game.currentColor.color,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
+                  const BannerAdSlot(),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -183,11 +177,13 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                     child: DiceWidget(
                       value: game.lastRoll,
                       accent: game.currentColor.color,
-                      onRoll: game.movableTokens.isEmpty && !game.isResolving
+                      onRoll: game.movableTokens.isEmpty &&
+                              !game.isResolving &&
+                              !game.isAnimating
                           ? game.rollDice
                           : null,
                       autoRollAfter: const Duration(seconds: 5),
-                      size: 64,
+                      size: 54,
                     ),
                   ),
                 ],

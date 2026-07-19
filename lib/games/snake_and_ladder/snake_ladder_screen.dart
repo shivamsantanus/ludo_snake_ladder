@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/ads_service.dart';
 import '../../core/audio_service.dart';
 import '../../core/game_event.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
-import '../../widgets/ad_banner_slot.dart';
+import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_dock.dart';
@@ -40,13 +41,19 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
 
+  // Fires the post-match interstitial once per finished match (the game notifies
+  // many times after a win); re-armed when a rematch clears the winner.
+  bool _matchEndAdShown = false;
+
   @override
   void initState() {
     super.initState();
     game = widget.existingGame ?? SnakeLadderGame(widget.players);
     _audioSub = game.events.listen(_onEvent);
-    game.addListener(_persist);
+    game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
+    // A match is starting — get a post-match interstitial ready.
+    AdsService.instance.loadInterstitial();
     // Claim the single resume slot immediately, so starting a new game replaces
     // any older save even before the first roll.
     _persist();
@@ -63,6 +70,20 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       _storage.clear();
     } else if (!game.isMoving) {
       _storage.save(game.toEnvelope());
+    }
+  }
+
+  /// Game-state listener: persist, and fire the one-per-match interstitial the
+  /// moment a winner is decided (it shows full-screen over the results view).
+  void _onGameChanged() {
+    _persist();
+    if (game.winnerId != null) {
+      if (!_matchEndAdShown) {
+        _matchEndAdShown = true;
+        AdsService.instance.maybeShowInterstitial();
+      }
+    } else {
+      _matchEndAdShown = false; // rematch/reset re-arms it
     }
   }
 
@@ -100,7 +121,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    game.removeListener(_persist);
+    game.removeListener(_onGameChanged);
     _audioSub.cancel();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
@@ -154,7 +175,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
               final inHouse = (game.positions[player.id] ?? 0) == 0;
               return Column(
                 children: [
-                  const AdBannerSlot(),
+                  const BannerAdSlot(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: TurnBanner(
@@ -185,7 +206,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                       accent: player.color,
                       onRoll: game.isMoving ? null : game.rollAndMove,
                       autoRollAfter: const Duration(seconds: 5),
-                      size: 64,
+                      size: 54,
                     ),
                   ),
                 ],

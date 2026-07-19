@@ -83,8 +83,9 @@ void main() {
 
     // There is no separate roll button anymore.
     expect(find.byType(ElevatedButton), findsNothing);
-    // At rest, no roll yet: shows a resting "1" (one pip), never a blank face.
-    expect(pipCount(), 1);
+    // At rest before the first roll ([value] 0): a blank face (no pips) — a
+    // clear "not rolled yet" state.
+    expect(pipCount(), 0);
 
     await tester.tap(dice);
     await tester.pump(); // start animation
@@ -176,14 +177,15 @@ void main() {
   });
 
   testWidgets('shows the countdown ring only while armed', (tester) async {
-    final ring = find.byType(CircularProgressIndicator);
+    final ring = find.byKey(const ValueKey('dice-timer-ring'));
 
-    // Armed: auto-roll on and a roll is legal → ring is visible.
+    // Armed: auto-roll on and a roll is legal → the countdown ring is present.
     await tester.pumpWidget(_harness(
       nextValue: () => 4,
       autoRollAfter: const Duration(seconds: 5),
       maxRolls: 1,
     ));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(ring, findsOneWidget);
 
     // Tapping disarms the die (maxRolls reached → onRoll null): ring gone.
@@ -194,7 +196,7 @@ void main() {
 
   testWidgets('no countdown ring when auto-roll is off', (tester) async {
     await tester.pumpWidget(_harness(nextValue: () => 4)); // no autoRollAfter
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('dice-timer-ring')), findsNothing);
   });
 
   testWidgets('no auto-roll when a move is pending (null onRoll)',

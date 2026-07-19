@@ -1,4 +1,4 @@
-package com.example.ludo_snake_ladder
+package com.tristech.boardgames
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/ads_service.dart';
 import 'core/audio_service.dart';
 import 'core/haptics_service.dart';
 import 'core/settings_controller.dart';
@@ -12,6 +13,9 @@ void main() {
   final settings = SettingsController();
   AudioService.instance.configure(settings);
   HapticsService.instance.configure(settings);
+  // Fire-and-forget: initializes the Mobile Ads SDK on Android/iOS (no-op
+  // elsewhere) so banners can load. Not awaited — the UI shouldn't wait on it.
+  AdsService.instance.initialize();
   runApp(LudoSnakeLadderApp(settings: settings));
 }
 

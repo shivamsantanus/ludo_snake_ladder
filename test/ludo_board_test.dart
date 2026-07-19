@@ -49,8 +49,49 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.text('1').first);
+    // Tokens are unnumbered (a star, not a digit), so target the movable piece
+    // by its stable board key: player 'a' is seat 0 → LudoColor.red, token 0.
+    await tester.tap(find.byKey(const ValueKey('red-0')));
     expect(tapped, isNotNull);
     expect(tapped!.id, 0);
+  });
+
+  testWidgets('different colours on a safe cell fan out (each stays visible)',
+      (tester) async {
+    final game = LudoGame(players); // seat 0 = red, seat 1 = green
+
+    // Land red-0 and green-0 on the SAME safe shared cell (index 8):
+    //   red   start 0  → steps 9  → (0+9-1)%52 = 8
+    //   green start 13 → steps 48 → (13+48-1)%52 = 8
+    assert(safeCells.contains(8));
+    game.tokens['a']![0].steps = 9;
+    game.tokens['b']![0].steps = 48;
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: LudoBoard(game: game, onTokenTap: (_) {})),
+    ));
+
+    // Fanned → the two pieces sit at different positions so both are visible.
+    final red = tester.getCenter(find.byKey(const ValueKey('red-0')));
+    final green = tester.getCenter(find.byKey(const ValueKey('green-0')));
+    expect(red, isNot(green));
+  });
+
+  testWidgets('same colour sharing a cell stays stacked (one spot)',
+      (tester) async {
+    final game = LudoGame(players);
+
+    // Two RED tokens on the same safe cell (index 8): only one colour, so they
+    // stack rather than fan.
+    game.tokens['a']![0].steps = 9; // red → index 8
+    game.tokens['a']![1].steps = 9; // red → index 8
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: LudoBoard(game: game, onTokenTap: (_) {})),
+    ));
+
+    final a = tester.getCenter(find.byKey(const ValueKey('red-0')));
+    final b = tester.getCenter(find.byKey(const ValueKey('red-1')));
+    expect(a, b);
   });
 }

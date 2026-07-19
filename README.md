@@ -49,7 +49,7 @@ launcher icon/name, and `flutter install` vs `flutter run`.
 - Ludo's rules are fully classic: 4 tokens per player, roll a 6 to leave the
   yard, captures on non-safe cells send a token back to the yard, an exact
   roll is needed to reach home, and rolling a 6 (or landing a capture) grants
-  an extra turn, with three 6s in a row forfeiting the turn.
+  an extra turn — a 6 always rolls again, however many come up in a row.
 - The Ludo board is rendered as a schematic list of each player's tokens and
   their status rather than the classic pixel-perfect cross board — the logic
   is solid; the visual board is the natural next thing to upgrade once you

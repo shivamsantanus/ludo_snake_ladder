@@ -129,16 +129,20 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final allTokens = [
+    // Paint order = z-order (later widgets sit on top). The current player's
+    // pieces render LAST so a piece that's crossing over — or capturing — one on
+    // the same cell sits ABOVE it, instead of the two fanning out to share the
+    // cell. A stable tiebreak keeps the rest of the ordering flicker-free.
+    final currentColor = widget.game.currentColor;
+    final ordered = [
       for (final list in widget.game.tokens.values) ...list,
-    ];
-
-    // Group tokens that share a cell so they can be fanned out.
-    final byCell = <String, List<LudoToken>>{};
-    for (final t in allTokens) {
-      final c = _centerFor(t);
-      byCell.putIfAbsent('${c.dx},${c.dy}', () => []).add(t);
-    }
+    ]..sort((a, b) {
+        final aCur = a.color == currentColor ? 1 : 0;
+        final bCur = b.color == currentColor ? 1 : 0;
+        if (aCur != bCur) return aCur - bCur;
+        final byColor = a.color.index.compareTo(b.color.index);
+        return byColor != 0 ? byColor : a.id.compareTo(b.id);
+      });
 
     return AspectRatio(
       aspectRatio: 1,
@@ -147,59 +151,103 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
           final side = math.min(constraints.maxWidth, constraints.maxHeight);
           final cell = side / LudoBoard._grid;
 
-          final tokenWidgets = <Widget>[];
+          // Exception to plain stacking: on a SAFE shared cell (a star, where
+          // pieces can't capture) tokens of DIFFERENT colours legitimately rest
+          // together — stacking would hide a player's piece under another's, so
+          // there we fan them out (each colour visible). Everywhere else a
+          // shared cell is transient or single-colour, so it just stacks.
+          final byCell = <String, List<LudoToken>>{};
+          for (final t in ordered) {
+            final c = _centerFor(t);
+            byCell.putIfAbsent('${c.dx},${c.dy}', () => []).add(t);
+          }
+          final fanOffset = <LudoToken, Offset>{};
+          final fannedSize = <LudoToken, double>{};
           byCell.forEach((_, group) {
-            for (var i = 0; i < group.length; i++) {
-              final token = group[i];
-              final c = _centerFor(token);
-              final centerX = c.dx * cell;
-              final centerY = c.dy * cell;
-
-              // Fan out overlapping tokens around a small circle.
-              var dx = 0.0, dy = 0.0;
-              if (group.length > 1) {
-                final angle = (2 * math.pi * i) / group.length;
-                dx = math.cos(angle) * cell * 0.2;
-                dy = math.sin(angle) * cell * 0.2;
+            final si = group.first.sharedIndex;
+            final onSafeCell = si != null && safeCells.contains(si);
+            final colours = group.map((t) => t.color).toSet();
+            if (onSafeCell && colours.length > 1) {
+              // Stable slot order (colour, then id) so fan positions don't jump
+              // when the z-order re-sorts on a turn change.
+              final slots = [...group]..sort((a, b) {
+                  final c = a.color.index.compareTo(b.color.index);
+                  return c != 0 ? c : a.id.compareTo(b.id);
+                });
+              for (var i = 0; i < slots.length; i++) {
+                final angle = (2 * math.pi * i) / slots.length - math.pi / 2;
+                fanOffset[slots[i]] =
+                    Offset(math.cos(angle), math.sin(angle)) * (cell * 0.26);
+                fannedSize[slots[i]] = cell * 0.46;
               }
-
-              final size = cell * 0.66;
-              final movable = widget.game.movableTokens.contains(token);
-              // Keyed + AnimatedPositioned so a token glides to its new cell
-              // when the model moves it, instead of snapping there.
-              tokenWidgets.add(AnimatedPositioned(
-                key: ValueKey('${token.color.name}-${token.id}'),
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
-                left: centerX + dx - size / 2,
-                top: centerY + dy - size / 2,
-                width: size,
-                height: size,
-                child: _TokenPiece(
-                  token: token,
-                  movable: movable,
-                  onTap: movable ? () => widget.onTokenTap(token) : null,
-                ),
-              ));
             }
           });
+
+          // Default: a token nearly fills its cell; tokens sharing a (non-safe)
+          // cell simply stack, top one covering the rest.
+          const defaultDisc = 0.72;
+          final tokenWidgets = <Widget>[];
+          for (final token in ordered) {
+            final c = _centerFor(token);
+            final off = fanOffset[token] ?? Offset.zero;
+            final centerX = c.dx * cell + off.dx;
+            final centerY = c.dy * cell + off.dy;
+            final discSize = fannedSize[token] ?? cell * defaultDisc;
+
+            final movable = widget.game.movableTokens.contains(token);
+            // The disc stays the SAME size whether or not a token is movable
+            // (no shrink-on-6). A movable token just reserves a margin of extra
+            // space around the disc so its rotating "ready" border can sit
+            // *outside* the disc rather than on top of it.
+            final boxSize = movable ? discSize * 1.34 : discSize;
+            // Keyed + AnimatedPositioned so a token glides to its new cell when
+            // the model moves it, instead of snapping there. The model advances
+            // `steps` one cell at a time per move (see LudoGame._moveToken), so
+            // this only ever animates a single hop; the duration is kept shorter
+            // than that per-hop pause so each hop settles before the next
+            // begins. It also animates the box grow/shrink as a token gains or
+            // loses the ready border, or joins/leaves a safe-cell fan.
+            tokenWidgets.add(AnimatedPositioned(
+              key: ValueKey('${token.color.name}-${token.id}'),
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              left: centerX - boxSize / 2,
+              top: centerY - boxSize / 2,
+              width: boxSize,
+              height: boxSize,
+              child: _TokenPiece(
+                token: token,
+                movable: movable,
+                discSize: discSize,
+                steps: token.steps,
+                onTap: movable ? () => widget.onTokenTap(token) : null,
+              ),
+            ));
+          }
 
           return SizedBox(
             width: side,
             height: side,
             child: Stack(
               children: [
-                AnimatedBuilder(
-                  animation: _blink,
-                  builder: (context, _) => CustomPaint(
-                    size: Size(side, side),
-                    painter: _BoardPainter(
-                      activeColor: widget.activeColor,
-                      glow: _blink.value,
-                      names: {
-                        for (final p in widget.game.players)
-                          widget.game.playerColors[p.id]!: p.name,
-                      },
+                // Isolate the static board in its own layer, same fix as the
+                // Snake & Ladder board: without it the CustomPaint layer is
+                // shared with the AnimatedPositioned tokens, and a moved
+                // token's old cell isn't cleared — leaving a bare number
+                // "ghost" behind.
+                RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: _blink,
+                    builder: (context, _) => CustomPaint(
+                      size: Size(side, side),
+                      painter: _BoardPainter(
+                        activeColor: widget.activeColor,
+                        glow: _blink.value,
+                        names: {
+                          for (final p in widget.game.players)
+                            widget.game.playerColors[p.id]!: p.name,
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -213,105 +261,273 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
   }
 }
 
-/// A single token piece: a glossy 3D-looking disc. Movable tokens pulse with
-/// an outer glow so it's obvious which pieces can be tapped this turn.
+/// A single token piece: a glossy 3D-looking disc with a white star centred in
+/// the middle (pieces are unnumbered, like real Ludo tokens).
+///
+/// A token that is **ready to move this turn** (the current player has rolled
+/// and this piece can legally play the roll) gets a dashed ring that spins
+/// around it, sitting *outside* the disc as a border — so the player can see at
+/// a glance which pieces they may tap. It fades + grows in when the token
+/// becomes movable ("it arrives"), then rotates continuously until the choice
+/// is made. A resting / non-movable token is just the plain disc, no border.
+///
+/// [discSize] is the diameter of the coloured disc itself; the widget's box may
+/// be larger (the board reserves a margin for the spinning border on movable
+/// tokens), so the disc is always centred and the border is drawn in that
+/// margin — the disc never shrinks when a token becomes movable.
+///
+/// Every piece sits on a soft contact shadow (a radial-gradient ellipse, NOT a
+/// blurred `BoxShadow`, so it can't raster-cache and strand as a ghost) for a
+/// little depth. Each forward cell-hop (detected via a change in [steps]) also
+/// lifts the disc in a small arc while the shadow shrinks beneath it, so a move
+/// reads as the piece physically hopping from cell to cell.
 class _TokenPiece extends StatefulWidget {
   final LudoToken token;
   final bool movable;
+  final double discSize;
+
+  /// The token's current `steps`; a forward change triggers the hop arc.
+  final int steps;
   final VoidCallback? onTap;
 
-  const _TokenPiece({required this.token, required this.movable, this.onTap});
+  const _TokenPiece({
+    required this.token,
+    required this.movable,
+    required this.discSize,
+    required this.steps,
+    this.onTap,
+  });
 
   @override
   State<_TokenPiece> createState() => _TokenPieceState();
 }
 
-class _TokenPieceState extends State<_TokenPiece> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
+class _TokenPieceState extends State<_TokenPiece>
+    with TickerProviderStateMixin {
+  // One slow revolution of the ready border.
+  late final AnimationController _spin;
+  // The border's "arrival": fade + grow in over a beat when it appears.
+  late final AnimationController _enter;
+  // A single up-and-down arc, played once per forward cell-hop.
+  late final AnimationController _hop;
 
   @override
   void initState() {
     super.initState();
-    if (widget.movable) _pulse.repeat(reverse: true);
+    // Created eagerly (not lazily) so dispose() never triggers their first
+    // access — instantiating a controller during teardown looks up a
+    // deactivated ancestor and throws.
+    _spin = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    );
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    // Roughly the board's per-hop glide, so the arc peaks mid-hop and lands as
+    // the piece arrives at the next cell.
+    _hop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    if (widget.movable) {
+      _spin.repeat();
+      _enter.value = 1; // already-movable on first build: no entrance flourish
+    }
   }
 
   @override
-  void didUpdateWidget(covariant _TokenPiece oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.movable && !_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
-    } else if (!widget.movable && _pulse.isAnimating) {
-      _pulse.stop();
-      _pulse.value = 0;
+  void didUpdateWidget(covariant _TokenPiece old) {
+    super.didUpdateWidget(old);
+    if (widget.movable && !old.movable) {
+      _spin.repeat();
+      _enter.forward(from: 0); // just became ready → the border arrives
+    } else if (!widget.movable && old.movable) {
+      _spin.stop();
+      _spin.value = 0;
+      _enter.value = 0;
+    }
+    // A forward hop (steps went up by one) → arc up and back down. Retreats
+    // (capture, steps decreasing) zip back fast and are left unarced.
+    if (widget.steps > old.steps) {
+      _hop.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
-    _pulse.dispose();
+    _spin.dispose();
+    _enter.dispose();
+    _hop.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final base = widget.token.color.color;
+    final token = widget.token;
+    final discSize = widget.discSize;
+    final base = token.color.color;
     final highlight = Color.lerp(base, Colors.white, 0.55)!;
     final shade = Color.lerp(base, Colors.black, 0.28)!;
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _pulse,
+    // The glossy disc + a centred white star (tokens are unnumbered, like real
+    // Ludo pieces), at a fixed size. Built once and reused every animation frame
+    // so the rotating border never rebuilds it.
+    final disc = SizedBox(
+      width: discSize,
+      height: discSize,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(-0.35, -0.4),
+            radius: 0.95,
+            colors: [highlight, base, shade],
+            stops: const [0.0, 0.55, 1.0],
+          ),
+          shape: BoxShape.circle,
+          // No blurred BoxShadow here: a blurred sublayer on a widget that
+          // glides via AnimatedPositioned can get raster-cached and stranded,
+          // leaving a fuzzy grey "ghost" at the token's old cell.
+        ),
+        alignment: Alignment.center,
+        // A plain (unblurred) white star — no shadow, same ghost reason.
+        child: Icon(
+          Icons.star_rounded,
+          color: Colors.white,
+          size: discSize * 0.62,
+        ),
+      ),
+    );
+
+    // The piece: the disc, plus (when ready) the spinning dashed border painted
+    // in the box's margin around it.
+    Widget piece = disc;
+    if (widget.movable) {
+      final ringColor = Color.lerp(base, Colors.black, 0.35)!;
+      piece = AnimatedBuilder(
+        animation: Listenable.merge([_spin, _enter]),
         builder: (context, child) {
-          final t = _pulse.value; // 0..1
-          return Container(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-0.35, -0.4),
-                radius: 0.95,
-                colors: [highlight, base, shade],
-                stops: const [0.0, 0.55, 1.0],
-              ),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: widget.movable ? Colors.white : Colors.white70,
-                width: widget.movable ? 3 : 2,
-              ),
-              boxShadow: [
-                const BoxShadow(color: Colors.black45, blurRadius: 3, offset: Offset(0, 2)),
-                if (widget.movable)
-                  BoxShadow(
-                    color: base.withValues(alpha: 0.35 + 0.45 * t),
-                    blurRadius: 6 + 10 * t,
-                    spreadRadius: 1 + 2 * t,
-                  ),
-              ],
+          final enter = Curves.easeOut.transform(_enter.value);
+          return CustomPaint(
+            // Solid stroke arcs (no blur / maskFilter), so this never
+            // raster-caches and strands like the old blurred shadow did while a
+            // token glides via AnimatedPositioned.
+            foregroundPainter: _ReadyBorderPainter(
+              color: ringColor.withValues(alpha: enter),
+              discSize: discSize,
+              strokeWidth: discSize * 0.09,
+              rotation: _spin.value * 2 * math.pi,
+              scaleIn: 0.85 + 0.15 * enter,
             ),
             child: child,
           );
         },
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: Text(
-                '${widget.token.id + 1}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  shadows: [Shadow(color: Colors.black54, blurRadius: 2)],
+        child: Center(child: disc),
+      );
+    }
+
+    // Contact shadow + hop arc, wrapping the piece. The shadow is a soft
+    // radial-gradient ellipse (no blur filter → ghost-safe) sitting just under
+    // the disc; during a hop the disc lifts and the shadow shrinks/fades.
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: AnimatedBuilder(
+        animation: _hop,
+        builder: (context, child) {
+          final h = math.sin(math.pi * _hop.value); // 0 → 1 → 0 over the hop
+          return Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              Transform.translate(
+                offset: Offset(0, discSize * 0.44),
+                child: Opacity(
+                  opacity: 1 - 0.5 * h,
+                  child: Transform.scale(
+                    scaleX: 1 - 0.28 * h,
+                    scaleY: 1 - 0.5 * h,
+                    child: SizedBox(
+                      width: discSize * 0.9,
+                      height: discSize * 0.34,
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [Color(0x47000000), Color(0x00000000)],
+                            stops: [0.1, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
+              Transform.translate(
+                offset: Offset(0, -discSize * 0.34 * h),
+                child: child,
+              ),
+            ],
+          );
+        },
+        child: piece,
       ),
     );
   }
+}
+
+/// Paints a dashed circular border just *outside* the token disc — a ring of
+/// arc segments in [color] whose whole pattern is offset by [rotation] radians,
+/// so the caller can spin it. The disc is [discSize] across and centred in the
+/// (larger) paint box; the border is drawn in the margin around it. Solid
+/// stroke arcs only (no blur), so it's safe on a widget that glides via
+/// AnimatedPositioned (see the ghost note on [_TokenPiece]).
+class _ReadyBorderPainter extends CustomPainter {
+  final Color color;
+  final double discSize;
+  final double strokeWidth;
+  final double rotation;
+
+  /// 0..1 entrance scale — the border eases outward from the disc as it arrives.
+  final double scaleIn;
+
+  /// Number of dashes around the border.
+  static const int _dashes = 9;
+
+  _ReadyBorderPainter({
+    required this.color,
+    required this.discSize,
+    required this.strokeWidth,
+    this.rotation = 0,
+    this.scaleIn = 1,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    // Sit the border just outside the disc edge, easing outward as it arrives.
+    final gap = strokeWidth * 0.9;
+    final ringRadius = (discSize / 2 + gap + strokeWidth / 2) * scaleIn;
+    final rect = Rect.fromCircle(center: center, radius: ringRadius);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    const seg = 2 * math.pi / _dashes;
+    const dash = seg * 0.55; // 55% dash, 45% gap
+    for (var i = 0; i < _dashes; i++) {
+      canvas.drawArc(rect, i * seg + rotation, dash, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReadyBorderPainter old) =>
+      old.color != color ||
+      old.discSize != discSize ||
+      old.strokeWidth != strokeWidth ||
+      old.rotation != rotation ||
+      old.scaleIn != scaleIn;
 }
 
 class _BoardPainter extends CustomPainter {

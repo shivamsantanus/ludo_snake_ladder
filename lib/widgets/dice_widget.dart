@@ -12,11 +12,12 @@ import 'package:flutter/material.dart';
 ///
 /// Pass [autoRollAfter] to auto-roll when the player leaves the die untouched:
 /// while the die is armed (rollable and not animating) a countdown runs and, on
-/// expiry, rolls exactly as a tap would. A shrinking ring around the die shows
-/// the time remaining so the player can see it coming (and tap first if they
-/// want). Any change that disarms the die (a tap, a pending move, the turn
-/// ending) resets the countdown, so it only fires on genuine inactivity. Leave
-/// it null to disable auto-roll (no countdown, no ring).
+/// expiry, rolls exactly as a tap would. A circular progress ring around the die
+/// — a visible round track with a coloured arc that depletes — shows the time
+/// remaining so the player can see it coming (and tap first if they want). Any
+/// change that disarms the die (a tap, a pending move, the turn ending) resets
+/// the countdown, so it only fires on genuine inactivity. Leave it null to
+/// disable auto-roll (no countdown ring).
 class DiceWidget extends StatefulWidget {
   final int value;
   final VoidCallback? onRoll;
@@ -52,9 +53,14 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
   late final AnimationController _controller;
 
   /// Drives the auto-roll countdown (duration == [DiceWidget.autoRollAfter]).
-  /// Its 0→1 value both paints the shrinking ring and, on completion, triggers
-  /// the auto-roll. Only ever runs while the die is armed.
+  /// Its 0→1 value both paints the depleting countdown ring and, on completion,
+  /// triggers the auto-roll. Only ever runs while the die is armed.
   late final AnimationController _autoRollController;
+
+  /// Gentle "breathing" pulse while the die is armed and waiting to be rolled,
+  /// so it invites a tap and quietly signals whose turn it is. Repeats
+  /// (reversing) only while armed.
+  late final AnimationController _idle;
 
   final math.Random _rng = math.Random();
 
@@ -66,9 +72,10 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    // Before the first roll [value] is 0, which draws as a blank face. Show a
-    // resting "1" instead so a fresh game never shows an empty die.
-    _face = widget.value == 0 ? 1 : widget.value;
+    // Before the first roll (and after a turn is handed over) [value] is 0,
+    // which draws as a blank "not rolled yet" face — clearer than carrying the
+    // previous player's number into the new player's coloured die.
+    _face = widget.value;
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
@@ -90,6 +97,10 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
         // Countdown elapsed with no tap → roll for the player.
         if (status == AnimationStatus.completed && mounted) _handleRoll();
       });
+    _idle = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
   }
 
   @override
@@ -99,12 +110,13 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     // [value] to 0, or a resumed game supplies a saved roll). Mid-roll the
     // animation owns the face and settles itself, so leave it alone then.
     if (!_rolling && widget.value != oldWidget.value) {
-      setState(() => _face = widget.value == 0 ? 1 : widget.value);
+      setState(() => _face = widget.value);
     }
   }
 
   @override
   void dispose() {
+    _idle.dispose();
     _autoRollController.dispose();
     _controller.dispose();
     super.dispose();
@@ -127,9 +139,14 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       if (!_autoRollController.isAnimating && !_autoRollController.isCompleted) {
         _autoRollController.forward();
       }
+      if (!_idle.isAnimating) _idle.repeat(reverse: true);
     } else {
       if (_autoRollController.isAnimating) _autoRollController.stop();
       if (_autoRollController.value != 0) _autoRollController.value = 0;
+      if (_idle.isAnimating) {
+        _idle.stop();
+        _idle.value = 0;
+      }
     }
   }
 
@@ -163,21 +180,25 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
         ? Colors.black87
         : (faceColor.computeLuminance() > 0.5 ? Colors.black87 : Colors.white);
     final borderColor = accent == null ? Colors.black26 : Color.lerp(accent, Colors.black, 0.2)!;
-    // The countdown ring hugs the die with a little breathing room; everything
-    // scales from [widget.size] so the die can grow without looking off.
     final ringColor = accent ?? Colors.black54;
     final dieSize = widget.size;
-    final ringSize = dieSize + 20;
+    // The ring sits around the die with a little breathing room, so the round
+    // "empty" track is clearly visible.
+    final ringSize = dieSize + 18;
     final die = AnimatedBuilder(
-      animation: _controller,
+      // Rebuilds on the roll wobble AND the idle breathing pulse.
+      animation: Listenable.merge([_controller, _idle]),
       builder: (context, child) {
         final t = _controller.value;
         // Wobble that peaks mid-roll and returns upright at rest.
-        final scale = 1 + 0.18 * math.sin(math.pi * t);
+        final rollScale = 1 + 0.18 * math.sin(math.pi * t);
         final angle = 0.5 * math.pi * math.sin(math.pi * t);
+        // Gentle breathing while armed and idle (adds life; disabled mid-roll).
+        final idleScale =
+            _armed ? 1 + 0.05 * Curves.easeInOut.transform(_idle.value) : 1.0;
         return Transform.rotate(
           angle: angle,
-          child: Transform.scale(scale: scale, child: child),
+          child: Transform.scale(scale: rollScale * idleScale, child: child),
         );
       },
       child: Container(
@@ -192,8 +213,11 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
           ),
           border: Border.all(color: borderColor, width: 1.5),
           borderRadius: BorderRadius.circular(dieSize * 0.19),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(color: Colors.black26, blurRadius: 5, offset: Offset(0, 2)),
+          ],
         ),
+        // Pips (blank when [_face] is 0 — a "roll me" state).
         child: _DiceFace(value: _face, pipColor: pipColor),
       ),
     );
@@ -210,19 +234,19 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Auto-roll countdown: a ring that empties as the timer runs
-                // down. Only while the die is armed (see [_armed]); disarming
-                // winds it back to full and hides it.
+                // Circular countdown: a visible round track with a coloured arc
+                // that depletes as the inactivity timer runs down. Only while
+                // armed; disarming hides it.
                 if (_armed)
                   Positioned.fill(
                     child: AnimatedBuilder(
+                      key: const ValueKey('dice-timer-ring'),
                       animation: _autoRollController,
-                      builder: (context, _) => CircularProgressIndicator(
-                        // 1 → 0 as time elapses, so the arc shrinks away.
-                        value: 1 - _autoRollController.value,
-                        strokeWidth: 3.5,
-                        valueColor: AlwaysStoppedAnimation(ringColor),
-                        backgroundColor: ringColor.withValues(alpha: 0.15),
+                      builder: (context, _) => CustomPaint(
+                        painter: _CountdownRingPainter(
+                          progress: 1 - _autoRollController.value,
+                          color: ringColor,
+                        ),
                       ),
                     ),
                   ),
@@ -243,6 +267,51 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       ],
     );
   }
+}
+
+/// A circular countdown: a faint full-circle track (the visible "empty" round
+/// space) with a coloured arc on top that depletes from a full circle to
+/// nothing as [progress] runs 1 → 0. Starts at 12 o'clock and unwinds clockwise.
+class _CountdownRingPainter extends CustomPainter {
+  /// 1 = full time left (whole ring), 0 = time's up (no arc).
+  final double progress;
+  final Color color;
+
+  _CountdownRingPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.shortestSide * 0.055;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.shortestSide - stroke) / 2;
+
+    // Track — the round empty space, always visible while the ring shows.
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = color.withValues(alpha: 0.2),
+    );
+
+    // Depleting arc.
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CountdownRingPainter old) =>
+      old.progress != progress || old.color != color;
 }
 
 /// Renders a classic die face for [value] (1-6) as pips on a 3x3 grid.

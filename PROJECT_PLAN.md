@@ -6,8 +6,11 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Shared engine: `Player`, `Dice`, `TurnManager` (`lib/core/`)
 - [x] Snakes & Ladders: full rules + real 10x10 boustrophedon grid UI (`lib/games/snake_and_ladder/`)
 - [x] Ludo: full classic rules engine — 4 tokens/player, roll-6-to-leave-yard,
-      captures, safe cells, exact-roll-to-finish, extra turn on 6/capture,
-      three-6s forfeits (`lib/games/ludo/ludo_game.dart`, `ludo_models.dart`)
+      captures, safe cells, exact-roll-to-finish, extra turn on 6/capture
+      (`lib/games/ludo/ludo_game.dart`, `ludo_models.dart`). NOTE (2026-07-18):
+      the old "three 6s in a row forfeits the turn" rule was **removed** — a 6
+      now always rolls again, however many come up in a row (see the rule-change
+      chunk below).
 - [x] Home menu + player setup screens
 - [x] Ludo visual board: real cross-shaped 15x15 board
       (`lib/games/ludo/ludo_board.dart`) positioning tokens from
@@ -104,7 +107,12 @@ Status legend as above: `[ ]` todo · `[~]` in progress · `[x]` done
       KNOWN GAP: on Android 12+ the OS splash shows the *launcher icon*, which
       is still the default Flutter logo — fixed by the launcher-icon swap (see
       "App identity" backlog), not by the window background.
-- [ ] **Phase 7 — How-to-play / rules** (new, optional). Per-game rules cards.
+- [x] **Phase 7 — How-to-play / rules** (`lib/screens/how_to_play_screen.dart`).
+      Per-game rules cards (`_Rule` = icon + title + body), themed, taking a
+      `gameType` so Ludo and S&L each show their own rules. Reachable from the
+      player-setup screen via a help button (`player_setup_screen.dart`
+      `_openHowToPlay`). Test: `test/how_to_play_test.dart`. (Ludo's "a 6 rolls
+      again" card was updated 2026-07-18 to drop the retired three-6s forfeit.)
 
 Progress is tracked by ticking phases above in the same turn as the code lands.
 
@@ -162,11 +170,11 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
     timer is left pending at test end). All tests pass, analyze clean.
   - **VERIFIED on the Redmi (M2004J19C)**: user confirmed the animation/ring look
     good. 5s feels fine so far (revisit / lift into Settings if desired later).
-- CAVEAT (Ludo multi-token): auto-roll only covers the *dice*. After a Ludo roll
-  that leaves >1 movable token, the die goes inert and the player must still tap
-  a token — auto-roll won't pick one (single-choice moves already auto-resolve
-  in `LudoGame`). Auto-selecting a token on timeout would be a separate feature;
-  raise with the user if wanted.
+- CAVEAT (Ludo multi-token) — RESOLVED 2026-07-18: auto-roll originally covered
+  only the *dice*, so a Ludo roll that left >1 movable token still stalled on a
+  tap that might never come. Token auto-pick on timeout now exists — see the
+  "Ludo — auto-pick a token on inactivity" chunk below. (Single-choice moves
+  already auto-resolve in `LudoGame`.)
 
 ### Chunk: Hold the die on a no-move roll before passing turn ✅ done (2026-07-13)
 - Goal (user-requested): when a roll can't move (e.g. a token near the finish
@@ -184,7 +192,9 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
     `rollDice` async; no-move / three-6s-forfeit paths now go through
     `_lingerThenAdvance()` which shows the die + message, holds `noMoveLinger`
     (1300ms, covers the die's ~600ms roll animation + reading time), then
-    advances. New `isResolving` flag blocks a fresh roll during the pause (the
+    advances. (SUPERSEDED 2026-07-18: the three-6s-forfeit rule was removed, so
+    `_lingerThenAdvance` now handles only the no-move case — see the "a 6 always
+    rolls again" chunk.) New `isResolving` flag blocks a fresh roll during the pause (the
     die is disabled in `ludo_screen.dart`; cleared in `reset()`). A 6 with no
     legal move keeps the turn as before (no advance → nothing to linger for).
   - `noMoveLinger` is mutable so tests can zero it; `game_audio_events_test.dart`
@@ -219,31 +229,166 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
     `test/exit_confirmation_test.dart` switched from `pumpAndSettle()` to a
     bounded `_settle()` (pump ~600ms — covers route/dialog transitions, stays
     under the 5s window). Only that test pumps a live game screen. All 32 pass.
-- NOT DONE / see future chunk below: no real ad network is wired — it's a
-  placeholder box.
+- UPDATE (2026-07-13): a real AdMob **banner** is now wired into this slot with
+  test IDs — see the "Real ads via AdMob" chunk below. The placeholder is now the
+  loading/fallback state rather than the only state.
 
-### Chunk: Real ads via AdMob (FUTURE, requested 2026-07-13)
-- Goal: fill the existing top `AdBannerSlot` with a live **banner** ad, and
-  optionally show ONE **interstitial** at a natural break (after a match ends —
-  never mid-game). No other ad formats for now; no mid-game popups.
+### Chunk: Real ads via AdMob — BANNER done (test IDs), 2026-07-13
+- Goal: fill the existing top `AdBannerSlot` with a live **banner** ad.
+  (Interstitial was scoped OUT this round — user chose banner-only; see the
+  future sub-bullet below if it's ever wanted.)
 - Key facts (settled with user): apps use **Google AdMob**, not AdSense (AdSense
   = websites). Banner = a fixed inline space we own → no popup, shows throughout.
-  Interstitial = full-screen but only fires when OUR code triggers it. We control
-  format/placement/timing; Google chooses the creative + handles the auction.
-- Likely shape when scoped:
-  - Add `google_mobile_ads` to `pubspec.yaml`; put the AdMob **app ID** in
-    `AndroidManifest.xml`; `MobileAds.instance.initialize()` in `main.dart`.
-  - A small `lib/core/ads_service.dart` (load/dispose banner + interstitial,
-    respect a future "remove ads" / settings flag). Feed the loaded `AdWidget`
-    into `AdBannerSlot(child: ...)` — the slot already supports it.
-  - Fire an interstitial from the game screens' winner branch (before
-    showing `GameResultView`), rate-limited so it doesn't show every single game.
-  - Use Google **test ad unit IDs** in debug (showing real ads to yourself =
-    policy strike). Real unit IDs from the user's AdMob account for release.
-- BLOCKED ON USER: needs an AdMob account, the app registered, and real app/unit
-  IDs before it can ship. `google_mobile_ads` is a native plugin → same Windows
-  build caveats as audioplayers/vibration (Developer Mode, SDK 36, D:\ caches).
-- Depends on nothing else; the placeholder slot is already in place to host it.
+  We control format/placement; Google chooses the creative + handles the auction.
+- DONE (2026-07-13) — live banner wired end-to-end with Google **test IDs**,
+  **VERIFIED on the Redmi (M2004J19C)**: the top slot of both game screens shows
+  a real AdMob test banner ("Test Ad — This is a 468x60 test ad") in place of the
+  placeholder.
+  - `google_mobile_ads: ^9.0.0` in `pubspec.yaml`. NOTE: started at `^5.2.0` but
+    that resolved to 5.3.1, whose `android/build.gradle` uses `configurations.all`
+    — removed in **Gradle 9** (this project runs Gradle 9.1.0 / AGP 9.0.1), so
+    `assembleDebug` failed at config time. 9.0.0 uses `configurations.any {}` and
+    builds cleanly. If you ever downgrade the Gradle/AGP toolchain, the plugin
+    constraint can move too. Also: 9.0.0 deprecated
+    `AdSize.getAnchoredAdaptiveBannerAdSize` → now using
+    `getLargeAnchoredAdaptiveBannerAdSizeWithOrientation` (same args) in
+    `banner_ad_slot.dart`.
+  - Bumped `minSdk` to `maxOf(flutter.minSdkVersion, 23)` in
+    `android/app/build.gradle.kts` (the plugin requires API 23+).
+  - `AndroidManifest.xml` (main): added the `com.google.android.gms.ads.
+    APPLICATION_ID` meta-data (Google's TEST app id `…~3347511713` — required or
+    init crashes) plus an explicit `INTERNET` permission for release builds.
+  - `MobileAds.instance.initialize()` fired from `main.dart` (unawaited).
+  - New `lib/core/ads_service.dart`: singleton holding platform-/build-aware
+    banner unit IDs (test in debug always; `_releaseBanner*` constants default
+    to the test IDs with a `TODO(ads)` to swap) + an `isSupported` guard
+    (`!kIsWeb && android/iOS`, via `defaultTargetPlatform`) so web/desktop/tests
+    never hit the plugin channel.
+  - New `lib/widgets/banner_ad_slot.dart` (`BannerAdSlot`): stateful, requests an
+    anchored **adaptive** banner sized to screen width, feeds the loaded
+    `AdWidget` into `AdBannerSlot(child:)`, and shows the placeholder while
+    loading / on failure / when unsupported (no layout jump). Owns + disposes its
+    own `BannerAd`. Both game screens now use `const BannerAdSlot()` in place of
+    `const AdBannerSlot()`.
+  - RETRY (added 2026-07-13 after seeing it live): the banner requests once on
+    screen open, so a transient failure (observed `Ad failed to load : 2` =
+    network error at that instant, even though the device had connectivity) used
+    to strand the slot on the placeholder. `BannerAdSlot` now retries on
+    `onAdFailedToLoad` with exponential backoff (2s/4s/8s/16s, up to 4 attempts),
+    cancelled on dispose or once loaded. Verified recovering on the Redmi.
+  - `flutter analyze` clean; all 37 tests pass (slot degrades to placeholder
+    under `flutter test`, so no MissingPluginException).
+- Windows build note: needs Developer Mode ON for the native plugin build (same
+  caveat as audioplayers/vibration) — it's now enabled on this machine.
+- REAL IDs wired (2026-07-13): AdMob "Board Games" Android app created; real
+  **app id** `ca-app-pub-6089854441357564~6251788973` is in `AndroidManifest.xml`
+  and the real **banner unit** `ca-app-pub-6089854441357564/4938707302` is in
+  `ads_service.dart` (`_releaseBannerAndroid`). Debug still uses test IDs; only
+  RELEASE builds use the real unit. iOS has no registered app → stays on test.
+- STILL TO DO before real revenue flows: the app isn't on the Play Store yet, so
+  AdMob applies **limited ad serving** to this new unit (real ads show but fill is
+  throttled, and a fresh unit can take ~1h to start serving). To lift it: publish
+  on Google Play, link the AdMob app to the listing, and add an `app-ads.txt` on
+  the developer website. Not clicking your own live ads = policy (debug test IDs
+  keep you safe while developing).
+- FUTURE (optional, deferred): ONE **interstitial** after a match ends (never
+  mid-game), rate-limited, fired from the winner branch before `GameResultView`.
+
+### Chunk: Ads go-live — make real ads actually serve (requested 2026-07-18)
+- Context: the banner is already wired with the REAL AdMob app id + unit id (see
+  the "Real ads via AdMob" chunk above) and the app now ships a real
+  applicationId (`com.tristech.boardgames`). What's left before real ads serve at
+  full fill is account/store setup, NOT code — a fresh unit stays under AdMob's
+  *limited ad serving* until the app is published and verified.
+- TO DO (in order):
+  1. **Bump `version`** in `pubspec.yaml` off the default `0.1.0+1`, then build a
+     signed release bundle (`flutter build appbundle`).
+  2. **Publish on Google Play** — create the Play Console app, upload the signed
+     bundle, complete the store listing + data-safety/content forms. Publication
+     is the gate that lifts limited ad serving on the new unit.
+  3. **Link the AdMob app to the Play listing** in the AdMob console.
+  4. **`app-ads.txt`** — host it on the developer domain declared in the Play
+     listing, containing the AdMob publisher line, so the inventory is authorised.
+  5. Confirm the real unit is serving (fill > 0) on a RELEASE build; debug keeps
+     test ids so we never click our own live ads (policy).
+- BLOCKED ON USER: Google Play Console account + app signing key, the developer
+  domain for `app-ads.txt`, and AdMob account access. Code side is done.
+- FUTURE revenue add-on (already noted above): one post-match interstitial,
+  rate-limited, never mid-game.
+
+### Chunk: Release APK crash-on-launch (R8 vs WorkManager) ✅ fixed + verified (2026-07-19)
+- Symptom (user report): the release APK installed but the app **wouldn't open**
+  on a OnePlus Nord — it crashed instantly on launch. Debug builds (`flutter run`)
+  and the previously-verified device runs were all fine, so it looked device- or
+  Android-version-specific. It was NOT: `minSdk 24`/`targetSdk 36` covers the
+  device, and all four bundled native libs are 16 KB-aligned (checked the ELF
+  `p_align` — ruled out the 16 KB page-size issue).
+- Root cause: **AGP 9.0.1 enables R8 minification by default for `release`**
+  (build.gradle.kts set no `isMinifyEnabled` and there's no `proguard-rules.pro`,
+  yet the crash's stack was fully obfuscated — `b4.h`, `w1.k`, `r8-map-id-…`). R8
+  stripped **WorkManager**'s Room classes. WorkManager is pulled in transitively
+  by `google_mobile_ads` (Play Services Ads' offline ad-ping worker) and
+  auto-initializes at launch via `androidx.startup.InitializationProvider`, so the
+  stripped Room DB blew up before the first frame:
+  `java.lang.RuntimeException: Failed to create an instance of
+  androidx.work.impl.WorkDatabase`. Debug never runs R8 → why it only bit release.
+- Reproduced the exact crash on the x86_64 **emulator** (the release fat APK
+  includes x86_64), which gave a fast fix→rebuild→verify loop without the device.
+- Fix: disabled R8 for release in `android/app/build.gradle.kts`
+  (`isMinifyEnabled = false`, `isShrinkResources = false`, with a comment on why).
+  A Flutter app's real code is Dart in `libapp.so` (untouched by R8), so shrinking
+  the thin Java/Kotlin layer saved ~1–2 MB and wasn't worth the breakage
+  (APK 51.3 MB → 56.7 MB). VERIFIED: rebuilt, installed on the emulator that had
+  crashed, app now launches to the home screen (screenshot confirmed).
+- IF re-enabling R8 later (for a smaller Play bundle): add keep rules for
+  `androidx.work.**` / `androidx.room.**` (+ `androidx.startup.**`) in a
+  `proguard-rules.pro` referenced via `proguardFiles(...)`, and re-test a RELEASE
+  build on a device/emulator — don't assume it works. Documented in `RELEASE.md`.
+- Shipped APK (debug-signed, real-ads release): `BoardGames-v0.1.0-release.apk`
+  in the project root + on the Desktop.
+
+### Chunk: Post-match interstitial ad ✅ implemented (2026-07-19) — real unit id TODO
+- Goal (user-requested): add the deferred **interstitial** — ONE full-screen ad
+  at a natural break (when a match ends), never mid-game, rate-limited. Interstitials
+  earn far more than the banner, so this is the biggest revenue bump on the current
+  setup.
+- DONE — all in `lib/core/ads_service.dart` + both game screens:
+  - `AdsService` gained interstitial support alongside the banner: test + release
+    unit-id constants (`interstitialAdUnitId`, build-/platform-aware like the
+    banner), `loadInterstitial()` (preload; no-ops if already loaded/in-flight or
+    unsupported), and `maybeShowInterstitial()` (shows IFF one is loaded AND the
+    `minInterstitialGap` cooldown — default **2 min** — has elapsed; else no-ops
+    and preloads the next). `initialize()` warms up the first one after SDK init.
+    Every plugin call is behind the same `isSupported` gate the banner uses, so
+    it's a safe no-op under `flutter test` / web / desktop.
+  - Both screens (`ludo_screen.dart`, `snake_ladder_screen.dart`): call
+    `loadInterstitial()` in `initState` (a match is starting → get one ready), and
+    the game-state listener (`_persist` → renamed `_onGameChanged`) fires
+    `maybeShowInterstitial()` the moment `winnerId` is set — ONCE per match via a
+    `_matchEndAdShown` latch that re-arms when a rematch clears the winner. The ad
+    shows full-screen over the (already-rendered) `GameResultView`; dismissing it
+    reveals the results. The game flow NEVER depends on the ad — no ad / no fill /
+    show-failure just means "no ad this time".
+  - Rate-limit: a single quick S&L rematch inside 2 min won't trigger a second ad.
+  - GOTCHA found here: `isSupported` is actually TRUE under `flutter test` (Flutter
+    defaults `defaultTargetPlatform` to android in tests — an older ads_service
+    comment implied "no platform"). Ad calls still don't crash tests because no ad
+    can load without the plugin channel, so `show()` is never reached and the
+    fire-and-forget `load()` error is swallowed — same as the banner. The
+    game-screen widget tests cover that path (mount a screen → `loadInterstitial()`
+    in initState).
+  - Test: `test/interstitial_ads_test.dart` locks in the pure-Dart, policy-critical
+    bit — debug/test always resolves a Google TEST interstitial id, never the real
+    one. analyze clean; full suite green (41 pass).
+- REAL unit wired (2026-07-19): AdMob Interstitial unit
+  `ca-app-pub-6089854441357564/3245796779` is now in `_releaseInterstitialAndroid`
+  (`ads_service.dart`). RELEASE builds serve the real interstitial; debug still
+  uses the Google TEST id (policy). iOS stays on the test id (no iOS app). Same
+  limited-ad-serving caveat as the banner until the app is published on Play.
+- NOT yet verified on a device end-to-end (finish a match → interstitial shows) —
+  needs a real play-through; a fresh release APK with this change is the next build.
+- FUTURE (optional): a **rewarded** ad (user opts in to watch for a reward, e.g.
+  a theme/rematch) — highest eCPM, best UX; pairs well with the themes chunk.
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -489,12 +634,22 @@ needing state from any other chunk. Work through them in any order.
     `moveDuration` param (default 170ms hop) wired from `game.tokenAnimDuration`.
     Removed the old fixed `jumpDelay`; tests zero `slidePerCell` instead. analyze
     clean, all 37 tests pass.
+- DONE (2026-07-13) — **"whoosh" slide audio** (chosen over the short accent).
+  Snake/ladder now play their **full-length** clip for the whole slide and fade
+  out on arrival, so a long snake gives a longer whoosh than a short one — the
+  sound lasts exactly as long as the motion. `AudioService` gained a dedicated
+  `_slidePlayer` (kept out of the round-robin pool so stopping it can't clip
+  other SFX) + `playSlide(event, slide)`: plays the clip, then a `Timer(slide)`
+  triggers a quick 3-step volume fade + stop. The S&L screen routes
+  snake/ladder events to `playSlide(event, game.tokenAnimDuration)` (the game
+  sets that span-proportional duration just before emitting) and everything else
+  to the pooled `play`. `snake.wav`/`ladder.wav` restored to full length from
+  `assets/audio/original/` (the trim script no longer trims them; capture/win
+  stay trimmed). analyze clean, all 37 tests pass. **Verified on the Redmi
+  (M2004J19C) 2026-07-13 — user approved the whoosh feel.**
 - REMAINING / follow-ups:
   - Broaden coverage later ("every event": dice roll, move, extra turn,
     token-home, forfeit) and add haptics on the same events (backlog below).
-  - Optional: **deluxe slide audio** — instead of the short contact accent, play
-    a longer whoosh that runs for the whole (now variable-length) slide and stop
-    it exactly on arrival. Deferred; the accent + proportional slide reads well.
   - Optional: background music + separate volume/toggle in Settings.
 
 ### Chunk: Persist/resume a game in progress ✅ done (2026-07-13)
@@ -541,6 +696,33 @@ needing state from any other chunk. Work through them in any order.
   rules defined before it becomes its own chunk. Raise this with the user
   first; don't start speculative implementation.
 
+### Chunk: Bot / AI opponents (FUTURE; requested 2026-07-18)
+- Goal (user-requested): let **bots play too** — fill empty seats with computer
+  players so someone can play solo, or top up a 1–2 human game to a full table.
+  Applies to both Ludo and S&L.
+- Why we're well-positioned (reuse, don't rebuild):
+  - The auto-play machinery already exists. `DiceWidget.autoRollAfter` rolls the
+    die untouched, and Ludo's new `_autoPickToken` already picks a sensible token
+    on a multi-choice roll (see the auto-pick chunk). A bot seat is essentially
+    "act promptly + choose well" rather than "act only after a human times out".
+  - Pure engines: a bot is just a policy that, given the state, submits a roll
+    then a token choice through the SAME `rollDice` / `selectToken` entry points a
+    human uses. No rules change. S&L bots are trivial (no choices — just roll).
+- Likely shape:
+  - Mark each seat human vs bot at setup (add an `isBot` flag to `Player` /
+    `player_setup_screen.dart`; reuse the colour/name flow, default bot names).
+  - A `BotController` that listens to `game` (ChangeNotifier) and, on a bot
+    seat's turn, rolls after a short "thinking" delay then picks a token by a
+    strategy — start simple (reuse `_autoPickToken`), later add difficulty tiers
+    (prefer captures, race a token home, block an opponent near its home stretch).
+  - Off-turn safety: reuse the "only the active seat may act" guard the online
+    work also needs, so a bot never acts out of turn.
+- Touches (when scoped): `player.dart` + `player_setup_screen.dart` (bot flag),
+  new `lib/core/bot_controller.dart` (or a per-game strategy), light edits to both
+  game screens to drive bot turns. Independent of online multiplayer, but shares
+  the seat-ownership concept — if both are planned, do the `GameSession` seam
+  (multiplayer Phase A) first so "who owns this seat" has a single home.
+
 ### Chunk: Customization — themes & token/dot styles (FUTURE, requested 2026-07-12)
 - Goal (user-requested): let players pick from **multiple visual themes** (board
   + app look) and **multiple token/"dot" styles** (the player pieces — the
@@ -559,6 +741,383 @@ needing state from any other chunk. Work through them in any order.
   `settings_screen.dart` (pickers), `app_theme.dart` (palette set), both board
   views/token widgets. Depends on nothing else; do after persistence exists so
   choices survive relaunch.
+
+### Chunk: Online multiplayer (FUTURE — large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18)
+- Goal (user-requested): let people on **different devices** play the same match
+  over the internet — create/join a room, take turns remotely, see each other's
+  rolls and moves live. Today the app is **local hotseat only** (all seats share
+  one phone via `TurnManager`). This is the biggest feature on the roadmap and
+  spans networking, backend, and UX — so it is broken into phases below and is
+  NOT a single-context chunk. Scope with the user before starting; settle the
+  two big decisions first (backend + authority — see below).
+
+- Why we're well-positioned (existing foundations to reuse — do NOT rebuild):
+  - **Serialization already exists.** The persistence chunk gave both engines
+    full `toJson`/`fromJson` (`LudoGame`, `SnakeLadderGame`, `Player`,
+    `BoardLayout`, `TurnManager.currentIndex/restoreIndex`). The same envelope
+    that saves to `shared_preferences` can be the wire format for syncing state.
+  - **Pure, testable rule engines.** Games never touch UI/IO directly — they
+    mutate state + emit a `Stream<GameEvent>`. Network code can sit *outside* the
+    engine: apply a remote move → engine advances → UI + audio/haptics react
+    through the SAME event stream they already use. Little/no rules change.
+  - **Deterministic dice.** `Dice` takes an optional `{int? seed}`. A
+    server/host-chosen seed (or server-sent roll results) makes every client
+    reproduce identical rolls — key for a fair, low-bandwidth sync.
+  - **Cross-platform packages preferred** (already a stated convention), so the
+    backend SDK choice keeps web/desktop viable later.
+
+- TWO decisions to settle with the user before building:
+  1. **Backend.** Recommendation: **Firebase** (Firestore or Realtime Database) —
+     managed realtime sync, presence/disconnect handling, anonymous auth, generous
+     free tier, first-class Flutter support, no server to run. Alternatives:
+     Supabase (Postgres + realtime, also managed), or a custom WebSocket server
+     (most control, most ops burden). Nakama/PlayFab are overkill for turn-based.
+     NOTE: Firebase is a **native plugin** → same Windows build caveats as
+     audioplayers/vibration (Developer Mode, `compileSdk 36`, `D:\` Gradle/pub
+     caches — see "Building on this Windows dev machine").
+  2. **Authority / anti-cheat.** Turn-based with dice = someone must own the RNG
+     so a client can't fake a 6. Options: **host-authoritative** (room creator's
+     device is source of truth, simplest, trusts the host) vs **server-authoritative**
+     (Cloud Function / rules generate rolls + validate moves, cheat-resistant,
+     more work). Recommendation for a casual game: start **host-authoritative**
+     with server-validated writes (Firestore security rules enforce "only the
+     player whose turn it is may write, and only a legal next-state"), revisit if
+     cheating matters.
+
+- Phased plan (each phase is roughly one context once the decisions above land):
+  - **Phase A — Networking seam (no backend yet).** Introduce a `GameSession`
+    abstraction over the engines: a `LocalSession` (today's hotseat) and a
+    `NetworkSession` (later). Screens talk to `GameSession` (whose turn is *mine*,
+    submit a roll/move, receive remote state) instead of the engine directly. Add
+    a "seat ownership" concept — hotseat owns all seats, online owns one. This
+    refactor is testable with zero network and de-risks everything after.
+  - **Phase B — Backend + auth + rooms.** Wire the chosen backend. Anonymous
+    auth (no login wall). A **lobby**: create room → short **room code** to share;
+    join by code; see who's in; host starts. New `lib/screens/lobby_screen.dart`
+    + `lib/core/online/` service. Reuse the player-setup colour/name flow.
+  - **Phase C — State sync + turn handoff.** Push the serialized game envelope on
+    each committed turn (or push just the roll/move delta + replay via the seeded
+    engine — smaller, preferred). Remote clients apply it, and the existing
+    `GameEvent` stream drives the SAME token glides + SFX/haptics already built.
+    Enforce "only the active seat may act"; disable input off-turn.
+  - **Phase D — Robustness UX.** Presence/disconnect ("Waiting for X…"),
+    reconnect into an in-progress match (the save/resume machinery generalises),
+    a player quitting mid-game, and the **auto-roll on inactivity** (already
+    built) as the anti-stall for an absent remote player. Loading/error states.
+  - **Phase E — Polish.** Optional: rematch keeps the room, simple chat or
+    emotes, spectators, basic accounts/persistent identity.
+
+- Touches (when scoped): NEW `lib/core/game_session.dart` (+ `local`/`network`
+  impls), `lib/core/online/` (backend service, room model), `lib/screens/lobby_screen.dart`;
+  EDITS to both game screens (talk to `GameSession`, seat ownership, off-turn
+  input lockout), `home_screen.dart` (Play online entry), `main.dart` (init the
+  backend SDK), `pubspec.yaml` (backend plugin), Android config (app id/manifest).
+  The engines themselves should need little to no change — that's the payoff of
+  the pure-engine + serialization + event-stream design.
+- DEPENDENCIES: builds cleanest AFTER the `GameSession` seam (Phase A) exists;
+  otherwise independent of the other open chunks. Interacts with: Settings (an
+  online section), and "remove ads"/accounts if those land. BLOCKED ON USER for
+  the backend + authority decisions and any backend account/keys.
+
+### Chunk: Ludo token movement — step-by-step, not a jump ✅ done (2026-07-15)
+- Goal (user-requested): a Ludo move used to relocate a token in one jump —
+  `_moveToken` set `token.steps` straight to its final value, so the board's
+  `AnimatedPositioned` glided in one straight line from the old cell to the new
+  one (cutting across the board rather than following the L-shaped path).
+  Wanted: hop one cell at a time along the path. Follow-up (user-requested,
+  same turn): a captured token should likewise retreat back to its yard
+  through the cells it passed, not teleport home.
+- DONE — `lib/games/ludo/ludo_game.dart`:
+  - `_moveToken` is now `async` and increments `token.steps` one at a time from
+    its current value up to the roll's target, `notifyListeners()`-ing and
+    awaiting a new `stepDelay` (180ms, mutable for tests) between each hop.
+    Entering from the yard is still a single hop (yard → start cell), same as
+    real Ludo.
+  - New `_sendTokenToYard(token)` retreats a captured token from its current
+    `steps` down to 0 one cell at a time, awaiting a new, quicker
+    `captureStepDelay` (35ms, mutable for tests) between hops — a full-board
+    capture (~50 cells) would take too long at the normal move pace. Multiple
+    tokens captured in the same landing (stacked same-color opponents) retreat
+    concurrently via `Future.wait`.
+  - New `isAnimating` flag is true for the whole move (forward hops + any
+    capture retreat); mirrors `isResolving`'s role of disabling the die mid-turn.
+    `rollDice`'s guard, `reset()`, `ludo_screen.dart`'s `DiceWidget.onRoll`
+    condition, and its `_persist()` gate all check it too, so a fresh roll can't
+    land mid-animation and a save can't be written mid-hop.
+  - `lib/games/ludo/ludo_board.dart`: `AnimatedPositioned` duration shortened
+    320ms → 150ms (curve `easeOut`) since it now only ever animates a single
+    hop; kept shorter than `stepDelay` so each hop visibly settles before the
+    next starts, reading as discrete steps rather than one continuous glide.
+  - Capture/win/message logic unchanged — still evaluated once, after the
+    token reaches its final landed cell.
+  - Existing tests unaffected (`test/ludo_board_test.dart`,
+    `test/persistence_test.dart`, `test/game_result_test.dart` all still pass);
+    none of them exercised move timing directly. analyze clean.
+  - VERIFIED on the Android emulator (Pixel 6 API 34): tokens hop cell-by-cell
+    and settle cleanly; board stays ghost-free through the stepped movement.
+
+### Chunk: Ludo token rendering — legible numbers + cleaner stacks ✅ done + verified (2026-07-18)
+- Goal (user-requested, from an emulator screenshot): the numeral inside a
+  token shrank to an illegible dot "on 6" (really: whenever a token became
+  *movable*, which a 6 does to several at once), and stacked tokens "looked
+  odd" — several pieces piled almost exactly on top of each other.
+- ROOT CAUSES (both in `lib/games/ludo/ludo_board.dart`, `_TokenPiece` +
+  the board's token layout):
+  - The number sat in a `FittedBox(scaleDown)` whose space was eaten by a
+    layout `Border.all` (width 3 when movable vs 2 otherwise) PLUS an inner
+    `Padding(all: 2)` PLUS a 1px foreground border. On a ~20px token the digit
+    scaled down to a few px, and got *smaller still* the moment a token became
+    movable — exactly the "on 6" case.
+  - Stacked tokens fanned out by only `cell * 0.2` at full size, so 3–6 pieces
+    on one cell (e.g. the centre safe cell) overlapped into an illegible heap.
+- DONE:
+  - `_TokenPiece` now takes a `size` and renders the numeral at an explicit
+    `fontSize: size * 0.46` (no `FittedBox`), so it never depends on border /
+    padding and stays the same size whether or not the token is movable. The
+    white/white70 highlight ring moved from a layout `border` to a
+    `foregroundDecoration` (painted *over* the disc, ring width `size*0.13`
+    movable / `size*0.08` not) so switching rings never resizes the glyph.
+  - Board layout: tokens sharing a cell now shrink to `cell*0.5` (vs `cell*0.66`
+    solo) and fan around a wider `cell*0.28` circle starting from the top, so a
+    stack reads as distinct pieces with readable numbers.
+  - REGRESSION caught + fixed during verification: a first pass added a blurred
+    `Shadow` to the numeral for contrast — but a blurred sublayer on a token
+    that glides via `AnimatedPositioned` gets raster-cached and stranded (the
+    same failure the file's BoxShadow comment warns about). With the new
+    cell-by-cell hopping (far more movement) it left dark ghost numerals at
+    every cell a token passed through. Removed the shadow; the bold white
+    numeral is legible on all four disc colours without it.
+- VERIFIED on the Android emulator (Pixel 6 API 34): yard/board/movable/stacked
+  numbers all legible and consistent; centre-cell stack of ~6 tokens reads
+  clearly; board is ghost-free through stepped moves. analyze clean;
+  `test/ludo_board_test.dart` still passes (8 pieces, movable token tappable).
+- FOLLOW-UP (user: "on 6 the dots are AGAIN getting smaller"): the number font
+  was already fixed, but the *movable highlight* was a fat white ring
+  (`size*0.13`) painted over the disc — on a 6 every token becomes movable at
+  once, so all four got the fat ring and their visible coloured disc shrank,
+  reading as smaller dots. Fix in `ludo_board.dart`: movable is now signalled by
+  rendering the token slightly LARGER (`renderSize = size * 1.12`, animated via
+  the same `AnimatedPositioned`) with a THIN ring (`size*0.085` movable /
+  `size*0.075` not, pure-white vs white70) instead of a thick one — so a movable
+  token is bigger, never smaller, and the coloured disc stays full. Verified on
+  emulator: a side-by-side of a movable vs resting token shows the movable one
+  clearly larger with a clean thin ring and a big legible numeral. Same code
+  path covers yard tokens on a 6. analyze clean; board + move tests pass.
+- FOLLOW-UP 2 (user: "instead of white, a same-colour dotted-line circle through
+  the dots — looks better"): replaced the solid white/white70 ring with a DOTTED
+  ring in the token's own hue. New `_DottedRingPainter` (in `ludo_board.dart`)
+  draws 12 evenly-spaced dots just inside the token edge, painted as the
+  `CustomPaint.foregroundPainter` of `_TokenPiece`; the old `foregroundDecoration`
+  white border is gone. Ring colour = `Color.lerp(base, black, 0.34)` (0.5 when
+  movable) so it reads on every disc colour; dot radius `size*0.046` (0.058
+  movable). Movable now = bigger token (`renderSize`) + darker/bigger dots, no
+  white anywhere. Dots are solid fills (no blur/maskFilter) so they do NOT
+  raster-cache/strand — verified ghost-free across many stepped moves on the
+  emulator. Looks like a stitched rim in each piece's colour; numbers stay
+  legible. analyze clean; board test passes.
+  NOTE: the earlier ghost report this session was a STALE build on a since-closed
+  emulator (dark stranded numerals = the old blurred black text shadow, already
+  removed); a fresh rebuild is ghost-free.
+- FOLLOW-UP 3 (user: show the ready-indicator ONLY on tokens that can play this
+  roll, and animate it): the ring now appears ONLY on **movable** tokens (the
+  current player's pieces that can legally play the roll — e.g. red rolls a 2, so
+  its board tokens get it but a yard token, which needs a 6, does not), and it
+  SPINS. `_TokenPiece` became a `StatefulWidget` with a repeating `_spin`
+  controller (rotation) + a one-shot `_enter` controller (fade/grow-in "arrival"
+  when a token becomes ready). Resting tokens = plain disc, no ring. Verified on
+  emulator: red rolled 4 → only the two on-board red tokens got the spinning
+  ring, the yard token did not. GOTCHA fixed: the controllers were `late final`
+  with lazy initialisers, so a non-movable token that never touched them made
+  `dispose()` instantiate a controller during teardown → "deactivated ancestor"
+  crash; now created eagerly in `initState`.
+- FOLLOW-UP 4 (user: "the moving circle should be a BORDER, not on the dot
+  itself; make the tokens bigger; the dots don't look good"): (a) discs are
+  bigger — solo `cell*0.72` (was 0.66), stacked `cell*0.54`; (b) the ready
+  indicator is now a spinning **dashed border OUTSIDE the disc**, not dots on its
+  face. New `_ReadyBorderPainter` draws 9 stroked arcs (55% dash / 45% gap) just
+  outside the disc edge. To fit the border without shrinking the disc, the board
+  now gives a movable token a LARGER box (`boxSize = discSize*1.34`) and centres
+  the fixed-size disc in it; `_TokenPiece` takes `discSize` (disc diameter) and
+  paints the border in the surrounding margin. Stroke arcs (no blur) → ghost-safe.
+  Verified on emulator: border sits around the disc and spins; disc never shrinks.
+  Tunables: `discSize` multipliers, `_ReadyBorderPainter` `_dashes`/`strokeWidth`,
+  `_spin` duration (3200ms). analyze clean; all 38 tests pass.
+- FOLLOW-UP 5 (user picked, via AskUserQuestion, from a "what else" menu — keep
+  the current dashed-border highlight for THIS look; add **token depth shadow** +
+  **hop arc on moves**; the pulsing/bobbing/sweeping highlight alternates are
+  deferred to future board *themes* — see the `ludo-theming-idea` memory):
+  - Depth shadow: every piece now sits on a soft contact shadow — a
+    radial-gradient ellipse (`_TokenPiece`, a `DecoratedBox` with a
+    black→transparent `RadialGradient`, NOT a blurred `BoxShadow`, so it can't
+    raster-cache/strand as a ghost) just under the disc.
+  - Hop arc: each forward cell-hop lifts the disc in a small arc while the shadow
+    shrinks/fades beneath it, so a move reads as the piece physically hopping. A
+    new `_hop` controller (200ms, ≈ the board's per-hop glide) fires from
+    `didUpdateWidget` when the token's `steps` (now passed into `_TokenPiece`)
+    increases; retreats (steps decreasing on capture) are left unarced since
+    they zip back fast. Lift = `sin(π·t)·discSize·0.34`, applied as a
+    `Transform.translate` — no blur, ghost-safe.
+  - Verified on emulator: shadows give clear depth; movement stays ghost-free
+    across finely-sampled frames. The ~200ms arc is hard to freeze in an adb
+    screenshot but is deterministic; best judged in live play (easy to make more
+    pronounced via the lift factor / `_hop` duration). analyze clean; 38 tests pass.
+
+### Chunk: Ludo star tokens + blank-on-handoff + circular countdown ring + smaller die ✅ done + tested (2026-07-19)
+- Two user asks, both about clarity/polish:
+  1. "Withdraw the numbers, draw a star inside instead." Done in `_TokenPiece`:
+     the centred numeral is now `Icon(Icons.star_rounded, white, discSize*0.62)`.
+     Tokens are unnumbered like real Ludo pieces; reads on all four colours.
+     `test/ludo_board_test.dart` no longer finds tokens by digit text — it taps
+     the movable piece by its stable board key `ValueKey('red-0')` (seat 0 =
+     LudoColor.red, token 0).
+  2. "Turn hand-off feels sudden/confusing — the die recolours to the next player
+     but keeps the previous number and the ring timer restarts; hard to tell
+     whose turn." Also: "make the timer reference a progress bar — the container
+     stays and its colour reduces over time" (NOT a literal separate bar).
+     Fixes (see iteration note below for the final visual):
+     - `dice_widget.dart`: a value of 0 now renders a **blank** face (was a
+       resting "1"), so a handed-over die shows a clear "roll me" state, not a
+       number. `LudoGame._endTurn` sets `lastRoll = 0` on every turn end, so the
+       next roller's die starts blank instead of carrying the played number.
+     - The auto-roll countdown indicator went through two iterations (below).
+- ITERATION on the countdown + turn cue (user feedback across a few rounds):
+  - First pass: a linear "colour drain" on the die (pale wash growing down) plus
+    a coloured turn/status text line above the dock. User rejected BOTH — wanted
+    the timer to reference a **circular** progress bar, not a die-fill, and did
+    not want the text line.
+  - FINAL (current): `dice_widget.dart` draws a **circular countdown ring**
+    around the die via `_CountdownRingPainter` — a faint full-circle *track* (the
+    visible round "empty space", `color @ alpha 0.2`) with a coloured arc on top
+    that depletes from a full circle to nothing (`progress = 1 - controller`),
+    round cap, starting at 12 o'clock. Keyed `ValueKey('dice-timer-ring')`, shown
+    only while armed. The die itself is the previous solid accent square (blank
+    when 0). Ring box = `dieSize + 18` so the track sits clearly outside the die.
+  - "Add some good animation": a gentle **idle breathing pulse** (`_idle`
+    controller, repeat-reverse ~1.1s, scale ±5%) plays only while the die is
+    armed and waiting — invites a tap and quietly marks the active die. Disabled
+    mid-roll (roll wobble owns the transform then).
+  - Die made **smaller**: Ludo passes `size: 54` (was 64). (S&L still 64 — bump
+    if desired for consistency.)
+  - The colour-dot + `game.message` **turn label was removed** from
+    `ludo_screen.dart` per user; whose-turn now reads from the die's colour +
+    the coloured ring + the blinking house.
+- Tests: `test/dice_widget_test.dart` — rest state is 0 pips (blank); the two
+  ring tests find the ring by `ValueKey('dice-timer-ring')`. analyze clean; all
+  38 tests pass. Verified on emulator: smaller blank die in the player's colour,
+  a visible round track with a depleting coloured arc, idle breathing while
+  waiting. NOTE: a resumed pre-fix save still shows its saved `lastRoll` until
+  the first new turn; fresh turns are blank. DECISION: kept the blank-on-handoff
+  (fixes the original "stale previous number" complaint) even though the user
+  said "the previous dice we have" — interpreted that as the solid die *visual*,
+  not re-introducing the number carry-over. Easy to flip to showing the number
+  if they meant otherwise.
+
+### Chunk: Snakes & Ladders — animation/look parity with Ludo ✅ done + tested (2026-07-19)
+- User: "the changes we made animation-wise, add the same to Snakes & Ladders
+  too" + "S&L tokens should follow the star pattern like the Ludo board."
+- Most of the dice polish was already shared (both games use `DiceWidget`): the
+  circular countdown ring, idle breathing pulse, blank-at-0 face all applied to
+  S&L for free. S&L also already had settle-before-move (`diceSettle` 650ms) and
+  a step-by-step walk. So the gaps were the token look + motion.
+- Done in `snake_ladder_board_view.dart` (`_Token` is now a `StatefulWidget`):
+  - **Contact shadow**: a soft radial-gradient ellipse under each disc (no blur
+    → ghost-safe), shrinking/fading during a hop — same as Ludo.
+  - **Hop arc**: each single-square WALK step lifts the disc in a ~200ms arc
+    (`_hop` controller fired from `didUpdateWidget` on a `position` change).
+    Snake/ladder JUMPS don't arc — they slide along the chute; distinguished by
+    `hopOnMove = moveDuration <= 210ms` (walk hop is 170ms, shortest chute slide
+    260ms).
+  - **Star instead of seat number**: the numeral is now
+    `Icon(Icons.star_rounded, white, size*0.6)`, matching Ludo. Players stay
+    distinct by colour. Removed the now-unused `seatOf`/`label`.
+- `snake_ladder_screen.dart`: die `size` 64 → 54 (matches Ludo).
+- Tests: `snake_ladder_board_test.dart` no longer finds tokens by seat-number
+  text — finds them by `ValueKey(playerId)` and asserts 2 `star_rounded` icons.
+  analyze clean; all 41 tests pass. (Note: `interstitial_ads_test` flaked once on
+  a shared-state assertion during this work but passes on re-run — unrelated to
+  these edits; it's from the separate ads track that added `core/ads_service.dart`
+  + an import in `ludo_screen.dart`.)
+
+### Chunk: Ludo shared-cell tokens — stack, don't fan (except safe cells) ✅ done + tested (2026-07-19)
+- User: "when a dot is crossing another keep it above it, no need to adjust 2 in
+  one; same for killing — it shows above." I.e. tokens sharing a cell should
+  simply STACK (the crossing/capturing piece on top) instead of the earlier
+  fan-out (shrink + spread both around a small circle to keep both visible).
+- Done in `ludo_board.dart` build: removed the `byCell` grouping / fan-out /
+  stacked-shrink entirely. Every token now renders at the SAME full size
+  (`cell*0.72`) at its own cell centre — overlapping pieces just stack, top one
+  covering the rest. Z-order = child paint order, so tokens are now ordered with
+  the **current player's pieces last (on top)**: a moving piece crossing over,
+  or a capturing piece landing on, another shares the cell and sits above it.
+  Stable tiebreak (colour index, then id) keeps the rest flicker-free. This
+  reverses the "fan out stacked tokens" bit of the earlier token-rendering
+  chunk (that fanned + shrank; superseded). analyze clean; all 38 tests pass
+  (`ludo_board_test` taps the movable piece by `ValueKey('red-0')`, unaffected).
+- FOLLOW-UP (user): "on a safe cell (star) where pieces can't kill, if multiple
+  DIFFERENT colours are there, show them properly so a player can find their
+  piece." So plain stacking got one exception: when a cell is a **safe shared
+  cell** (`token.sharedIndex ∈ safeCells`) AND holds **>1 distinct colour**, its
+  tokens **fan out** (shrink to `cell*0.46`, spread around a `cell*0.26` circle,
+  stable slot order by colour+id so they don't jump on turn changes). Everywhere
+  else — non-safe cells (transient / one colour, since a capture clears an
+  opponent) and same-colour stacks — still plain-stacks with the current player
+  on top. This is exactly the safe-cell case where different colours legitimately
+  coexist. Tests added to `ludo_board_test.dart`: different colours on a safe
+  cell get different positions (fanned); same colour shares one position
+  (stacked). analyze clean; all 40 tests pass. (Same-colour on a safe cell still
+  shows as one — a "×2" block indicator remains a possible separate feature.)
+
+### Chunk: Ludo move pacing — settle the die first, slower steps ✅ done + tested (2026-07-18)
+- Goal (user-requested): "one thing at a time" — the die should finish rolling
+  and *stop* before the token starts moving (they overlapped), and the
+  cell-by-cell hop was too fast to follow.
+- CAUSE: `DiceWidget._handleRoll` calls `onRoll` (→ `LudoGame.rollDice`) at the
+  same instant it starts its ~600ms spin, and `rollDice` began moving the token
+  immediately — so the token moved *while the die was still spinning*. And
+  `stepDelay` (180ms) was barely above the board's 150ms per-hop glide, so hops
+  ran back-to-back into one fast slide.
+- DONE — `lib/games/ludo/ludo_game.dart`:
+  - New `rollRevealDelay` (750ms, mutable): `rollDice` now sets `lastRoll`, flips
+    `isAnimating` (blocks a re-roll / mid-roll save), `await`s the delay so the
+    die visibly settles, and only THEN computes `movableTokens` / moves. Mirrors
+    Snakes & Ladders' existing `diceSettle` beat.
+  - `stepDelay` 180ms → 300ms, comfortably above the 150ms glide so each hop
+    lands and rests before the next — reads as discrete steps, not a slide.
+- TESTED: new `test/ludo_move_animation_test.dart` drives a forced roll under
+  the widget-tester fake clock and asserts (a) the token stays put until
+  `rollRevealDelay` elapses, then (b) advances exactly one cell per `stepDelay`
+  (5 → holds → 6 → 7 → 8). Deterministic, not a screenshot. All 38 tests pass,
+  analyze clean. Rebuilt + ran on the emulator; the die-then-move sequencing and
+  slower cadence are live. Final feel is easy to retune via the two Durations.
+
+### Chunk: Ludo — a 6 always rolls again (three-6s forfeit removed) ✅ done (2026-07-18)
+- Change (user-driven): the classic "three 6s in a row forfeits your turn" rule
+  is gone. A 6 now ALWAYS grants another roll, however many come up in a row.
+- DONE — `lib/games/ludo/ludo_game.dart`: removed the `_consecutiveSixes` field
+  and every use — the forfeit branch in `rollDice`, the resets in `_endTurn` /
+  `reset()`, and the `consecutiveSixes` key in `toJson`/`fromJson` (old saves
+  that still carry the key just load and ignore it). The class doc comment and
+  the "A 6 rolls again" card in `how_to_play_screen.dart` were reworded to match.
+  With no forfeit path, `_lingerThenAdvance` is now reached only by a genuine
+  no-valid-move roll.
+
+### Chunk: Ludo — auto-pick a token on inactivity ✅ done (2026-07-18)
+- Goal: close the long-standing auto-roll CAVEAT. Auto-roll only ever rolled the
+  *dice*; a Ludo roll that left >1 movable token still stalled forever waiting
+  for a tap. Now an idle "choose a token" prompt auto-resolves too.
+- DONE — `lib/games/ludo/ludo_game.dart`:
+  - `autoMoveAfter` (5s, mutable; matches `DiceWidget.autoRollAfter` so both
+    idle-timeouts feel the same). When a roll leaves a multi-token choice,
+    `_scheduleAutoMove` arms a `Timer`; if it fires untouched, one token is
+    picked and moved. A tap (`selectToken`), the turn ending (`_endTurn`),
+    `reset()`, and `dispose` all cancel it.
+  - `_autoPickToken` chooses well rather than "first": prefer a token already on
+    the board and NOT on a safe cell (make progress + reduce exposure) → else any
+    on-board token → else a fresh token from the yard, only as a last resort.
+- Together with the existing dice auto-roll, an idle/absent player can no longer
+  stall a Ludo match — this also becomes the anti-stall for an absent REMOTE
+  player once online multiplayer lands (see that chunk's Phase D).
+- NOT yet verified on device — confirm the 5s auto-pick feels right on the Redmi.
 
 ## App-readiness backlog
 
@@ -587,9 +1146,16 @@ before release.
       mark now appears as the launcher icon AND the Android 12+ OS splash icon
       (verified on emulator), closing the Phase 6 known gap. App display name set
       to "Board Games" (`AndroidManifest` label + `roundIcon`).
+      Application ID / namespace changed off the placeholder
+      `com.example.ludo_snake_ladder` to **`com.tristech.boardgames`**
+      (`android/app/build.gradle.kts`; `MainActivity.kt` moved to
+      `kotlin/com/tristech/boardgames/`), and `minSdk` is now
+      `maxOf(flutter.minSdkVersion, 23)` (google_mobile_ads needs API 23+). You
+      can't publish a `com.example.*` id to Play, so this unblocks release.
       REMAINING: the legacy raster `mipmap-*dpi/ic_launcher.png` files are still
       the default Flutter logo (only used on API < 26 — adaptive covers 26+);
-      regenerate them for full coverage. Also bump `version` before release.
+      regenerate them for full coverage. Also bump `version` (still `0.1.0+1`)
+      before release — see the "Ads go-live" chunk for the full publish checklist.
 - [x] Platform targets: Android is the primary target for now (confirmed
       2026-07-10). Web/desktop are future work, not blockers; no iOS planned
       yet. Test on Android emulator/real device going forward, not Chrome.
@@ -603,14 +1169,19 @@ before release.
       dedicated dark-board pass could deepen them. Also the in-play `TurnBanner`
       / dice hint colours could be re-checked in dark.
 - [~] Polish/feel: sound effects + haptics on roll/move/capture/win; a settings
-      screen; possibly AI opponents (currently local hotseat only). SFX +
+      screen; possibly AI opponents (currently local hotseat only — online
+      multiplayer is planned, see the "Online multiplayer" FUTURE chunk). SFX +
       haptics pipeline DONE for the key moments (capture/snake/ladder/win — see
       "Sound effects + haptics" chunk). Haptics fully functional (built-in
       `HapticFeedback`); SFX needs real audio files dropped in. Both need
-      on-device verify. Broader event coverage and AI opponents still open.
-      Settings screen done (Phase 5).
-- [ ] Run on a real device/emulator before release — captures so far are
-      rendered frames, not an interactive run.
+      on-device verify. Broader event coverage still open; AI opponents are now
+      their own chunk (see "Bot / AI opponents"). Settings screen done (Phase 5).
+- [~] Run on a real device/emulator before release — recent Ludo work has been
+      run interactively on the Android emulator (Pixel 6 API 34) and earlier
+      chunks verified on the Redmi (M2004J19C). REMAINING: a full
+      release-candidate play-through on the physical device (esp. persistence
+      resume, immersive/predictive back, and the new auto-pick + move pacing)
+      before shipping.
 
 ## Building on this Windows dev machine (important gotchas)
 

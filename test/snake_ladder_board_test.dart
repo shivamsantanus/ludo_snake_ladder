@@ -25,9 +25,11 @@ void main() {
     ));
 
     expect(tester.takeException(), isNull);
-    // Both on-board players get a token, labelled by seat number (1-based).
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    // Both players get a token (a star disc, keyed by player id — no more seat
+    // number text).
+    expect(find.byKey(const ValueKey('a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('b')), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(2));
   });
 
   testWidgets('off-board players (pos 0) show a token in the start house', (tester) async {
@@ -43,8 +45,8 @@ void main() {
     ));
 
     expect(tester.takeException(), isNull);
-    // Both tokens render: seat 1 waits in the START cell, seat 2 is on square 5.
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    // Both tokens render: 'a' waits in the START cell, 'b' is on square 5.
+    expect(find.byKey(const ValueKey('a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('b')), findsOneWidget);
   });
 }

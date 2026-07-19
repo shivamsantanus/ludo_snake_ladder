@@ -49,14 +49,6 @@ class SnakeLadderBoardView extends StatelessWidget {
           final side = math.min(constraints.maxWidth, constraints.maxHeight);
           final cell = side / 10;
 
-          // Seat number per player (1-based), matching the numbered avatars on
-          // the setup screen. Used as the token label so players are distinct
-          // even when they share a name (the default "Player 1/2/…" all start
-          // with the same letter).
-          final seatOf = {
-            for (var i = 0; i < players.length; i++) players[i].id: i + 1,
-          };
-
           // Group co-located tokens so they can be fanned out. Off-board
           // players (position 0) wait in the START cell (square 1) so they're
           // visible in the "house" before they roll a 1 to enter.
@@ -66,6 +58,13 @@ class SnakeLadderBoardView extends StatelessWidget {
             final cellForToken = pos < 1 ? 1 : pos;
             byCell.putIfAbsent(cellForToken, () => []).add(p);
           }
+
+          // A single-square walk step is a short glide → the token hops in a
+          // small arc for each step; a snake/ladder jump is a longer slide →
+          // no arc, it just glides along the chute. (Walk hop is ~170ms; the
+          // shortest chute slide is ~260ms, so the duration cleanly tells them
+          // apart.)
+          final hopOnMove = moveDuration <= const Duration(milliseconds: 210);
 
           final tokens = <Widget>[];
           byCell.forEach((number, group) {
@@ -90,7 +89,12 @@ class SnakeLadderBoardView extends StatelessWidget {
                 top: c.dy - size / 2,
                 width: size,
                 height: size,
-                child: _Token(player: p, label: '${seatOf[p.id]}'),
+                child: _Token(
+                  player: p,
+                  size: size,
+                  position: positions[p.id] ?? 0,
+                  hopOnMove: hopOnMove,
+                ),
               ));
             }
           });
@@ -121,16 +125,66 @@ class SnakeLadderBoardView extends StatelessWidget {
   }
 }
 
-class _Token extends StatelessWidget {
+/// A player token: a glossy disc with a white star (players stay distinct by
+/// colour, matching the Ludo tokens). It sits on a soft contact shadow (a
+/// radial-gradient ellipse — NOT a blurred `BoxShadow`, which on a moving widget
+/// gets raster-cached and stranded as a ghost) for depth, and each single-square
+/// walk step lifts it in a small arc while the shadow shrinks beneath it, so a
+/// move reads as the piece physically hopping. [hopOnMove] is false for a
+/// snake/ladder jump, which just slides along the chute without arcing. Matches
+/// the Ludo tokens' motion + look.
+class _Token extends StatefulWidget {
   final Player player;
-  final String label;
+  final double size;
 
-  const _Token({required this.player, required this.label});
+  /// The token's board square; a change (with [hopOnMove]) triggers the arc.
+  final int position;
+  final bool hopOnMove;
+
+  const _Token({
+    required this.player,
+    required this.size,
+    required this.position,
+    required this.hopOnMove,
+  });
+
+  @override
+  State<_Token> createState() => _TokenState();
+}
+
+class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
+  // A single up-and-down arc, played once per walk step.
+  late final AnimationController _hop;
+
+  @override
+  void initState() {
+    super.initState();
+    _hop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _Token old) {
+    super.didUpdateWidget(old);
+    if (widget.position != old.position && widget.hopOnMove) {
+      _hop.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hop.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final base = player.color;
-    return Container(
+    final base = widget.player.color;
+    final size = widget.size;
+
+    final disc = Container(
       decoration: BoxDecoration(
         gradient: RadialGradient(
           center: const Alignment(-0.35, -0.4),
@@ -153,19 +207,54 @@ class _Token extends StatelessWidget {
         border: Border.all(color: Colors.black.withValues(alpha: 0.25), width: 1),
       ),
       alignment: Alignment.center,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
+      // A white star (matches the Ludo tokens) rather than the seat number.
+      child: Icon(
+        Icons.star_rounded,
+        color: Colors.white,
+        size: size * 0.6,
       ),
+    );
+
+    return AnimatedBuilder(
+      animation: _hop,
+      builder: (context, child) {
+        final h = math.sin(math.pi * _hop.value); // 0 → 1 → 0 over the hop
+        return Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            // Soft contact shadow (radial gradient, no blur → ghost-safe); it
+            // shrinks/fades as the disc lifts.
+            Transform.translate(
+              offset: Offset(0, size * 0.44),
+              child: Opacity(
+                opacity: 1 - 0.5 * h,
+                child: Transform.scale(
+                  scaleX: 1 - 0.28 * h,
+                  scaleY: 1 - 0.5 * h,
+                  child: SizedBox(
+                    width: size * 0.9,
+                    height: size * 0.34,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0x47000000), Color(0x00000000)],
+                          stops: [0.1, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Transform.translate(
+              offset: Offset(0, -size * 0.34 * h),
+              child: child,
+            ),
+          ],
+        );
+      },
+      child: disc,
     );
   }
 }
