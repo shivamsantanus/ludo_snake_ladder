@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/ads_service.dart';
 import '../../core/audio_service.dart';
 import '../../core/game_event.dart';
+import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
@@ -19,16 +20,29 @@ import 'snake_ladder_board.dart';
 import 'snake_ladder_board_view.dart';
 import 'snake_ladder_game.dart';
 
+/// How long a human may leave the die untouched before it auto-rolls (the
+/// anti-stall so a match never freezes on someone not tapping).
+const Duration _humanAutoRollDelay = Duration(seconds: 5);
+
+/// A bot's much shorter "thinking" pause before it rolls itself. S&L has no
+/// token choice, so a fast auto-roll is all a bot seat needs.
+const Duration _botRollDelay = Duration(milliseconds: 900);
+
 class SnakeLadderScreen extends StatefulWidget {
   final List<Player> players;
 
   /// A restored in-progress game to resume; null starts a fresh match.
   final SnakeLadderGame? existingGame;
 
+  /// Who may act on this device. Defaults to hotseat (every seat is local);
+  /// online multiplayer plugs in a `NetworkSession` here later.
+  final GameSession session;
+
   const SnakeLadderScreen({
     super.key,
     required this.players,
     this.existingGame,
+    this.session = const LocalSession(),
   });
 
   @override
@@ -204,8 +218,13 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                     child: DiceWidget(
                       value: game.lastRoll,
                       accent: player.color,
-                      onRoll: game.isMoving ? null : game.rollAndMove,
-                      autoRollAfter: const Duration(seconds: 5),
+                      onRoll: widget.session.isMyTurn(player.id) && !game.isMoving
+                          ? game.rollAndMove
+                          : null,
+                      // A bot rolls itself after a short beat; a human keeps the
+                      // longer inactivity anti-stall timeout.
+                      autoRollAfter:
+                          player.isBot ? _botRollDelay : _humanAutoRollDelay,
                       size: 54,
                     ),
                   ),

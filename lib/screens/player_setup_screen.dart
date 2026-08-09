@@ -21,17 +21,30 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
   int playerCount = 2;
   late final List<TextEditingController> controllers;
 
+  /// Which seats are played by the computer. Defaults to all human; a seat is
+  /// flipped via the per-row Human/Bot toggle.
+  late final List<bool> isBot;
+
+  /// Per-seat colour, independently swappable regardless of [playerCount] —
+  /// starts as the same red/green/amber/blue default order as before.
+  late List<Color> seatColors;
+
   bool get _isLudo => widget.gameType == GameType.ludo;
   Color get _accent => _isLudo ? AppColors.primary : AppColors.playerGreen;
   String get _gameName => _isLudo ? 'Ludo' : 'Snakes & Ladders';
+
+  String _defaultHumanName(int i) => 'Player ${i + 1}';
+  String _defaultBotName(int i) => 'Bot ${i + 1}';
 
   @override
   void initState() {
     super.initState();
     controllers = List.generate(
       _maxPlayers,
-      (i) => TextEditingController(text: 'Player ${i + 1}'),
+      (i) => TextEditingController(text: _defaultHumanName(i)),
     );
+    isBot = List.filled(_maxPlayers, false);
+    seatColors = List.of(AppColors.players);
   }
 
   @override
@@ -42,15 +55,44 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
     super.dispose();
   }
 
+  /// Flip a seat between human and bot. Swaps the still-default name across
+  /// ("Player N" ↔ "Bot N") but leaves a name the user has customised alone.
+  void _setBot(int i, bool bot) {
+    setState(() {
+      isBot[i] = bot;
+      final text = controllers[i].text.trim();
+      if (bot && (text.isEmpty || text == _defaultHumanName(i))) {
+        controllers[i].text = _defaultBotName(i);
+      } else if (!bot && (text.isEmpty || text == _defaultBotName(i))) {
+        controllers[i].text = _defaultHumanName(i);
+      }
+    });
+  }
+
+  /// Assign [color] to seat [i]. If another seat already holds it, the two
+  /// seats simply swap colours so every colour stays picked by exactly one
+  /// seat, however many players are in the game.
+  void _setColor(int i, Color color) {
+    setState(() {
+      final j = seatColors.indexOf(color);
+      if (j != -1 && j != i) {
+        final tmp = seatColors[i];
+        seatColors[i] = seatColors[j];
+        seatColors[j] = tmp;
+      }
+    });
+  }
+
   void _start() {
     final players = List.generate(
       playerCount,
       (i) => Player(
         id: 'p$i',
         name: controllers[i].text.trim().isEmpty
-            ? 'Player ${i + 1}'
+            ? (isBot[i] ? _defaultBotName(i) : _defaultHumanName(i))
             : controllers[i].text.trim(),
-        color: AppColors.players[i],
+        color: seatColors[i],
+        isBot: isBot[i],
       ),
     );
 
@@ -122,8 +164,12 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _PlayerNameCard(
                           index: i,
-                          color: AppColors.players[i],
+                          color: seatColors[i],
+                          accent: _accent,
                           controller: controllers[i],
+                          isBot: isBot[i],
+                          onBotChanged: (bot) => _setBot(i, bot),
+                          onColorChanged: (color) => _setColor(i, color),
                         ),
                       );
                     }),
@@ -254,16 +300,25 @@ class _CountSelector extends StatelessWidget {
   }
 }
 
-/// One player row: a coloured token avatar + an inline name field.
+/// One player row: a coloured token avatar (a robot glyph when the seat is a
+/// bot), an inline name field, and a Human/Bot toggle.
 class _PlayerNameCard extends StatelessWidget {
   final int index;
   final Color color;
+  final Color accent;
   final TextEditingController controller;
+  final bool isBot;
+  final ValueChanged<bool> onBotChanged;
+  final ValueChanged<Color> onColorChanged;
 
   const _PlayerNameCard({
     required this.index,
     required this.color,
+    required this.accent,
     required this.controller,
+    required this.isBot,
+    required this.onBotChanged,
+    required this.onColorChanged,
   });
 
   @override
@@ -276,54 +331,182 @@ class _PlayerNameCard extends StatelessWidget {
         boxShadow: kSoftShadow,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.4),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: color.withValues(alpha: 0.4),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '${index + 1}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
+                alignment: Alignment.center,
+                child: isBot
+                    ? const Icon(Icons.smart_toy_rounded,
+                        color: Colors.white, size: 22)
+                    : Text(
+                        '${index + 1}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  textCapitalization: TextCapitalization.words,
+                  style: TextStyle(
+                    color: context.palette.ink,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: isBot ? _defaultBotHint : 'Player ${index + 1}',
+                    hintStyle: TextStyle(color: context.palette.inkSoft),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _HumanBotToggle(
+                isBot: isBot,
+                accent: accent,
+                onChanged: onBotChanged,
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              textCapitalization: TextCapitalization.words,
-              style: TextStyle(
-                color: context.palette.ink,
-                fontWeight: FontWeight.w600,
-                fontSize: 16,
-              ),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                hintText: 'Player ${index + 1}',
-                hintStyle: TextStyle(color: context.palette.inkSoft),
-              ),
-            ),
-          ),
+          const SizedBox(height: 10),
+          _ColorSwatchRow(selected: color, onSelected: onColorChanged),
         ],
+      ),
+    );
+  }
+
+  String get _defaultBotHint => 'Bot ${index + 1}';
+}
+
+/// A row of small tappable dots, one per available player colour. The
+/// currently assigned colour is ringed + shows a check; tapping another dot
+/// hands this seat that colour (the parent swaps it with whichever seat held
+/// it, so every colour always stays assigned to exactly one seat).
+class _ColorSwatchRow extends StatelessWidget {
+  final Color selected;
+  final ValueChanged<Color> onSelected;
+
+  const _ColorSwatchRow({required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final c in AppColors.players)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () => onSelected(c),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: c,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: c == selected
+                        ? context.palette.ink
+                        : Colors.white,
+                    width: c == selected ? 2 : 1.5,
+                  ),
+                  boxShadow: c == selected
+                      ? [
+                          BoxShadow(
+                            color: c.withValues(alpha: 0.5),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: c == selected
+                    ? const Icon(Icons.check_rounded,
+                        color: Colors.white, size: 15)
+                    : null,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A compact two-segment switch: a person icon (human) and a robot icon (bot).
+/// The selected side fills with the game [accent].
+class _HumanBotToggle extends StatelessWidget {
+  final bool isBot;
+  final Color accent;
+  final ValueChanged<bool> onChanged;
+
+  const _HumanBotToggle({
+    required this.isBot,
+    required this.accent,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: context.palette.paperDeep,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: context.palette.surfaceLine),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _segment(context,
+              icon: Icons.person_rounded, selected: !isBot, bot: false),
+          _segment(context,
+              icon: Icons.smart_toy_rounded, selected: isBot, bot: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _segment(BuildContext context,
+      {required IconData icon, required bool selected, required bool bot}) {
+    return GestureDetector(
+      onTap: selected ? null : () => onChanged(bot),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Icon(
+          icon,
+          size: 18,
+          color: selected ? Colors.white : context.palette.inkSoft,
+        ),
       ),
     );
   }

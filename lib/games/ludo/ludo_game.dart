@@ -7,11 +7,13 @@ import '../../core/game_event.dart';
 import '../../core/game_storage.dart';
 import '../../core/models/player.dart';
 import 'ludo_models.dart';
+import 'ludo_strategy.dart';
 
 /// Game state for Ludo: 4 tokens per player, roll a 6 to leave the yard,
 /// captures send an opponent token back to their yard (except on safe
-/// cells), and rolling a 6 or landing a capture grants an extra turn — a 6
-/// always rolls again, however many come up in a row.
+/// cells), and rolling a 6, landing a capture, or bringing a token all the way
+/// home grants an extra turn — a 6 always rolls again, however many come up in
+/// a row.
 class LudoGame extends ChangeNotifier {
   final List<Player> players;
   final Map<String, LudoColor> playerColors;
@@ -66,6 +68,11 @@ class LudoGame extends ChangeNotifier {
   /// [DiceWidget]'s `autoRollAfter` so both idle-timeouts feel the same.
   /// Mutable so tests can zero it out.
   Duration autoMoveAfter = const Duration(seconds: 5);
+
+  /// How long a **bot** seat pauses on a multi-token choice before playing —
+  /// short "thinking" beat rather than the full human [autoMoveAfter]. Mutable
+  /// so tests can zero it out.
+  Duration botMoveDelay = const Duration(milliseconds: 700);
 
   Timer? _autoMoveTimer;
 
@@ -139,39 +146,32 @@ class LudoGame extends ChangeNotifier {
     _moveToken(token);
   }
 
-  /// Mirrors the dice's own auto-roll-on-inactivity: if a "choose a token"
-  /// prompt sits untouched for [autoMoveAfter], pick one automatically
-  /// instead of blocking the game on a tap that never comes.
+  /// Auto-plays a multi-token choice instead of blocking the game on a tap that
+  /// never comes. For a **bot** seat this is how it moves (a short [botMoveDelay]
+  /// "thinking" beat); for a **human** it's the inactivity fallback (the longer
+  /// [autoMoveAfter]). Either way the token is picked by the same strategy.
   void _scheduleAutoMove() {
     _autoMoveTimer?.cancel();
-    _autoMoveTimer = Timer(autoMoveAfter, () {
+    final delay = currentPlayer.isBot ? botMoveDelay : autoMoveAfter;
+    _autoMoveTimer = Timer(delay, () {
       if (movableTokens.length > 1) _moveToken(_autoPickToken(movableTokens));
     });
   }
 
-  /// Picks which token an idle auto-move should play, favouring the token
-  /// that best uses the roll rather than just the first candidate:
-  /// 1. A token already on the board and NOT parked on a safe cell — making
-  ///    progress with (and clearing the exposure of) a token already in play
-  ///    beats leaving it exposed.
-  /// 2. A token on the board but currently on a safe cell — only nudged if
-  ///    nothing better is available, since moving it gives up its shelter.
-  /// 3. A fresh token out of the yard — last resort, only when every token
-  ///    already in play is unable to move this roll.
-  LudoToken _autoPickToken(List<LudoToken> candidates) {
-    bool onSafeCell(LudoToken t) {
-      final idx = t.sharedIndex;
-      return idx != null && safeCells.contains(idx);
-    }
+  /// Every token NOT owned by the player to move — used by the strategy to
+  /// spot captures.
+  Iterable<LudoToken> get _opponentTokens => tokens.entries
+      .where((e) => e.key != currentPlayer.id)
+      .expand((e) => e.value);
 
-    final exposed = candidates.where((t) => !t.isInYard && !onSafeCell(t));
-    if (exposed.isNotEmpty) return exposed.first;
-
-    final onBoard = candidates.where((t) => !t.isInYard);
-    if (onBoard.isNotEmpty) return onBoard.first;
-
-    return candidates.first;
-  }
+  /// Picks which of [candidates] to auto-play (bot turn or idle human), by the
+  /// shared priority ladder (capture › release › cross home › advance) — see
+  /// [chooseLudoToken].
+  LudoToken _autoPickToken(List<LudoToken> candidates) => chooseLudoToken(
+        movable: candidates,
+        roll: lastRoll,
+        opponentTokens: _opponentTokens,
+      );
 
   List<LudoToken> _movableTokensFor(List<LudoToken> tokens, int roll) {
     return tokens.where((t) {
@@ -233,13 +233,20 @@ class LudoGame extends ChangeNotifier {
       return;
     }
 
+    // Bringing a token all the way home (into the centre) earns another roll,
+    // like a 6 or a capture. The all-tokens-home win returns above, so this
+    // only fires while the player still has tokens left to bring home.
+    final reachedHome = token.isHome;
+
     if (captured) {
       message = '${currentPlayer.name} captured a token — roll again';
+    } else if (reachedHome) {
+      message = '${currentPlayer.name} got a token home — roll again';
     } else if (lastRoll == 6) {
       message = '${currentPlayer.name} rolled a 6 — roll again';
     }
 
-    _endTurn(forceAdvance: lastRoll != 6 && !captured);
+    _endTurn(forceAdvance: lastRoll != 6 && !captured && !reachedHome);
   }
 
   /// Retreats a captured token back to its yard one cell at a time, back

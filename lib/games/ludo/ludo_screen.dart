@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/ads_service.dart';
 import '../../core/audio_service.dart';
 import '../../core/game_event.dart';
+import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
@@ -18,6 +19,13 @@ import 'ludo_board.dart';
 import 'ludo_game.dart';
 import 'ludo_models.dart';
 
+/// How long a human may leave the die untouched before it auto-rolls (the
+/// anti-stall so a match never freezes on someone not tapping).
+const Duration _humanAutoRollDelay = Duration(seconds: 5);
+
+/// A bot's much shorter "thinking" pause before it rolls itself.
+const Duration _botRollDelay = Duration(milliseconds: 900);
+
 /// Ludo board view: a classic cross-shaped board (see [LudoBoard]) with tokens
 /// positioned from their model state. Tap a highlighted token to move it when
 /// the roll leaves more than one choice; single-choice moves resolve
@@ -28,7 +36,16 @@ class LudoScreen extends StatefulWidget {
   /// A restored in-progress game to resume; null starts a fresh match.
   final LudoGame? existingGame;
 
-  const LudoScreen({super.key, required this.players, this.existingGame});
+  /// Who may act on this device. Defaults to hotseat (every seat is local);
+  /// online multiplayer plugs in a `NetworkSession` here later.
+  final GameSession session;
+
+  const LudoScreen({
+    super.key,
+    required this.players,
+    this.existingGame,
+    this.session = const LocalSession(),
+  });
 
   @override
   State<LudoScreen> createState() => _LudoScreenState();
@@ -166,7 +183,9 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                       child: Center(
                         child: LudoBoard(
                           game: game,
-                          onTokenTap: game.selectToken,
+                          onTokenTap: widget.session.isMyTurn(game.currentPlayer.id)
+                              ? game.selectToken
+                              : (_) {},
                           activeColor: game.currentColor,
                         ),
                       ),
@@ -177,12 +196,17 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                     child: DiceWidget(
                       value: game.lastRoll,
                       accent: game.currentColor.color,
-                      onRoll: game.movableTokens.isEmpty &&
+                      onRoll: widget.session.isMyTurn(game.currentPlayer.id) &&
+                              game.movableTokens.isEmpty &&
                               !game.isResolving &&
                               !game.isAnimating
                           ? game.rollDice
                           : null,
-                      autoRollAfter: const Duration(seconds: 5),
+                      // A bot rolls itself after a short "thinking" beat; a
+                      // human keeps the longer inactivity anti-stall timeout.
+                      autoRollAfter: game.currentPlayer.isBot
+                          ? _botRollDelay
+                          : _humanAutoRollDelay,
                       size: 54,
                     ),
                   ),

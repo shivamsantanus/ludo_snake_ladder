@@ -6,11 +6,13 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Shared engine: `Player`, `Dice`, `TurnManager` (`lib/core/`)
 - [x] Snakes & Ladders: full rules + real 10x10 boustrophedon grid UI (`lib/games/snake_and_ladder/`)
 - [x] Ludo: full classic rules engine — 4 tokens/player, roll-6-to-leave-yard,
-      captures, safe cells, exact-roll-to-finish, extra turn on 6/capture
-      (`lib/games/ludo/ludo_game.dart`, `ludo_models.dart`). NOTE (2026-07-18):
-      the old "three 6s in a row forfeits the turn" rule was **removed** — a 6
-      now always rolls again, however many come up in a row (see the rule-change
-      chunk below).
+      captures, safe cells, exact-roll-to-finish, extra turn on 6/capture/
+      bringing a token home (`lib/games/ludo/ludo_game.dart`, `ludo_models.dart`).
+      NOTE (2026-07-18): the old "three 6s in a row forfeits the turn" rule was
+      **removed** — a 6 now always rolls again, however many come up in a row
+      (see the rule-change chunk below). NOTE (2026-07-19): getting a token all
+      the way home now ALSO grants an extra roll, like a 6 or a capture (see the
+      "extra turn on reaching home" chunk below).
 - [x] Home menu + player setup screens
 - [x] Ludo visual board: real cross-shaped 15x15 board
       (`lib/games/ludo/ludo_board.dart`) positioning tokens from
@@ -291,8 +293,9 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
   on Google Play, link the AdMob app to the listing, and add an `app-ads.txt` on
   the developer website. Not clicking your own live ads = policy (debug test IDs
   keep you safe while developing).
-- FUTURE (optional, deferred): ONE **interstitial** after a match ends (never
-  mid-game), rate-limited, fired from the winner branch before `GameResultView`.
+- DONE (2026-07-19): the deferred interstitial shipped — see the "Post-match
+  interstitial ad" chunk below (ONE per match, rate-limited, real unit id,
+  verified on device).
 
 ### Chunk: Ads go-live — make real ads actually serve (requested 2026-07-18)
 - Context: the banner is already wired with the REAL AdMob app id + unit id (see
@@ -312,9 +315,10 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
   5. Confirm the real unit is serving (fill > 0) on a RELEASE build; debug keeps
      test ids so we never click our own live ads (policy).
 - BLOCKED ON USER: Google Play Console account + app signing key, the developer
-  domain for `app-ads.txt`, and AdMob account access. Code side is done.
-- FUTURE revenue add-on (already noted above): one post-match interstitial,
-  rate-limited, never mid-game.
+  domain for `app-ads.txt`, and AdMob account access. Code side is done —
+  banner AND the post-match interstitial (see that chunk below) both wired with
+  real unit ids and verified on device; both are just waiting on Play
+  publication to clear limited ad serving.
 
 ### Chunk: Release APK crash-on-launch (R8 vs WorkManager) ✅ fixed + verified (2026-07-19)
 - Symptom (user report): the release APK installed but the app **wouldn't open**
@@ -385,8 +389,10 @@ Progress is tracked by ticking phases above in the same turn as the code lands.
   (`ads_service.dart`). RELEASE builds serve the real interstitial; debug still
   uses the Google TEST id (policy). iOS stays on the test id (no iOS app). Same
   limited-ad-serving caveat as the banner until the app is published on Play.
-- NOT yet verified on a device end-to-end (finish a match → interstitial shows) —
-  needs a real play-through; a fresh release APK with this change is the next build.
+- VERIFIED on a device end-to-end (2026-07-19): a real play-through with the
+  interstitial serving — finishing a match shows the full-screen ad over the
+  results screen, and the game flow proceeds normally after dismissing it. User
+  confirmed it runs fine on device.
 - FUTURE (optional): a **rewarded** ad (user opts in to watch for a reward, e.g.
   a theme/rematch) — highest eCPM, best UX; pairs well with the themes chunk.
 
@@ -696,32 +702,90 @@ needing state from any other chunk. Work through them in any order.
   rules defined before it becomes its own chunk. Raise this with the user
   first; don't start speculative implementation.
 
-### Chunk: Bot / AI opponents (FUTURE; requested 2026-07-18)
+### Chunk: Bot / AI opponents ✅ done (2026-07-19) — not yet device-verified
 - Goal (user-requested): let **bots play too** — fill empty seats with computer
   players so someone can play solo, or top up a 1–2 human game to a full table.
   Applies to both Ludo and S&L.
-- Why we're well-positioned (reuse, don't rebuild):
-  - The auto-play machinery already exists. `DiceWidget.autoRollAfter` rolls the
-    die untouched, and Ludo's new `_autoPickToken` already picks a sensible token
-    on a multi-choice roll (see the auto-pick chunk). A bot seat is essentially
-    "act promptly + choose well" rather than "act only after a human times out".
-  - Pure engines: a bot is just a policy that, given the state, submits a roll
-    then a token choice through the SAME `rollDice` / `selectToken` entry points a
-    human uses. No rules change. S&L bots are trivial (no choices — just roll).
-- Likely shape:
-  - Mark each seat human vs bot at setup (add an `isBot` flag to `Player` /
-    `player_setup_screen.dart`; reuse the colour/name flow, default bot names).
-  - A `BotController` that listens to `game` (ChangeNotifier) and, on a bot
-    seat's turn, rolls after a short "thinking" delay then picks a token by a
-    strategy — start simple (reuse `_autoPickToken`), later add difficulty tiers
-    (prefer captures, race a token home, block an opponent near its home stretch).
-  - Off-turn safety: reuse the "only the active seat may act" guard the online
-    work also needs, so a bot never acts out of turn.
-- Touches (when scoped): `player.dart` + `player_setup_screen.dart` (bot flag),
-  new `lib/core/bot_controller.dart` (or a per-game strategy), light edits to both
-  game screens to drive bot turns. Independent of online multiplayer, but shares
-  the seat-ownership concept — if both are planned, do the `GameSession` seam
-  (multiplayer Phase A) first so "who owns this seat" has a single home.
+- DESIGN (chosen): a bot is NOT a separate controller — it's the existing
+  auto-player with a **short delay**. The plan framed a bot as "act promptly +
+  choose well", which maps exactly onto the machinery already built: the
+  `DiceWidget` auto-roll (rolls an untouched die) + Ludo's auto-move-on-idle. So
+  no `bot_controller.dart` was needed; instead the delays became bot-aware and
+  the token pick was upgraded to a real strategy. Far less code, no new turn
+  plumbing, and the SAME smart pick now serves both a bot AND a human who lets
+  the "choose a token" prompt time out.
+- DONE:
+  - **`Player.isBot`** (`core/models/player.dart`, default false) + `copyWith`;
+    round-trips through `toJson`/`fromJson` (absent → human, so pre-bot saves
+    load fine — a resumed game keeps its bot seats). Test: `bot_strategy_test.dart`.
+  - **Setup UI** (`player_setup_screen.dart`): each seat row has a Human/Bot
+    toggle (`_HumanBotToggle`, person/robot icons, fills with the game accent).
+    A bot seat shows a robot glyph in its coloured avatar; toggling swaps the
+    still-default name across ("Player N" ↔ "Bot N") but leaves a custom name
+    alone. `_start()` builds each `Player` with its `isBot`.
+  - **Ludo move strategy** — new pure `chooseLudoToken(...)` in
+    `games/ludo/ludo_strategy.dart`, a fixed priority ladder (see below).
+    `LudoGame._autoPickToken` now delegates to it (passing `_opponentTokens` so
+    it can spot captures); the old "first exposed token" heuristic is gone. Used
+    by both bot turns and idle-human auto-move.
+  - **Bot-aware delays**: `LudoGame.botMoveDelay` (700ms, mutable) replaces the
+    5s `autoMoveAfter` when `currentPlayer.isBot`, so a bot's token choice plays
+    after a short "thinking" beat. Both game screens pass a short
+    `_botRollDelay` (900ms) to `DiceWidget.autoRollAfter` on a bot's turn instead
+    of the 5s human anti-stall, so the die rolls itself promptly. The countdown
+    ring doubles as a "bot thinking" cue.
+  - S&L needed NO engine change — no token choice, so a bot there is just the
+    fast auto-roll.
+- PRIORITY LADDER (`chooseLudoToken`, highest first) — user-specified 2026-07-19:
+  1. **Capture/kill** an opponent (prefer the move that sends back the
+     most-advanced victim). Landing on a safe cell is never a capture.
+  2. **Release** a token from the yard (only on a 6).
+  3. **Reach safety or home** — land on a **safe star cell** (can't be captured
+     there) OR move into the home stretch / all the way home. Implemented as one
+     tier sorted by landing distance, so home progress (steps ≥ 52) naturally
+     outranks a plain safe-cell landing (steps ≤ 51), furthest-along first within
+     each. (User clarified 2026-07-19 that "cross home" was really *land on a
+     safe spot* AND keep the near-home preference — both live here.)
+  4. **Advance** — otherwise move a board token, preferring one currently
+     *exposed* (not on a safe cell) and, failing that, the furthest along.
+  NOTE: user explicitly ranked release (2) ABOVE tier 3; easy to swap if they
+  later prefer finishing over releasing.
+- Tests: `test/bot_strategy_test.dart` — Player.isBot round-trip (incl. legacy
+  default) + every priority tier (capture, release, safe-cell landing, home
+  progress, exposed/furthest advance), most-advanced-victim tie-break,
+  safe-cell-isn't-a-capture exclusion, and home-outranks-safe ordering. analyze
+  clean.
+- VERIFIED on the Android emulator (Pixel 6 API 34), 2026-07-22: set up a 2-player
+  Ludo match (1 human + 1 bot seat via the setup screen's Human/Bot toggle) and
+  played it live — the bot rolled itself and picked tokens promptly with no
+  stalls. User confirmed "bot is working fine." (Not yet re-checked on a
+  physical device, or for Snakes & Ladders specifically — S&L needed no token
+  strategy so is lower-risk, but hasn't had its own live play-through.)
+- FUTURE (deferred): difficulty tiers (e.g. an "easy" bot that sometimes plays a
+  random legal move; a "hard" bot that also blocks an opponent near its home
+  stretch or avoids landing exposed); a distinct on-screen "Bot is thinking…"
+  indicator instead of reusing the countdown ring. When online multiplayer lands,
+  the same "only the active seat may act" guard covers bots too.
+
+### Chunk: Player setup — per-seat colour picker (found undocumented, 2026-07-22)
+- What's in the code (`lib/screens/player_setup_screen.dart`), landed alongside
+  the Bot chunk's setup-UI work but never written up: each `_PlayerNameCard` now
+  shows a row of small colour dots (`_ColorSwatchRow`, one per `AppColors.players`
+  entry) below the name field. Tapping a dot assigns that colour to the seat; if
+  another seat already holds it, `_setColor` swaps the two seats' colours so
+  every colour stays assigned to exactly one seat regardless of `playerCount`.
+  Colours are tracked in a new `seatColors` list (`List.of(AppColors.players)`,
+  independent of seat index) instead of the old fixed `AppColors.players[i]`.
+  `_start()` builds each `Player` with `color: seatColors[i]`.
+- STATUS: present and reachable in the UI (seen live on the emulator this
+  session), but UNCOMMITTED (`git status` shows `player_setup_screen.dart`
+  modified, not staged) and has NO dedicated test — `bot_strategy_test.dart` /
+  `game_session_test.dart` don't touch colour assignment. `flutter test` /
+  `analyze` are clean only because nothing currently asserts on seat colours.
+- TO DO: a widget test (tap a dot → seat takes that colour → the other seat
+  that held it takes the tapped seat's old colour) would close the gap before
+  this is considered done. Low risk either way — purely cosmetic, no rules
+  interaction.
 
 ### Chunk: Customization — themes & token/dot styles (FUTURE, requested 2026-07-12)
 - Goal (user-requested): let players pick from **multiple visual themes** (board
@@ -742,14 +806,30 @@ needing state from any other chunk. Work through them in any order.
   views/token widgets. Depends on nothing else; do after persistence exists so
   choices survive relaunch.
 
-### Chunk: Online multiplayer (FUTURE — large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18)
+### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B part 1 DONE 2026-08-08)
+- **STATUS IN ONE LINE:** the seam (Phase A) and the whole backend-agnostic
+  lobby (Phase B part 1) are done and tested; the only thing left in Phase B
+  is the Firebase adapter, which is **blocked on the user** creating a
+  Firebase project and running `flutterfire configure`. Phase C (turn sync) is
+  the next design-heavy phase.
+- **Full implementation handoff: see `ONLINE_MULTIPLAYER.md`** (updated
+  2026-08-08) — a self-contained brief for the rest of Phases B–E, meant to be
+  handed to a fresh conversation. This chunk stays the short status summary;
+  that file has the phase-by-phase detail, prerequisites, testing traps, and
+  touches list.
 - Goal (user-requested): let people on **different devices** play the same match
   over the internet — create/join a room, take turns remotely, see each other's
   rolls and moves live. Today the app is **local hotseat only** (all seats share
   one phone via `TurnManager`). This is the biggest feature on the roadmap and
   spans networking, backend, and UX — so it is broken into phases below and is
-  NOT a single-context chunk. Scope with the user before starting; settle the
-  two big decisions first (backend + authority — see below).
+  NOT a single-context chunk.
+- DECISIONS SETTLED (2026-07-21, via AskUserQuestion): **backend = Firebase**
+  (Realtime Database — managed sync, presence, anonymous auth, no server to
+  run); **authority = host-authoritative** — the room creator's device runs
+  the one real, trusted engine instance; backend rules restrict writes to
+  "only the player whose turn it is, only a legal next-state." See the
+  refined Phase C design below for exactly how that plays out with the
+  existing step-by-step move animations.
 
 - Why we're well-positioned (existing foundations to reuse — do NOT rebuild):
   - **Serialization already exists.** The persistence chunk gave both engines
@@ -766,58 +846,132 @@ needing state from any other chunk. Work through them in any order.
   - **Cross-platform packages preferred** (already a stated convention), so the
     backend SDK choice keeps web/desktop viable later.
 
-- TWO decisions to settle with the user before building:
-  1. **Backend.** Recommendation: **Firebase** (Firestore or Realtime Database) —
-     managed realtime sync, presence/disconnect handling, anonymous auth, generous
-     free tier, first-class Flutter support, no server to run. Alternatives:
-     Supabase (Postgres + realtime, also managed), or a custom WebSocket server
-     (most control, most ops burden). Nakama/PlayFab are overkill for turn-based.
-     NOTE: Firebase is a **native plugin** → same Windows build caveats as
-     audioplayers/vibration (Developer Mode, `compileSdk 36`, `D:\` Gradle/pub
-     caches — see "Building on this Windows dev machine").
-  2. **Authority / anti-cheat.** Turn-based with dice = someone must own the RNG
-     so a client can't fake a 6. Options: **host-authoritative** (room creator's
-     device is source of truth, simplest, trusts the host) vs **server-authoritative**
-     (Cloud Function / rules generate rolls + validate moves, cheat-resistant,
-     more work). Recommendation for a casual game: start **host-authoritative**
-     with server-validated writes (Firestore security rules enforce "only the
-     player whose turn it is may write, and only a legal next-state"), revisit if
-     cheating matters.
-
-- Phased plan (each phase is roughly one context once the decisions above land):
-  - **Phase A — Networking seam (no backend yet).** Introduce a `GameSession`
-    abstraction over the engines: a `LocalSession` (today's hotseat) and a
-    `NetworkSession` (later). Screens talk to `GameSession` (whose turn is *mine*,
-    submit a roll/move, receive remote state) instead of the engine directly. Add
-    a "seat ownership" concept — hotseat owns all seats, online owns one. This
-    refactor is testable with zero network and de-risks everything after.
-  - **Phase B — Backend + auth + rooms.** Wire the chosen backend. Anonymous
-    auth (no login wall). A **lobby**: create room → short **room code** to share;
-    join by code; see who's in; host starts. New `lib/screens/lobby_screen.dart`
-    + `lib/core/online/` service. Reuse the player-setup colour/name flow.
-  - **Phase C — State sync + turn handoff.** Push the serialized game envelope on
-    each committed turn (or push just the roll/move delta + replay via the seeded
-    engine — smaller, preferred). Remote clients apply it, and the existing
-    `GameEvent` stream drives the SAME token glides + SFX/haptics already built.
-    Enforce "only the active seat may act"; disable input off-turn.
+- Phased plan (each phase is roughly one context once its prerequisites land):
+  - **Phase A — Networking seam (no backend yet) ✅ DONE (2026-07-21).** New
+    `lib/core/game_session.dart`: `GameSession` (abstract — `String?
+    localPlayerId` + a default `isMyTurn(currentPlayerId)`, true iff
+    `localPlayerId == null || localPlayerId == currentPlayerId`) and
+    `LocalSession` (hotseat: `localPlayerId` is always null, so every seat may
+    always act — bit-for-bit unchanged behaviour). Both `LudoScreen` and
+    `SnakeLadderScreen` gained a `session` constructor param (defaults to
+    `const LocalSession()`, so no existing call site changed) and now fold
+    `session.isMyTurn(...)` into their existing dice `onRoll` / Ludo board
+    `onTokenTap` enable-checks. Bonus: `DiceWidget` already only arms its
+    auto-roll-on-inactivity countdown while `onRoll != null`, so gating
+    `onRoll` on `isMyTurn` *also* stops a device auto-rolling a turn it
+    doesn't own, for free — this is why Phase D's anti-stall note below needs
+    no extra work. Tests: `test/game_session_test.dart` (`LocalSession`
+    always-true; a fixed-seat fake session enables/disables the die in both
+    screens). `flutter analyze` clean; full suite (62 tests) passes. A future
+    `NetworkSession` (Phase B/C) is a second `GameSession` implementation —
+    the game screens don't need to change again to support it.
+  - **Phase B part 1 — lobby, rooms, seats ✅ DONE (2026-08-08).** Everything
+    in Phase B that doesn't need a live Firebase project, built against an
+    injected backend interface so none of it had to wait on account setup:
+    - `lib/core/online/room.dart` — `Room` / `RoomSeat` / `RoomStatus` /
+      `RoomCode`. Seats stay **contiguous** (0..n-1) so a seat's index is its
+      position in the engine roster AND its `Player.id` ('p0'..'p3') —
+      nothing downstream can tell a room-started match from a hotseat one.
+      Removing a seat reindexes instead of leaving a hole. Every mutator is
+      pure (returns a new `Room`), so a backend can validate a proposed
+      next-state before committing — exactly what host-authoritative needs.
+      Codes avoid O/0/I/1 since they get read aloud.
+    - `lib/core/online/online_backend.dart` — the `OnlineBackend` interface
+      (sign in, create/join, add/remove seat, colours, start, leave, a
+      `watchRoom` stream) + `OnlineException` carrying player-readable text.
+      `isNetworked` lets the UI admit when it can't reach anyone.
+    - `lib/core/online/memory_online_backend.dart` — a full in-memory
+      implementation: what every test runs against, and what the app's lobby
+      uses until Firebase lands. `debugSignInAs(uid)` lets one instance stand
+      in for several devices in a test.
+    - `lib/core/online/network_session.dart` — `NetworkSession`, the online
+      `GameSession`, built from room state via `NetworkSession.forUid`.
+      `localPlayerId` is deliberately **non-nullable** (narrowing the base
+      class's nullable getter) — null there means "every seat is local",
+      which would hand a remote player the whole board.
+    - `lib/screens/lobby_screen.dart` — `OnlineLobbyScreen` (name, game,
+      create or join by code) + `RoomLobbyScreen` (share code with copy, live
+      seat list, host's add-bot/remove/start, guest waiting state,
+      room-closed state).
+    - `home_screen.dart` — a "Play online" card, tagged **PREVIEW**, and the
+      footer caption now reads "Pass-and-play or online".
+    - **Bot-seat authority SETTLED here:** a bot owns no device, so if every
+      device resolved bot turns, four phones would each roll for it. The host
+      resolves them — `isMyTurn` is true for a bot seat only when `isHost`,
+      and a test asserts the invariant that *exactly one device claims any
+      given seat's turn*.
+    - Tests: `online_room_test.dart`, `online_backend_test.dart`,
+      `network_session_test.dart`, `lobby_screen_test.dart`. Suite **61 →
+      119 passing**, analyze clean.
+    - DELIBERATE GAP: Start flips the room to `inProgress` and shows an
+      "Everyone is in" panel rather than launching the match — launching now
+      would give each device its own diverging game. That hand-off is Phase C.
+  - **Phase B part 2 — the Firebase adapter (BLOCKED ON USER setup).** One
+    new class, `lib/core/online/firebase_online_backend.dart`, implementing
+    the existing `OnlineBackend` against Realtime Database (rooms at
+    `/rooms/<CODE>`; `Room.toJson`/`fromJson` is already the wire format),
+    plus anonymous auth in `main.dart`, the plugins in `pubspec.yaml`,
+    security rules enforcing the host-authoritative contract, and swapping
+    the lobby's default backend (its constructor already takes an injected
+    one, so tests keep using the in-memory backend unchanged). Prerequisite
+    (outside this repo, needs the user): create a Firebase project in the
+    console, enable **Anonymous** sign-in + **Realtime Database**, install
+    the Firebase/FlutterFire CLIs, and run `flutterfire configure` from the
+    project root (interactive Google login — generates `firebase_options.dart`
+    + platform config; can't be done headlessly). NOTE: Firebase is a
+    **native plugin** → same Windows build caveats as audioplayers/vibration
+    (Developer Mode, `compileSdk 36`, `D:\` Gradle/pub caches — see "Building
+    on this Windows dev machine").
+  - **Phase C — State sync + turn handoff.** Concretely, with
+    host-authoritative: the **host's device** holds the one authoritative
+    engine instance and, on its own turn, calls `rollDice`/`selectToken`/
+    `rollAndMove` exactly as today using its own real `Dice`. A **guest**
+    device, on its own turn, does NOT call the engine directly — it sends an
+    intent ("roll", or "select token 2") to the host over Firebase and shows
+    a brief waiting state. The host executes that action on the real engine
+    (its own randomness — a guest never supplies a roll value), then
+    broadcasts the resulting **roll value / chosen token id** (not just a
+    state snapshot) to every device. Every device — host included, for one
+    consistent code path — replays that exact input through its own local
+    engine instance, so the SAME step-by-step hop animation and `GameEvent`
+    stream (SFX/haptics) that already exist play identically on every phone.
+    Needs one small, additive engine change: `rollDice({int? forceRoll})` /
+    `rollAndMove({int? forceRoll})` so a replay uses the host's real roll
+    instead of calling `dice.roll()` again (`selectToken` already takes an
+    explicit token; the host just needs a "find this seat's token by id"
+    lookup). Enforce "only the active seat may act" via `GameSession.isMyTurn`
+    — already wired in Phase A, and `NetworkSession` (Phase B part 1) already
+    implements it including host-drives-bots — plus backend security rules
+    server-side. This phase also replaces the lobby's "Everyone is in" panel
+    with the real hand-off: roster from `room.players`, session from
+    `NetworkSession.forUid(room, uid)`, push the game screen with both.
   - **Phase D — Robustness UX.** Presence/disconnect ("Waiting for X…"),
-    reconnect into an in-progress match (the save/resume machinery generalises),
-    a player quitting mid-game, and the **auto-roll on inactivity** (already
-    built) as the anti-stall for an absent remote player. Loading/error states.
+    reconnect into an in-progress match (the save/resume machinery
+    generalises), a player quitting mid-game. The **auto-roll on inactivity**
+    anti-stall for an absent remote player needs NO extra work — see the
+    Phase A note above (gating `onRoll` on `isMyTurn` already prevents a
+    device from arming the countdown for a seat it doesn't own, so each
+    player's own device is naturally the one that auto-rolls for them).
+    Loading/error states.
   - **Phase E — Polish.** Optional: rematch keeps the room, simple chat or
     emotes, spectators, basic accounts/persistent identity.
 
-- Touches (when scoped): NEW `lib/core/game_session.dart` (+ `local`/`network`
-  impls), `lib/core/online/` (backend service, room model), `lib/screens/lobby_screen.dart`;
-  EDITS to both game screens (talk to `GameSession`, seat ownership, off-turn
-  input lockout), `home_screen.dart` (Play online entry), `main.dart` (init the
-  backend SDK), `pubspec.yaml` (backend plugin), Android config (app id/manifest).
-  The engines themselves should need little to no change — that's the payoff of
-  the pure-engine + serialization + event-stream design.
-- DEPENDENCIES: builds cleanest AFTER the `GameSession` seam (Phase A) exists;
-  otherwise independent of the other open chunks. Interacts with: Settings (an
-  online section), and "remove ads"/accounts if those land. BLOCKED ON USER for
-  the backend + authority decisions and any backend account/keys.
+- Touches — DONE: `lib/core/game_session.dart` (Phase A); `lib/core/online/`
+  (room model, backend interface, in-memory backend, `NetworkSession`),
+  `lib/screens/lobby_screen.dart`, `home_screen.dart`'s Play online entry
+  (Phase B part 1). REMAINING: NEW
+  `lib/core/online/firebase_online_backend.dart`; EDITS to
+  `lobby_screen.dart` (default to Firebase, launch the match on start), both
+  game screens (accept the `NetworkSession`, wire the `forceRoll` replay
+  path), `main.dart` (init the SDK), `pubspec.yaml` (plugins), Android config.
+  The engines themselves need only the additive `forceRoll` param — that's the
+  payoff of the pure-engine + serialization + event-stream design.
+- DEPENDENCIES: Phases A and B-part-1 are done and unblock everything after.
+  Phase B part 2 is BLOCKED ON USER for the Firebase project +
+  `flutterfire configure` setup described above — and there is no
+  backend-agnostic work left to do in the meantime, so that setup is now the
+  critical path. Otherwise independent of the other open chunks. Interacts
+  with: Settings (an online section), and "remove ads"/accounts if those land.
 
 ### Chunk: Ludo token movement — step-by-step, not a jump ✅ done (2026-07-15)
 - Goal (user-requested): a Ludo move used to relocate a token in one jump —
@@ -1090,6 +1244,20 @@ needing state from any other chunk. Work through them in any order.
   analyze clean. Rebuilt + ran on the emulator; the die-then-move sequencing and
   slower cadence are live. Final feel is easy to retune via the two Durations.
 
+### Chunk: Ludo — getting a token home grants an extra roll ✅ done (2026-07-19)
+- Change (user-requested): bringing a token all the way home (into the centre)
+  now earns another roll, like a 6 or a capture. Before, a move that finished a
+  token just passed the turn (unless it was also a 6/capture).
+- DONE — `lib/games/ludo/ludo_game.dart` `_moveToken`: after the move resolves
+  (and the all-tokens-home **win** short-circuit above), a `reachedHome =
+  token.isHome` flag joins the extra-turn condition —
+  `_endTurn(forceAdvance: lastRoll != 6 && !captured && !reachedHome)` — with a
+  "got a token home — roll again" message. Class doc + the "Enter home exactly"
+  card in `how_to_play_screen.dart` updated. Synergises with the bot strategy
+  (tier 3 already finishes tokens, so a bot naturally banks these extra rolls).
+- Tests: `test/ludo_extra_turn_test.dart` — reaching home (not a win) keeps the
+  turn; a plain move still passes it.
+
 ### Chunk: Ludo — a 6 always rolls again (three-6s forfeit removed) ✅ done (2026-07-18)
 - Change (user-driven): the classic "three 6s in a row forfeits your turn" rule
   is gone. A 6 now ALWAYS grants another roll, however many come up in a row.
@@ -1117,6 +1285,10 @@ needing state from any other chunk. Work through them in any order.
 - Together with the existing dice auto-roll, an idle/absent player can no longer
   stall a Ludo match — this also becomes the anti-stall for an absent REMOTE
   player once online multiplayer lands (see that chunk's Phase D).
+- SUPERSEDED 2026-07-19: this three-tier heuristic was replaced by the fuller
+  `chooseLudoToken` priority ladder (capture › release › safety-or-home ›
+  advance) built for the Bot / AI opponents chunk above, which now backs BOTH
+  bot turns and this same idle-human fallback — one strategy, two callers.
 - NOT yet verified on device — confirm the 5s auto-pick feels right on the Redmi.
 
 ## App-readiness backlog
@@ -1156,6 +1328,9 @@ before release.
       the default Flutter logo (only used on API < 26 — adaptive covers 26+);
       regenerate them for full coverage. Also bump `version` (still `0.1.0+1`)
       before release — see the "Ads go-live" chunk for the full publish checklist.
+      NOTE: a RELEASE build (R8-minified) was crashing on launch entirely until
+      2026-07-19 — see "Release APK crash-on-launch" below; fixed + verified, so
+      release builds are launchable again, just unminified for now.
 - [x] Platform targets: Android is the primary target for now (confirmed
       2026-07-10). Web/desktop are future work, not blockers; no iOS planned
       yet. Test on Android emulator/real device going forward, not Chrome.
@@ -1169,19 +1344,22 @@ before release.
       dedicated dark-board pass could deepen them. Also the in-play `TurnBanner`
       / dice hint colours could be re-checked in dark.
 - [~] Polish/feel: sound effects + haptics on roll/move/capture/win; a settings
-      screen; possibly AI opponents (currently local hotseat only — online
-      multiplayer is planned, see the "Online multiplayer" FUTURE chunk). SFX +
-      haptics pipeline DONE for the key moments (capture/snake/ladder/win — see
-      "Sound effects + haptics" chunk). Haptics fully functional (built-in
-      `HapticFeedback`); SFX needs real audio files dropped in. Both need
-      on-device verify. Broader event coverage still open; AI opponents are now
-      their own chunk (see "Bot / AI opponents"). Settings screen done (Phase 5).
+      screen; bot/AI opponents (online multiplayer is separately planned, see
+      the "Online multiplayer" FUTURE chunk). SFX + haptics pipeline DONE for the
+      key moments (capture/snake/ladder/win — see "Sound effects + haptics"
+      chunk). Haptics fully functional (built-in `HapticFeedback`); SFX needs
+      real audio files dropped in. Both need on-device verify. Broader event
+      coverage still open. Bot opponents DONE (see "Bot / AI opponents" chunk) —
+      verified live on the emulator 2026-07-22 (a 1-human + 1-bot Ludo match
+      played cleanly; user confirmed). Settings screen done (Phase 5).
 - [~] Run on a real device/emulator before release — recent Ludo work has been
-      run interactively on the Android emulator (Pixel 6 API 34) and earlier
-      chunks verified on the Redmi (M2004J19C). REMAINING: a full
-      release-candidate play-through on the physical device (esp. persistence
-      resume, immersive/predictive back, and the new auto-pick + move pacing)
-      before shipping.
+      run interactively on the Android emulator (Pixel 6 API 34), including a
+      live bot match 2026-07-22; earlier chunks verified on the Redmi
+      (M2004J19C); a full RELEASE-build play-through (interstitial ad
+      end-to-end) was verified on device 2026-07-19. REMAINING: a
+      release-candidate pass covering persistence resume, immersive/predictive
+      back, the auto-pick + move pacing, and bot opponents on Snakes & Ladders
+      specifically, all in one play-through on a physical device before shipping.
 
 ## Building on this Windows dev machine (important gotchas)
 

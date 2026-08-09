@@ -7,6 +7,7 @@ import '../games/ludo/ludo_screen.dart';
 import '../games/snake_and_ladder/snake_ladder_game.dart';
 import '../games/snake_and_ladder/snake_ladder_screen.dart';
 import '../theme/app_theme.dart';
+import 'lobby_screen.dart';
 import 'player_setup_screen.dart';
 import 'settings_screen.dart';
 
@@ -81,6 +82,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openOnline() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const OnlineLobbyScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -145,11 +152,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               motif: const _SnakeLadderMotif(),
                               onTap: () => _open(GameType.snakeAndLadder),
                             ),
+                            const SizedBox(height: 16),
+                            _OnlineCard(onTap: _openOnline),
                           ],
                         ),
                         Center(
                           child: Text(
-                            'Local pass-and-play · 2–4 players',
+                            'Pass-and-play or online · 2–4 players',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -255,6 +264,80 @@ class _ResumeCard extends StatelessWidget {
               child: const Icon(Icons.play_arrow_rounded,
                   color: Colors.white, size: 26),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Entry to online play. Deliberately lighter than the two game cards — it's
+/// a way to play them, not a third game — and tagged "Preview" while the
+/// cross-device turn sync is still being built.
+class _OnlineCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _OnlineCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    const accent = AppColors.playerBlue;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.10),
+          borderRadius: AppRadii.cardRadius,
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        child: Row(
+          children: [
+            const Icon(Icons.public_rounded, color: accent, size: 26),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Play online',
+                        style: AppTextStyles.title
+                            .copyWith(fontSize: 16, color: palette.ink),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.playerAmber.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'PREVIEW',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: AppColors.primaryDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Create a room and share the code',
+                    style: AppTextStyles.body
+                        .copyWith(fontSize: 13, color: palette.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
           ],
         ),
       ),

@@ -60,7 +60,8 @@ class HowToPlayScreen extends StatelessWidget {
       icon: Icons.flag_rounded,
       title: 'Enter home exactly',
       body: 'A token needs the exact roll to step into home. Overshoot and '
-          'it stays where it is until you roll the right number.',
+          'it stays where it is until you roll the right number. Getting a '
+          'token home earns you an extra roll.',
     ),
   ];
 

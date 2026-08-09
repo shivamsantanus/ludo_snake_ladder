@@ -1,0 +1,277 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import '../models/player.dart';
+
+/// Where an online room is in its lifecycle: [waiting] while players gather in
+/// the lobby, [inProgress] once the host starts the match, [finished] when it
+/// ends (kept rather than deleted so a rematch can reuse the same room).
+enum RoomStatus { waiting, inProgress, finished }
+
+/// One seat in an online room — a human on some device, or a bot the host
+/// added to fill the table.
+///
+/// Seats are kept **contiguous** (indices 0..n-1), exactly like the local
+/// player-setup screen's seats, so a seat's [index] is also its position in
+/// the engine's player list and therefore its [playerId] ('p0'..'p3'). A seat
+/// leaving reindexes the rest rather than leaving a hole (see
+/// [Room.withoutSeat]) — that keeps everything downstream of the lobby unable
+/// to tell whether a match came from a room or from local hotseat setup.
+@immutable
+class RoomSeat {
+  final int index;
+  final String name;
+
+  /// ARGB int — the same wire form `Player.toJson` uses for a colour, so a
+  /// seat and a saved player serialize identically.
+  final int colorValue;
+
+  /// A seat the computer plays. Has no [occupantUid]: a bot owns no device,
+  /// so the **host** resolves its turns (see `NetworkSession`).
+  final bool isBot;
+
+  /// The device (auth uid) holding this seat; null for a bot.
+  final String? occupantUid;
+
+  const RoomSeat({
+    required this.index,
+    required this.name,
+    required this.colorValue,
+    this.isBot = false,
+    this.occupantUid,
+  });
+
+  /// The id this seat carries in the running engine. Matches the local setup
+  /// screen's 'p0'..'p3' convention.
+  String get playerId => 'p$index';
+
+  Color get color => Color(colorValue);
+
+  Player toPlayer() =>
+      Player(id: playerId, name: name, color: color, isBot: isBot);
+
+  /// Note: [occupantUid] can be set but not cleared here — a seat never loses
+  /// its occupant while staying in the room, it's removed outright instead.
+  RoomSeat copyWith({
+    int? index,
+    String? name,
+    int? colorValue,
+    bool? isBot,
+    String? occupantUid,
+  }) =>
+      RoomSeat(
+        index: index ?? this.index,
+        name: name ?? this.name,
+        colorValue: colorValue ?? this.colorValue,
+        isBot: isBot ?? this.isBot,
+        occupantUid: occupantUid ?? this.occupantUid,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'index': index,
+        'name': name,
+        'color': colorValue,
+        'isBot': isBot,
+        'occupantUid': occupantUid,
+      };
+
+  factory RoomSeat.fromJson(Map<String, dynamic> json) => RoomSeat(
+        index: json['index'] as int,
+        name: json['name'] as String,
+        colorValue: json['color'] as int,
+        isBot: json['isBot'] as bool? ?? false,
+        occupantUid: json['occupantUid'] as String?,
+      );
+}
+
+/// A room full of players waiting to start (or playing) one online match.
+///
+/// This is the shared state every device in the room sees — the wire format
+/// the backend syncs. It is **pure data**: all the mutators below return a new
+/// [Room] rather than editing in place, so a backend can validate a proposed
+/// next-state before committing it (which is exactly what host-authoritative
+/// play needs).
+@immutable
+class Room {
+  static const int maxSeats = 4;
+  static const int minSeats = 2;
+
+  /// The short code players share to join — see [RoomCode].
+  final String code;
+
+  /// `GameStorage.ludo` or `GameStorage.snakeLadder` — the same constants the
+  /// local save envelope uses, so a room and a save name games identically.
+  final String gameType;
+
+  /// The device that created the room. Host-authoritative play makes this the
+  /// device that owns the real engine and resolves bot seats.
+  final String hostUid;
+
+  final RoomStatus status;
+  final List<RoomSeat> seats;
+
+  const Room({
+    required this.code,
+    required this.gameType,
+    required this.hostUid,
+    required this.status,
+    required this.seats,
+  });
+
+  /// The four player colours a seat may take, as ARGB ints (the same palette
+  /// the local setup screen offers).
+  static List<int> get palette =>
+      AppColors.players.map((c) => c.toARGB32()).toList();
+
+  bool isHost(String uid) => uid == hostUid;
+
+  RoomSeat? seatOf(String uid) {
+    for (final s in seats) {
+      if (s.occupantUid == uid) return s;
+    }
+    return null;
+  }
+
+  bool get isFull => seats.length >= maxSeats;
+
+  /// A match needs at least two seats. (Bots count — one human plus a bot is
+  /// a legitimate game.)
+  bool get canStart => seats.length >= minSeats;
+
+  /// The roster to hand the engine when the match starts.
+  List<Player> get players => seats.map((s) => s.toPlayer()).toList();
+
+  /// Seats with no device of their own. The host resolves these turns.
+  Set<String> get botPlayerIds =>
+      seats.where((s) => s.isBot).map((s) => s.playerId).toSet();
+
+  /// The first palette colour no seat has taken, for auto-assigning a colour
+  /// when someone joins. Falls back to the first colour if all are somehow
+  /// taken (can't happen while [maxSeats] == palette length, but a corrupt
+  /// remote payload shouldn't throw).
+  int get nextFreeColorValue {
+    final taken = seats.map((s) => s.colorValue).toSet();
+    return palette.firstWhere(
+      (c) => !taken.contains(c),
+      orElse: () => palette.first,
+    );
+  }
+
+  /// Append a seat, giving it the next index and the next free colour.
+  /// Returns null if the room is already full.
+  Room? withSeat({
+    required String name,
+    bool isBot = false,
+    String? occupantUid,
+  }) {
+    if (isFull) return null;
+    final seat = RoomSeat(
+      index: seats.length,
+      name: name,
+      colorValue: nextFreeColorValue,
+      isBot: isBot,
+      occupantUid: occupantUid,
+    );
+    return copyWith(seats: [...seats, seat]);
+  }
+
+  /// Drop a seat and close the gap, so indices (and therefore player ids)
+  /// stay contiguous.
+  Room withoutSeat(int index) {
+    final remaining = [...seats]..removeWhere((s) => s.index == index);
+    return copyWith(seats: _reindexed(remaining));
+  }
+
+  /// Give seat [index] a colour. If another seat holds it the two **swap**, so
+  /// every colour stays owned by exactly one seat — the same rule the local
+  /// setup screen's swatch row follows.
+  Room withSeatColor(int index, int colorValue) {
+    final target = seats.firstWhere((s) => s.index == index);
+    RoomSeat? holder;
+    for (final s in seats) {
+      if (s.colorValue == colorValue && s.index != index) holder = s;
+    }
+    return copyWith(
+      seats: [
+        for (final s in seats)
+          if (s.index == index)
+            s.copyWith(colorValue: colorValue)
+          else if (holder != null && s.index == holder.index)
+            s.copyWith(colorValue: target.colorValue)
+          else
+            s,
+      ],
+    );
+  }
+
+  Room withStatus(RoomStatus next) => copyWith(status: next);
+
+  static List<RoomSeat> _reindexed(List<RoomSeat> seats) => [
+        for (var i = 0; i < seats.length; i++) seats[i].copyWith(index: i),
+      ];
+
+  Room copyWith({
+    String? code,
+    String? gameType,
+    String? hostUid,
+    RoomStatus? status,
+    List<RoomSeat>? seats,
+  }) =>
+      Room(
+        code: code ?? this.code,
+        gameType: gameType ?? this.gameType,
+        hostUid: hostUid ?? this.hostUid,
+        status: status ?? this.status,
+        seats: seats ?? this.seats,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'gameType': gameType,
+        'hostUid': hostUid,
+        'status': status.name,
+        'seats': seats.map((s) => s.toJson()).toList(),
+      };
+
+  factory Room.fromJson(Map<String, dynamic> json) => Room(
+        code: json['code'] as String,
+        gameType: json['gameType'] as String,
+        hostUid: json['hostUid'] as String,
+        status: RoomStatus.values.firstWhere(
+          (s) => s.name == json['status'],
+          orElse: () => RoomStatus.waiting,
+        ),
+        seats: ((json['seats'] as List?) ?? const [])
+            .map((e) => RoomSeat.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// The short code players type to join a room.
+class RoomCode {
+  RoomCode._();
+
+  /// Deliberately excludes O/0 and I/1 — a code gets read aloud across a room
+  /// or copied off a screenshot, and those pairs are what people get wrong.
+  static const String alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  static const int length = 5;
+
+  static String generate(Random random) => List.generate(
+        length,
+        (_) => alphabet[random.nextInt(alphabet.length)],
+      ).join();
+
+  /// Tidy up what a player typed: case and stray spaces shouldn't decide
+  /// whether they get into the room.
+  static String normalize(String input) =>
+      input.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
+
+  static bool isValid(String input) {
+    final code = normalize(input);
+    return code.length == length &&
+        code.split('').every(alphabet.contains);
+  }
+}
