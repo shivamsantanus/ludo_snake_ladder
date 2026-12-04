@@ -3,7 +3,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ludo_snake_ladder/core/game_storage.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
+import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_screen.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
 import 'package:ludo_snake_ladder/screens/lobby_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
@@ -43,6 +46,16 @@ Future<void> _createRoom(WidgetTester tester) async {
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 600));
+}
+
+/// Starting a match opens the board in three hops — the room update rebuilds
+/// the lobby, a post-frame callback pushes the board, then the route animates
+/// in — so give it a few frames before the bounded [_settle].
+Future<void> _settleLaunch(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+  }
+  await _settle(tester);
 }
 
 /// The 5-character code shown on the room screen.
@@ -106,17 +119,45 @@ void main() {
     expect(button.onPressed, isNotNull);
   });
 
-  testWidgets('starting the match moves the room out of the lobby',
+  testWidgets('starting the match opens the online board for the host',
       (tester) async {
     await _createRoom(tester);
     await tester.tap(find.text('Add a bot'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start match'));
-    await tester.pumpAndSettle();
+    // The board's die "breathes" forever, so pumpAndSettle would never end.
+    await _settleLaunch(tester);
 
-    expect(find.text('Everyone is in'), findsOneWidget);
-    expect(find.text('Start match'), findsNothing);
+    final screen = tester.widget<LudoScreen>(find.byType(LudoScreen));
+    expect(screen.online, isNotNull);
+    expect(screen.online!.session.isHost, isTrue);
+    expect(screen.players.map((p) => p.name), ['Player 1', 'Bot 2']);
+  });
+
+  testWidgets('a guest is taken to the board when the host starts',
+      (tester) async {
+    backend.debugSignInAs('host');
+    final room =
+        await backend.createRoom(gameType: GameStorage.snakeLadder, hostName: 'Alice');
+    backend.debugSignInAs('guest');
+
+    await _openLobby(tester);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'ROOM CODE'), room.code);
+    await tester.tap(find.text('Join room'));
+    await _settle(tester);
+    expect(find.textContaining('Waiting for Alice to start'), findsOneWidget);
+
+    backend.debugSignInAs('host');
+    await backend.startMatch(room.code);
+    backend.debugSignInAs('guest');
+    await _settleLaunch(tester);
+
+    final screen =
+        tester.widget<SnakeLadderScreen>(find.byType(SnakeLadderScreen));
+    expect(screen.online!.session.isHost, isFalse);
+    expect(screen.online!.session.localPlayerId, 'p1');
   });
 
   testWidgets('a remote player joining appears in the seat list live',

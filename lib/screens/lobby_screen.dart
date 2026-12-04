@@ -4,7 +4,10 @@ import 'package:flutter/services.dart';
 import '../core/game_storage.dart';
 import '../core/online/online_backend.dart';
 import '../core/online/online_bootstrap.dart';
+import '../core/online/online_match.dart';
 import '../core/online/room.dart';
+import '../games/ludo/ludo_screen.dart';
+import '../games/snake_and_ladder/snake_ladder_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
 import 'home_screen.dart';
@@ -252,7 +255,38 @@ class RoomLobbyScreen extends StatefulWidget {
 class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   String? _error;
 
+  /// The match screen has been opened for this room. Room updates keep
+  /// arriving while it's up; this stops each of them opening another one.
+  bool _launched = false;
+
   String? get _uid => widget.backend.currentUid;
+
+  /// Once the host has started (and fixed the shared seed), every seated
+  /// device opens the board — roster from the room, session from this device's
+  /// seat. Leaving the board leaves the room too: there's nothing to return to
+  /// in a lobby whose match already started.
+  void _maybeLaunch(Room room) {
+    final uid = _uid;
+    if (_launched ||
+        uid == null ||
+        room.status != RoomStatus.inProgress ||
+        room.matchSeed == null ||
+        room.seatOf(uid) == null) {
+      return;
+    }
+    _launched = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final online = OnlineMatch(backend: widget.backend, room: room, uid: uid);
+      final players = room.players;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => room.gameType == GameStorage.ludo
+            ? LudoScreen(players: players, online: online)
+            : SnakeLadderScreen(players: players, online: online),
+      ));
+      if (mounted) await _leave();
+    });
+  }
 
   Future<void> _act(Future<void> Function() action) async {
     setState(() => _error = null);
@@ -296,6 +330,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
                 }
                 final room = snapshot.data;
                 if (room == null) return _RoomEnded(onBack: _leave);
+                _maybeLaunch(room);
                 return _buildRoom(context, room);
               },
             ),
@@ -619,8 +654,8 @@ class _PreviewNotice extends StatelessWidget {
   }
 }
 
-/// The host has started, but live turn sync is the next phase — say so plainly
-/// rather than dropping everyone into four separate, diverging games.
+/// Shown behind the board while the match runs (the board opens on top of
+/// this screen as soon as the host starts).
 class _MatchStartedPanel extends StatelessWidget {
   const _MatchStartedPanel();
 
@@ -640,13 +675,12 @@ class _MatchStartedPanel extends StatelessWidget {
           const Icon(Icons.hourglass_top_rounded,
               color: AppColors.primary, size: 32),
           const SizedBox(height: 10),
-          Text('Everyone is in',
+          Text('Match in progress',
               style: AppTextStyles.title
                   .copyWith(fontSize: 18, color: palette.ink)),
           const SizedBox(height: 6),
           Text(
-            'Playing the match together across devices is the next piece of '
-            'work — the room and seats are ready for it.',
+            'Opening the board…',
             textAlign: TextAlign.center,
             style: AppTextStyles.body
                 .copyWith(fontSize: 13, color: palette.inkSoft),

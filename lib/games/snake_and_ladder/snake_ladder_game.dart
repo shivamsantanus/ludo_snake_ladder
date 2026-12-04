@@ -91,11 +91,16 @@ class SnakeLadderGame extends ChangeNotifier {
   /// Ludo-style entry (confirmed 2026-07-12): a player waits in the start house
   /// (position 0) until they roll a **1** — the mirror of Ludo's roll-a-6-to-
   /// leave-the-yard. Rolling a 1 also grants an extra turn.
-  Future<void> rollAndMove() async {
-    if (winnerId != null || isMoving) return;
+  /// True when [rollAndMove] would be accepted right now.
+  bool get canRoll => winnerId == null && !isMoving;
+
+  /// [forceRoll] replays a roll decided elsewhere (online play: the host's real
+  /// die) instead of rolling this device's own [dice].
+  Future<void> rollAndMove({int? forceRoll}) async {
+    if (!canRoll) return;
     isMoving = true;
 
-    lastRoll = dice.roll();
+    lastRoll = forceRoll ?? dice.roll();
     notifyListeners(); // reveal the roll
     await Future<void>.delayed(diceSettle); // let the dice animation play out
 

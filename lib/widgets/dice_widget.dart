@@ -34,6 +34,13 @@ class DiceWidget extends StatefulWidget {
   /// internal padding scale from this, so a larger die stays proportional.
   final double size;
 
+  /// Online play: bumps each time ANY device's roll is applied. A change plays
+  /// the roll animation even though nobody tapped this die — so you see the
+  /// other players roll. A roll this die was tapped for already spun, so its
+  /// own signal is swallowed rather than spinning twice. Null (hotseat) keeps
+  /// the purely tap-driven behaviour.
+  final int? rollSignal;
+
   const DiceWidget({
     super.key,
     required this.value,
@@ -41,6 +48,7 @@ class DiceWidget extends StatefulWidget {
     this.accent,
     this.autoRollAfter,
     this.size = 64,
+    this.rollSignal,
   });
 
   @override
@@ -106,6 +114,20 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(DiceWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.rollSignal != null && widget.rollSignal != oldWidget.rollSignal) {
+      if (_tapPending) {
+        _tapPending = false; // our own tap's roll — it already spun
+      } else if (!_rolling) {
+        _spin(); // someone else rolled
+        return;
+      }
+    } else if (_tapPending &&
+        oldWidget.onRoll == null &&
+        widget.onRoll != null) {
+      // Rollable again with no roll applied: the request was dropped or timed
+      // out, so stop waiting to swallow a signal that will never come.
+      _tapPending = false;
+    }
     // Reflect an external value change while at rest (e.g. a rematch resets
     // [value] to 0, or a resumed game supplies a saved roll). Mid-roll the
     // animation owns the face and settles itself, so leave it alone then.
@@ -158,13 +180,23 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     }
   }
 
+  /// Set when this die was tapped in online mode, until that roll's
+  /// [DiceWidget.rollSignal] arrives (see there).
+  bool _tapPending = false;
+
   void _handleRoll() {
     if (_rolling || widget.onRoll == null) return;
-    _rolling = true;
-    _lastSwap = -1;
+    _tapPending = widget.rollSignal != null;
+    _rolling = true; // block re-entry before handing control to onRoll
     // Fire the actual roll now; [value] updates synchronously and we reveal it
     // when the animation completes.
     widget.onRoll!.call();
+    _spin();
+  }
+
+  void _spin() {
+    _rolling = true;
+    _lastSwap = -1;
     _controller.forward(from: 0);
   }
 

@@ -25,9 +25,18 @@
 // sensitive under /rooms. Tighten this if rooms ever become public or
 // discoverable.
 //
-// Phase C will add /rooms/<CODE>/actions for the host's broadcast roll/move
-// stream. The "$other: false" guards below will reject it until rules for it
-// land alongside that work.
+// In-match traffic lives at /matches/<CODE> (Phase C), deliberately NOT under
+// /rooms/<CODE>: room edits rewrite the whole room object, which would wipe
+// any child they don't know about.
+//   /matches/<CODE>/actions/a000000.. — the host's append-only move log.
+//     Only the room's host may append; nothing may be edited or removed
+//     (except the host dropping the whole log when closing the room).
+//   /matches/<CODE>/intents/<pushId> — a guest asking the host to play its
+//     turn. You may only write intents carrying your OWN uid. Whether that
+//     uid actually holds the seat, whose turn it is, and whether the move is
+//     legal are checked by the host's engine (MatchSync) before it publishes —
+//     the rules can't see the game state.
+// Both only accept writes while the room is in progress.
 
 {
   "rules": {
@@ -63,6 +72,11 @@
         // unchanged, which is what happens when they write the whole room.
         "status": {
           ".validate": "newData.isString() && (newData.val() === 'waiting' || newData.val() === 'inProgress' || newData.val() === 'finished') && (!data.exists() || newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
+        },
+
+        // Set by the host on start; everyone else may only rewrite it as-is.
+        "matchSeed": {
+          ".validate": "newData.isNumber() && (newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
         },
 
         "seats": {
@@ -102,6 +116,44 @@
         "$other": {
           ".validate": false
         }
+      }
+    },
+
+    "matches": {
+      "$code": {
+        ".read": "auth != null",
+
+        // The only whole-log write: the host deleting it when closing the room.
+        ".write": "auth != null && !newData.exists() && root.child('rooms').child($code).child('hostUid').val() === auth.uid",
+
+        "actions": {
+          "$key": {
+            ".write": "auth != null && !data.exists() && root.child('rooms').child($code).child('hostUid').val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'inProgress'",
+            ".validate": "$key.matches(/^a[0-9]{6}$/) && newData.hasChildren(['seq', 'playerId', 'type', 'value'])",
+
+            "seq": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "playerId": { ".validate": "newData.isString() && newData.val().matches(/^p[0-3]$/)" },
+            "type": { ".validate": "newData.val() === 'roll' || newData.val() === 'select'" },
+            "value": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "intents": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'inProgress'",
+            ".validate": "newData.hasChildren(['uid', 'playerId', 'type', 'basedOn'])",
+
+            "uid": { ".validate": "newData.isString()" },
+            "playerId": { ".validate": "newData.isString() && newData.val().matches(/^p[0-3]$/)" },
+            "type": { ".validate": "newData.val() === 'roll' || newData.val() === 'select'" },
+            "basedOn": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "tokenId": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "$other": { ".validate": false }
       }
     }
   }

@@ -31,7 +31,9 @@ class GameResultView extends StatefulWidget {
   final String winnerName;
   final Color accent;
   final List<ResultStanding> standings;
-  final VoidCallback onRematch;
+  /// Null hides the Rematch button — an online match can't rematch locally
+  /// without every other device diverging (rematch-in-room is Phase E).
+  final VoidCallback? onRematch;
   final VoidCallback onBackToMenu;
 
   const GameResultView({
@@ -39,7 +41,7 @@ class GameResultView extends StatefulWidget {
     required this.winnerName,
     required this.accent,
     required this.standings,
-    required this.onRematch,
+    this.onRematch,
     required this.onBackToMenu,
   });
 
@@ -115,18 +117,20 @@ class _GameResultViewState extends State<GameResultView>
               start: 0.65,
               child: Column(
                 children: [
-                  SizedBox(
-                    height: 56,
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: widget.onRematch,
-                      style:
-                          ElevatedButton.styleFrom(backgroundColor: widget.accent),
-                      icon: const Icon(Icons.refresh_rounded, size: 24),
-                      label: const Text('Rematch'),
+                  if (widget.onRematch != null) ...[
+                    SizedBox(
+                      height: 56,
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: widget.onRematch,
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: widget.accent),
+                        icon: const Icon(Icons.refresh_rounded, size: 24),
+                        label: const Text('Rematch'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
+                  ],
                   SizedBox(
                     height: 52,
                     width: double.infinity,

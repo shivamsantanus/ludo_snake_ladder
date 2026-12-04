@@ -178,7 +178,15 @@ the console steps above.
   home lives on `D:\`. See "Building on this Windows dev machine" in
   `PROJECT_PLAN.md`.
 
-### Phase C — State sync + turn handoff
+### Phase C — State sync + turn handoff ✅ CODE DONE (2026-12-04)
+
+Built and tested against the in-memory backend; see the Phase C entry in
+`PROJECT_PLAN.md`'s "Online multiplayer" chunk for the full list of what
+landed, and the gaps handed to Phase D. Two deviations from the plan below:
+match traffic lives at **`/matches/<CODE>`** (not `/rooms/<CODE>/actions` —
+room transactions rewrite the whole room and would wipe it), and Ludo's
+idle/bot auto-pick moved from the engine into `MatchSync` so only the turn
+owner's device runs it. Original design notes follow.
 
 Concretely, with host-authoritative:
 
@@ -275,8 +283,13 @@ REMAINING:
      `CircularProgressIndicator` forever, so `pumpAndSettle` never returns.
      Use the bounded `_settle` pump (same trick as
      `exit_confirmation_test.dart`).
-- Baseline: **119 tests passing, `flutter analyze` clean** (confirmed
-  2026-08-08, after Phase B part 1; was 61 before this feature started).
+- Baseline: **141 tests passing, `flutter analyze` clean** (confirmed
+  2026-12-04, after Phase C; was 119 after Phase B part 1, 61 before this
+  feature started).
+- Two-device tests: `test/match_sync_test.dart` runs a host and a guest
+  `MatchSync` against ONE `MemoryOnlineBackend` (pass each its own
+  `localUid` — the backend's single `currentUid` can't tell them apart) and
+  zeroes engine delays; `settle()` drains the async hops between them.
 
 ## Before you start
 

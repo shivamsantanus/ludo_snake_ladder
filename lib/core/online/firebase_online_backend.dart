@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+import 'match_action.dart';
 import 'online_backend.dart';
 import 'room.dart';
 
@@ -216,7 +217,7 @@ class FirebaseOnlineBackend implements OnlineBackend {
       code,
       (room) {
         if (!room.isHost(uid) || !room.canStart) return null;
-        return room.withStatus(RoomStatus.inProgress);
+        return room.started(_random.nextInt(Room.maxSeed));
       },
       reason: 'You need at least two players to start.',
     );
@@ -227,6 +228,16 @@ class FirebaseOnlineBackend implements OnlineBackend {
     final uid = currentUid;
     if (uid == null) return;
     final ref = _ref(code);
+    // A host closing the room also drops its match log. That has to happen
+    // FIRST: the rules only let the room's host delete it, and once the room
+    // is gone there's no host left to check against. Best effort — a failure
+    // only leaves harmless garbage behind.
+    try {
+      final snapshot = await ref.get();
+      if (_roomFrom(snapshot.value)?.isHost(uid) ?? false) {
+        await _match(code).remove();
+      }
+    } catch (_) {}
     await ref.runTransaction((current) {
       final room = _roomFrom(current);
       if (room == null) return Transaction.abort();
@@ -237,6 +248,57 @@ class FirebaseOnlineBackend implements OnlineBackend {
       return Transaction.success(room.withoutSeat(seat.index).toJson());
     });
   }
+
+  // --- In-match traffic ------------------------------------------------------
+  //
+  // Lives at /matches/<CODE>, NOT under /rooms/<CODE>: every room edit above
+  // rewrites the whole room object in a transaction, which would wipe any
+  // child it doesn't know about.
+
+  DatabaseReference _match(String code) =>
+      _db.ref('matches/${RoomCode.normalize(code)}');
+
+  /// Log keys are 'a' + zero-padded seq: a non-numeric key stops Realtime
+  /// Database turning the log into a List, and the padding makes key order
+  /// equal seq order.
+  static String _actionKey(int seq) => 'a${seq.toString().padLeft(6, '0')}';
+
+  @override
+  Future<void> publishAction(String code, MatchAction action) async {
+    _requireUid();
+    final result = await _match(code)
+        .child('actions/${_actionKey(action.seq)}')
+        .runTransaction((current) {
+      if (current != null) return Transaction.abort(); // seq already taken
+      return Transaction.success(action.toJson());
+    });
+    if (!result.committed) {
+      throw const OnlineException('That move is out of order.');
+    }
+  }
+
+  @override
+  Stream<MatchAction> watchActions(String code) => _match(code)
+      .child('actions')
+      .orderByKey()
+      .onChildAdded
+      .map((e) => MatchAction.tryParse(e.snapshot.value))
+      .where((a) => a != null)
+      .cast<MatchAction>();
+
+  @override
+  Future<void> sendIntent(String code, MatchIntent intent) async {
+    _requireUid();
+    await _match(code).child('intents').push().set(intent.toJson());
+  }
+
+  @override
+  Stream<MatchIntent> watchIntents(String code) => _match(code)
+      .child('intents')
+      .onChildAdded
+      .map((e) => MatchIntent.tryParse(e.snapshot.value))
+      .where((i) => i != null)
+      .cast<MatchIntent>();
 
   @override
   Stream<Room?> watchRoom(String code) =>

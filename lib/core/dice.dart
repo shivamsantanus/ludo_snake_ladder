@@ -10,4 +10,8 @@ class Dice {
   Dice({int? seed}) : _random = Random(seed);
 
   int roll() => _random.nextInt(6) + 1;
+
+  /// A replayed roll must be a real die face — anything else means a corrupt
+  /// or tampered network message.
+  static bool isValidFace(int value) => value >= 1 && value <= 6;
 }

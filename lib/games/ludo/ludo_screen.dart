@@ -10,6 +10,8 @@ import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
+import '../../core/online/match_sync.dart';
+import '../../core/online/online_match.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
@@ -17,6 +19,7 @@ import '../../widgets/game_dock.dart';
 import '../../widgets/game_result_view.dart';
 import 'ludo_board.dart';
 import 'ludo_game.dart';
+import 'ludo_match_engine.dart';
 import 'ludo_models.dart';
 
 /// How long a human may leave the die untouched before it auto-rolls (the
@@ -40,11 +43,16 @@ class LudoScreen extends StatefulWidget {
   /// online multiplayer plugs in a `NetworkSession` here later.
   final GameSession session;
 
+  /// Set for an online match: every move then goes through the room's action
+  /// log (see `MatchSync`), and [session] is replaced by the room's own.
+  final OnlineMatch? online;
+
   const LudoScreen({
     super.key,
     required this.players,
     this.existingGame,
     this.session = const LocalSession(),
+    this.online,
   });
 
   @override
@@ -60,10 +68,23 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   // many times after a win); re-armed when a rematch clears the winner.
   bool _matchEndAdShown = false;
 
+  /// Online only: keeps this engine in lock-step with the room.
+  MatchSync? _sync;
+
+  GameSession get _session => widget.online?.session ?? widget.session;
+
   @override
   void initState() {
     super.initState();
     game = widget.existingGame ?? LudoGame(widget.players);
+    final online = widget.online;
+    if (online != null) {
+      _sync = online.connect(
+        LudoMatchEngine(game),
+        humanAutoPick: game.autoMoveAfter,
+        botAutoPick: game.botMoveDelay,
+      );
+    }
     _audioSub = game.events.listen(_onEvent);
     game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -82,6 +103,9 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   /// waiting-for-token-choice state (`movableTokens`) — a resumed game just
   /// rolls again from the last settled turn.
   void _persist() {
+    // An online match lives in the room, not the local resume slot — resuming
+    // it offline would fork a private copy of a shared game.
+    if (_sync != null) return;
     if (game.winnerId != null) {
       _storage.clear();
     } else if (!game.isResolving && !game.isAnimating && game.movableTokens.isEmpty) {
@@ -128,10 +152,29 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
     _audioSub.cancel();
+    _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
+  }
+
+  /// What a die tap does right now, or null when this device may not roll.
+  VoidCallback? get _rollHandler {
+    final sync = _sync;
+    if (sync != null) return sync.canRoll ? sync.requestRoll : null;
+    return _session.isMyTurn(game.currentPlayer.id) && game.canRoll
+        ? game.rollDice
+        : null;
+  }
+
+  void _onTokenTap(LudoToken token) {
+    final sync = _sync;
+    if (sync != null) {
+      sync.requestSelect(token.id);
+    } else if (_session.isMyTurn(game.currentPlayer.id)) {
+      game.selectToken(token);
+    }
   }
 
   @override
@@ -149,7 +192,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
         appBar: AppBar(title: const Text('Ludo')),
         body: PaperBackground(
           child: ListenableBuilder(
-            listenable: game,
+            listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {
               if (game.winnerId != null) {
                 final ranked = [...widget.players]..sort((a, b) =>
@@ -169,7 +212,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                         isWinner: ranked[i].id == game.winnerId,
                       ),
                   ],
-                  onRematch: game.reset,
+                  onRematch: _sync == null ? game.reset : null,
                   onBackToMenu: () => Navigator.of(context).pop(),
                 );
               }
@@ -183,9 +226,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                       child: Center(
                         child: LudoBoard(
                           game: game,
-                          onTokenTap: widget.session.isMyTurn(game.currentPlayer.id)
-                              ? game.selectToken
-                              : (_) {},
+                          onTokenTap: _onTokenTap,
                           activeColor: game.currentColor,
                         ),
                       ),
@@ -196,12 +237,8 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                     child: DiceWidget(
                       value: game.lastRoll,
                       accent: game.currentColor.color,
-                      onRoll: widget.session.isMyTurn(game.currentPlayer.id) &&
-                              game.movableTokens.isEmpty &&
-                              !game.isResolving &&
-                              !game.isAnimating
-                          ? game.rollDice
-                          : null,
+                      onRoll: _rollHandler,
+                      rollSignal: _sync?.rollSignal,
                       // A bot rolls itself after a short "thinking" beat; a
                       // human keeps the longer inactivity anti-stall timeout.
                       autoRollAfter: game.currentPlayer.isBot

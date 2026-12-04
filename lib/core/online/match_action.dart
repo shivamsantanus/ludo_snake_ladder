@@ -1,0 +1,111 @@
+import 'package:flutter/foundation.dart';
+
+/// What a turn can do. Both games roll; only Ludo also picks a token.
+enum MatchActionType { roll, select }
+
+/// One settled step of an online match, as the **host** decided it and
+/// broadcast it to every device (host included).
+///
+/// Actions form an append-only log numbered from 0 by [seq]. Every device
+/// replays the log, in order, into its own engine copy — so the same
+/// step-by-step animations and `GameEvent`s (sound, haptics) play on every
+/// phone, and all engines stay identical. A roll carries the host's real die
+/// face in [value]; a select carries the chosen token's id.
+@immutable
+class MatchAction {
+  final int seq;
+  final String playerId;
+  final MatchActionType type;
+  final int value;
+
+  const MatchAction({
+    required this.seq,
+    required this.playerId,
+    required this.type,
+    required this.value,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'seq': seq,
+        'playerId': playerId,
+        'type': type.name,
+        'value': value,
+      };
+
+  /// Null for anything malformed — a bad remote payload is dropped, never
+  /// thrown at the game screen.
+  static MatchAction? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    try {
+      final type = MatchActionType.values
+          .firstWhere((t) => t.name == raw['type'] as String);
+      return MatchAction(
+        seq: raw['seq'] as int,
+        playerId: raw['playerId'] as String,
+        type: type,
+        value: raw['value'] as int,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  String toString() => 'MatchAction#$seq($playerId ${type.name} $value)';
+}
+
+/// A guest asking the host to play its turn: "roll for me" or "move token N".
+///
+/// A guest never supplies a die value — the host rolls. [basedOn] is how many
+/// actions the guest had applied when it asked; the host only honours an
+/// intent made against its own current log length, which drops both duplicate
+/// taps and requests that went stale while the network caught up.
+@immutable
+class MatchIntent {
+  /// The sending device. The backend rules pin this to the signed-in user, and
+  /// the host checks it actually holds [playerId]'s seat.
+  final String uid;
+  final String playerId;
+  final MatchActionType type;
+
+  /// The token id for a select; unused for a roll.
+  final int? tokenId;
+  final int basedOn;
+
+  const MatchIntent({
+    required this.uid,
+    required this.playerId,
+    required this.type,
+    required this.basedOn,
+    this.tokenId,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'uid': uid,
+        'playerId': playerId,
+        'type': type.name,
+        'basedOn': basedOn,
+        if (tokenId != null) 'tokenId': tokenId,
+      };
+
+  static MatchIntent? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    try {
+      final type = MatchActionType.values
+          .firstWhere((t) => t.name == raw['type'] as String);
+      return MatchIntent(
+        uid: raw['uid'] as String,
+        playerId: raw['playerId'] as String,
+        type: type,
+        basedOn: raw['basedOn'] as int,
+        tokenId: raw['tokenId'] as int?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  String toString() =>
+      'MatchIntent($uid/$playerId ${type.name}${tokenId == null ? '' : ' $tokenId'} @$basedOn)';
+}

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'match_action.dart';
 import 'online_backend.dart';
 import 'room.dart';
 
@@ -160,7 +161,69 @@ class MemoryOnlineBackend implements OnlineBackend {
     if (!room.canStart) {
       throw const OnlineException('You need at least two players to start.');
     }
-    return _commit(room.withStatus(RoomStatus.inProgress));
+    return _commit(room.started(_random.nextInt(Room.maxSeed)));
+  }
+
+  // --- In-match traffic ------------------------------------------------------
+
+  final Map<String, List<MatchAction>> _actions = {};
+  final Map<String, StreamController<MatchAction>> _actionFeeds = {};
+  final Map<String, List<MatchIntent>> _intents = {};
+  final Map<String, StreamController<MatchIntent>> _intentFeeds = {};
+
+  // Identity is NOT checked on match traffic here: this one process stands in
+  // for several devices via [debugSignInAs], so "who is signed in" is just
+  // whoever switched last. The Firebase rules enforce host-only publishing
+  // and own-uid intents; `MatchSync` re-checks seat ownership on the host.
+
+  @override
+  Future<void> publishAction(String code, MatchAction action) async {
+    final room = _requireRoom(code);
+    final log = _actions.putIfAbsent(room.code, () => []);
+    if (action.seq != log.length) {
+      throw const OnlineException('That move is out of order.');
+    }
+    log.add(action);
+    _actionFeeds[room.code]?.add(action);
+  }
+
+  @override
+  Stream<MatchAction> watchActions(String code) {
+    final normalized = RoomCode.normalize(code);
+    return _replayThenLive(
+      () => List.of(_actions[normalized] ?? const <MatchAction>[]),
+      _actionFeeds.putIfAbsent(
+          normalized, () => StreamController<MatchAction>.broadcast()),
+    );
+  }
+
+  @override
+  Future<void> sendIntent(String code, MatchIntent intent) async {
+    final room = _requireRoom(code);
+    _intents.putIfAbsent(room.code, () => []).add(intent);
+    _intentFeeds[room.code]?.add(intent);
+  }
+
+  @override
+  Stream<MatchIntent> watchIntents(String code) {
+    final normalized = RoomCode.normalize(code);
+    return _replayThenLive(
+      () => List.of(_intents[normalized] ?? const <MatchIntent>[]),
+      _intentFeeds.putIfAbsent(
+          normalized, () => StreamController<MatchIntent>.broadcast()),
+    );
+  }
+
+  /// Same "seed, then live updates" shape as [watchRoom], for a log.
+  Stream<T> _replayThenLive<T>(
+    List<T> Function() existing,
+    StreamController<T> feed,
+  ) {
+    return Stream<T>.multi((listener) {
+      existing().forEach(listener.add);
+      final sub = feed.stream.listen(listener.add, onError: listener.addError);
+      listener.onCancel = sub.cancel;
+    });
   }
 
   @override
@@ -209,5 +272,12 @@ class MemoryOnlineBackend implements OnlineBackend {
     }
     _watchers.clear();
     _rooms.clear();
+    for (final c in [..._actionFeeds.values, ..._intentFeeds.values]) {
+      await c.close();
+    }
+    _actionFeeds.clear();
+    _intentFeeds.clear();
+    _actions.clear();
+    _intents.clear();
   }
 }

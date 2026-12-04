@@ -101,12 +101,23 @@ class LudoGame extends ChangeNotifier {
 
   List<LudoToken> get currentTokens => tokens[currentPlayer.id]!;
 
-  Future<void> rollDice() async {
-    if (winnerId != null || movableTokens.isNotEmpty || isResolving || isAnimating) {
-      return;
-    }
+  /// True when [rollDice] would be accepted right now.
+  bool get canRoll =>
+      winnerId == null &&
+      movableTokens.isEmpty &&
+      !isResolving &&
+      !isAnimating;
 
-    lastRoll = dice.roll();
+  /// True while the current player must pick which token to move.
+  bool get awaitingTokenChoice => movableTokens.isNotEmpty && !isAnimating;
+
+  /// Roll for the current player. [forceRoll] replays a roll decided elsewhere
+  /// (online play: the host's real die) instead of rolling this device's own
+  /// [dice], so every device's engine advances identically.
+  Future<void> rollDice({int? forceRoll}) async {
+    if (!canRoll) return;
+
+    lastRoll = forceRoll ?? dice.roll();
 
     // One thing at a time: hold while the die finishes rolling and visibly
     // settles on the number before any token reacts. `isAnimating` blocks a
@@ -146,12 +157,32 @@ class LudoGame extends ChangeNotifier {
     _moveToken(token);
   }
 
+  /// The current player's token with [id], if it is a legal choice right now.
+  LudoToken? movableTokenById(int id) {
+    for (final t in movableTokens) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  /// The token the shared strategy would play for the current choice — what a
+  /// bot (or an idle human's timeout) picks. Only meaningful while
+  /// [awaitingTokenChoice].
+  LudoToken autoPickToken() => _autoPickToken(movableTokens);
+
+  /// Whether this engine auto-plays a multi-token choice on its own timer.
+  /// Online play turns it off: every device runs its own engine copy, so the
+  /// timer would fire on all of them at once. The one device that owns the
+  /// turn decides instead and broadcasts the choice (see `MatchSync`).
+  bool autoMoveEnabled = true;
+
   /// Auto-plays a multi-token choice instead of blocking the game on a tap that
   /// never comes. For a **bot** seat this is how it moves (a short [botMoveDelay]
   /// "thinking" beat); for a **human** it's the inactivity fallback (the longer
   /// [autoMoveAfter]). Either way the token is picked by the same strategy.
   void _scheduleAutoMove() {
     _autoMoveTimer?.cancel();
+    if (!autoMoveEnabled) return;
     final delay = currentPlayer.isBot ? botMoveDelay : autoMoveAfter;
     _autoMoveTimer = Timer(delay, () {
       if (movableTokens.length > 1) _moveToken(_autoPickToken(movableTokens));

@@ -809,13 +809,14 @@ needing state from any other chunk. Work through them in any order.
   views/token widgets. Depends on nothing else; do after persistence exists so
   choices survive relaunch.
 
-### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B part 1 DONE 2026-08-08)
-- **STATUS IN ONE LINE:** all of Phase A and Phase B is **written** — seam,
-  lobby, and the Firebase adapter. What's left is not code: the user has to
-  create the Firebase project and run `flutterfire configure` +
-  `firebase deploy --only database` (**see `FIREBASE_SETUP.md`**). Until then
-  the lobby runs on the in-memory backend and says so. Phase C (turn sync) is
-  the next code phase.
+### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B DONE 2026-08-08, Phase C CODE DONE 2026-12-04)
+- **STATUS IN ONE LINE:** Phases A, B and **C (turn sync)** are written and
+  tested against the in-memory backend — starting a room now opens a real
+  shared match on every device. Not yet exercised over a live network: the
+  user still has to create the Firebase project and run `flutterfire
+  configure` + `firebase deploy --only database` (**see
+  `FIREBASE_SETUP.md`** — the deploy now also ships the `/matches` rules).
+  Phase D (disconnect/reconnect/quit) is the next code phase.
 - **Full implementation handoff: see `ONLINE_MULTIPLAYER.md`** (updated
   2026-08-08) — a self-contained brief for the rest of Phases B–E, meant to be
   handed to a fresh conversation. This chunk stays the short status summary;
@@ -949,7 +950,65 @@ needing state from any other chunk. Work through them in any order.
       sign-in + Realtime Database, `firebase login`, `flutterfire configure`,
       `firebase deploy --only database`. Then drop the PREVIEW tag on the
       home card once it's confirmed networked on a device.
-  - **Phase C — State sync + turn handoff.** Concretely, with
+  - **Phase C — DONE (code + tests) 2026-12-04, branch `online-multiplayer`.**
+    What landed (design notes kept below for context):
+    - `core/online/match_action.dart` — `MatchAction` (host's settled
+      step: seq · playerId · roll|select · value) and `MatchIntent` (guest's
+      request: uid · playerId · type · tokenId · `basedOn` = log length when
+      asked). Both parse defensively (`tryParse` → null on garbage).
+    - `OnlineBackend` gained `publishAction` / `watchActions` (append-only,
+      gap-free log, replayed from 0 on listen) and `sendIntent` /
+      `watchIntents`; memory + Firebase implementations. **Firebase stores it
+      at `/matches/<CODE>`, NOT `/rooms/<CODE>/actions`** — every room edit
+      rewrites the whole room object in a transaction, so anything nested
+      under it would be wiped by the next join/leave. Host closing a room
+      deletes the match log first (rules need the room's hostUid to exist).
+    - `core/online/match_sync.dart` — `MatchSync` + `MatchEngine` adapter
+      interface (`LudoMatchEngine`, `SnakeLadderMatchEngine` beside each
+      game). Every device, host included, changes its engine ONLY by
+      replaying the log in order, once the engine has settled from the last
+      action. Host rolls its own `Dice` and publishes (own seat, bots, and
+      validated guest intents: right uid for the seat, that seat's turn,
+      legal move, `basedOn` == current log length → drops duplicates/stale).
+      An out-of-place log entry is consumed as a no-op identically on every
+      device, so it can't split engines. Guest intent unanswered for 4s →
+      die unlocks to retry.
+    - **Ludo's auto-pick timer moved out of the engine for online play**
+      (`LudoGame.autoMoveEnabled = false`): every device runs an engine copy,
+      so the timer would fire on all of them. `MatchSync` runs it only on the
+      turn owner's device (bot → host, 700ms; human → 5s) and broadcasts the
+      pick like a tap.
+    - Engines: additive `rollDice({forceRoll})` / `rollAndMove({forceRoll})`,
+      `canRoll` getters, Ludo `awaitingTokenChoice` / `movableTokenById` /
+      `autoPickToken()`. Hotseat behaviour unchanged.
+    - **Shared S&L board:** `Room.matchSeed` (set by the host in
+      `startMatch`, host-only in the rules); the S&L screen seeds
+      `SnakeLadderGame(rng: Random(seed))` online. Rolls are NOT seeded —
+      the host rolls live.
+    - `DiceWidget.rollSignal` — bumps per applied roll so the die spins for
+      other players' rolls; a roll this die was tapped for isn't spun twice.
+    - Screens take `OnlineMatch? online` (backend + started room + uid →
+      `session`, `connect(engine)`). Online: no local save/resume, no
+      Rematch button (`GameResultView.onRematch` now nullable).
+    - Lobby: on `inProgress` + seed, every seated device pushes the board
+      (roster `room.players`, session from its seat); leaving the board
+      leaves the room. "Everyone is in" placeholder retired.
+    - `database.rules.json`: `matchSeed`, and `/matches/<CODE>` — actions
+      append-only + host-only + key format `a000000`; intents own-uid only;
+      both only while the room is `inProgress`. (Seat ownership / turn /
+      legality can't be checked by rules — the host's `MatchSync` does it.)
+    - Tests: `match_sync_test.dart` (two engines on one backend — full Ludo
+      and S&L matches played to a winner with engines compared after every
+      step; forged-seat and duplicate intents dropped; bot seats host-only;
+      idle auto-pick only on the turn owner), `online_game_screen_test.dart`,
+      lobby launch tests. **141 passing, analyze clean.**
+    - NOT YET DONE / known gaps (→ Phase D): untested over real Firebase;
+      a player who quits or loses connection stalls the match on their turn
+      (nobody else may roll for them); a guest leaving mid-match removes
+      their seat from the room (reindexing) though the running match is
+      unaffected; the host leaving deletes the room and guests just stop
+      receiving moves with no message; no "Waiting for X…" indicator.
+  - *(Original Phase C design notes.)* Concretely, with
     host-authoritative: the **host's device** holds the one authoritative
     engine instance and, on its own turn, calls `rollDice`/`selectToken`/
     `rollAndMove` exactly as today using its own real `Dice`. A **guest**

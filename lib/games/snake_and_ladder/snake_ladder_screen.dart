@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,8 @@ import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
+import '../../core/online/match_sync.dart';
+import '../../core/online/online_match.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
@@ -19,6 +22,7 @@ import '../../widgets/turn_banner.dart';
 import 'snake_ladder_board.dart';
 import 'snake_ladder_board_view.dart';
 import 'snake_ladder_game.dart';
+import 'snake_ladder_match_engine.dart';
 
 /// How long a human may leave the die untouched before it auto-rolls (the
 /// anti-stall so a match never freezes on someone not tapping).
@@ -38,11 +42,17 @@ class SnakeLadderScreen extends StatefulWidget {
   /// online multiplayer plugs in a `NetworkSession` here later.
   final GameSession session;
 
+  /// Set for an online match: every roll then goes through the room's action
+  /// log (see `MatchSync`), the board comes from the room's shared seed, and
+  /// [session] is replaced by the room's own.
+  final OnlineMatch? online;
+
   const SnakeLadderScreen({
     super.key,
     required this.players,
     this.existingGame,
     this.session = const LocalSession(),
+    this.online,
   });
 
   @override
@@ -59,10 +69,23 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   // many times after a win); re-armed when a rematch clears the winner.
   bool _matchEndAdShown = false;
 
+  /// Online only: keeps this engine in lock-step with the room.
+  MatchSync? _sync;
+
+  GameSession get _session => widget.online?.session ?? widget.session;
+
   @override
   void initState() {
     super.initState();
-    game = widget.existingGame ?? SnakeLadderGame(widget.players);
+    final online = widget.online;
+    // Online, every device must draw the SAME random board: seed it from the
+    // room rather than this device's own randomness.
+    final seed = online?.room.matchSeed;
+    game = widget.existingGame ??
+        SnakeLadderGame(widget.players, rng: seed == null ? null : Random(seed));
+    if (online != null) {
+      _sync = online.connect(SnakeLadderMatchEngine(game));
+    }
     _audioSub = game.events.listen(_onEvent);
     game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -80,6 +103,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   /// slot once it's won. Mid-animation states (`isMoving`) are skipped so a
   /// resumed game never restarts from a half-finished move.
   void _persist() {
+    // An online match lives in the room, not the local resume slot.
+    if (_sync != null) return;
     if (game.winnerId != null) {
       _storage.clear();
     } else if (!game.isMoving) {
@@ -137,6 +162,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
     _audioSub.cancel();
+    _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -160,7 +186,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         appBar: AppBar(title: const Text('Snakes & Ladders')),
         body: PaperBackground(
           child: ListenableBuilder(
-            listenable: game,
+            listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {
               if (game.winnerId != null) {
                 final ranked = [...widget.players]..sort((a, b) =>
@@ -181,7 +207,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                         isWinner: ranked[i].id == game.winnerId,
                       ),
                   ],
-                  onRematch: game.reset,
+                  onRematch: _sync == null ? game.reset : null,
                   onBackToMenu: () => Navigator.of(context).pop(),
                 );
               }
@@ -218,9 +244,12 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                     child: DiceWidget(
                       value: game.lastRoll,
                       accent: player.color,
-                      onRoll: widget.session.isMyTurn(player.id) && !game.isMoving
-                          ? game.rollAndMove
-                          : null,
+                      onRoll: _sync != null
+                          ? (_sync!.canRoll ? _sync!.requestRoll : null)
+                          : (_session.isMyTurn(player.id) && !game.isMoving
+                              ? game.rollAndMove
+                              : null),
+                      rollSignal: _sync?.rollSignal,
                       // A bot rolls itself after a short beat; a human keeps the
                       // longer inactivity anti-stall timeout.
                       autoRollAfter:

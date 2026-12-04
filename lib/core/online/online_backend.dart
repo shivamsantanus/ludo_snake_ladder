@@ -1,3 +1,4 @@
+import 'match_action.dart';
 import 'room.dart';
 
 /// Something went wrong creating or joining a room. Carries a
@@ -52,8 +53,28 @@ abstract class OnlineBackend {
   /// Change a seat's colour. Swaps with whichever seat currently holds it.
   Future<Room> setSeatColor(String code, int seatIndex, int colorValue);
 
-  /// Host only: flip the room to [RoomStatus.inProgress].
+  /// Host only: flip the room to [RoomStatus.inProgress] and fix its
+  /// [Room.matchSeed].
   Future<Room> startMatch(String code);
+
+  // --- In-match traffic (Phase C) -------------------------------------------
+  //
+  // Kept apart from the room object on purpose: room edits rewrite the whole
+  // room, which would wipe anything nested under it.
+
+  /// Host only: append [action] to the match log. Fails if that [MatchAction.seq]
+  /// is already taken — the log is append-only and gap-free.
+  Future<void> publishAction(String code, MatchAction action);
+
+  /// Every action in the match log, oldest first: the existing ones on listen,
+  /// then each new one as it lands.
+  Stream<MatchAction> watchActions(String code);
+
+  /// A guest asks the host to play its turn.
+  Future<void> sendIntent(String code, MatchIntent intent);
+
+  /// The host's inbox of guest intents: existing ones on listen, then live.
+  Stream<MatchIntent> watchIntents(String code);
 
   /// Give up this device's seat. If the host leaves, the room closes.
   Future<void> leaveRoom(String code);

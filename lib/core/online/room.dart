@@ -112,12 +112,19 @@ class Room {
   final RoomStatus status;
   final List<RoomSeat> seats;
 
+  /// Shared randomness fixed when the host starts the match, so anything a
+  /// game randomises up front (the Snakes & Ladders board) comes out identical
+  /// on every device. Null until the match starts. Rolls are NOT derived from
+  /// it — the host rolls live and broadcasts each result.
+  final int? matchSeed;
+
   const Room({
     required this.code,
     required this.gameType,
     required this.hostUid,
     required this.status,
     required this.seats,
+    this.matchSeed,
   });
 
   /// The four player colours a seat may take, as ARGB ints (the same palette
@@ -142,6 +149,13 @@ class Room {
 
   /// The roster to hand the engine when the match starts.
   List<Player> get players => seats.map((s) => s.toPlayer()).toList();
+
+  /// Which device holds each human seat, as engine player id → uid. The host
+  /// checks a guest's turn request against this.
+  Map<String, String> get seatOwners => {
+        for (final s in seats)
+          if (s.occupantUid != null) s.playerId: s.occupantUid!,
+      };
 
   /// Seats with no device of their own. The host resolves these turns.
   Set<String> get botPlayerIds =>
@@ -208,6 +222,14 @@ class Room {
 
   Room withStatus(RoomStatus next) => copyWith(status: next);
 
+  /// The room as the host starts it: in progress, with the shared [seed].
+  Room started(int seed) =>
+      copyWith(status: RoomStatus.inProgress, matchSeed: seed);
+
+  /// Largest seed handed out — fits a 32-bit int, which both `Random(seed)`
+  /// and a Realtime Database number hold exactly.
+  static const int maxSeed = 0x7fffffff;
+
   static List<RoomSeat> _reindexed(List<RoomSeat> seats) => [
         for (var i = 0; i < seats.length; i++) seats[i].copyWith(index: i),
       ];
@@ -218,6 +240,7 @@ class Room {
     String? hostUid,
     RoomStatus? status,
     List<RoomSeat>? seats,
+    int? matchSeed,
   }) =>
       Room(
         code: code ?? this.code,
@@ -225,6 +248,7 @@ class Room {
         hostUid: hostUid ?? this.hostUid,
         status: status ?? this.status,
         seats: seats ?? this.seats,
+        matchSeed: matchSeed ?? this.matchSeed,
       );
 
   Map<String, dynamic> toJson() => {
@@ -233,6 +257,7 @@ class Room {
         'hostUid': hostUid,
         'status': status.name,
         'seats': seats.map((s) => s.toJson()).toList(),
+        if (matchSeed != null) 'matchSeed': matchSeed,
       };
 
   factory Room.fromJson(Map<String, dynamic> json) => Room(
@@ -246,6 +271,7 @@ class Room {
         seats: ((json['seats'] as List?) ?? const [])
             .map((e) => RoomSeat.fromJson((e as Map).cast<String, dynamic>()))
             .toList(),
+        matchSeed: json['matchSeed'] as int?,
       );
 }
 
