@@ -2,6 +2,83 @@
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
+## Roadmap — remaining work, ONE phase per chat (reviewed 2026-12-05)
+
+Every open item in this file, put in order. Do **one phase per conversation**,
+then commit, update this list, and start a new chat for the next one. The
+detailed history for each phase is in the chunk it links to further down. R1–R4
+get the app into the Play Store. F1–F9 are post-launch features: each stands
+alone, so do them in any order.
+
+State at review: `main` == `online-multiplayer` (Phases A–D merged, 150 tests).
+`flutterfire configure` HAS been run (Firebase project `board-games-98059`), but
+its output is **uncommitted**: `.firebaserc`, `firebase.json`,
+`lib/firebase_options.dart`, `android/app/google-services.json`, plus the
+google-services Gradle plugin lines in `android/settings.gradle.kts` and
+`android/app/build.gradle.kts`.
+
+### Launch track (in order)
+- [ ] **R1 — Online go-live on real phones.** NEEDS USER: confirm Anonymous
+      sign-in + Realtime Database are enabled and `firebase deploy --only
+      database` was run; two Android devices (or one device + the emulator).
+      Work: commit the FlutterFire output (`google-services.json` is not a
+      secret for Firebase, because the DB rules protect the data, but say so
+      before committing it). Pass `DefaultFirebaseOptions.currentPlatform` in
+      `online_bootstrap.dart`. Play Ludo + S&L across two devices: join,
+      bots, a guest dropping and rejoining, the host closing the room. Fix
+      what breaks, then remove the **PREVIEW** tag on the home card. See the
+      "Online multiplayer" chunk + `FIREBASE_SETUP.md`.
+- [ ] **R2 — Release-candidate device pass.** One play-through of a RELEASE
+      build on a physical phone, covering every item marked "not yet verified
+      on device": persistence resume (background → kill → relaunch → Resume),
+      immersive/predictive back, no-move linger, auto-roll/auto-pick pacing,
+      bots on **Snakes & Ladders**, SFX/haptics, and both boards in dark mode.
+      Fix only small bugs here. A big one gets its own chunk. See the
+      "App-readiness backlog".
+- [ ] **R3 — Store readiness (code side).** (a) **Persist settings**: the
+      `SettingsController` is still in-memory, so dark mode and sound toggles
+      reset on every launch. (b) Bump `version` off `0.1.0+1`. (c) Release
+      signing: an upload keystore + `key.properties` (never committed); release
+      APKs are still debug-signed today. (d) Regenerate the legacy
+      `mipmap-*dpi/ic_launcher.png`. (e) **NEW, not tracked before: an EEA/UK
+      ad-consent prompt** (Google UMP via `google_mobile_ads`'
+      `ConsentInformation`). AdMob requires it for those regions. (f) Write a
+      privacy policy covering AdMob and Firebase anonymous auth. (g) `flutter
+      build appbundle`. Optional: R8 back on, with keep rules (see the R8
+      chunk).
+- [ ] **R4 — Publish (mostly the user; Claude drafts).** Play Console app,
+      store listing text, data-safety and content-rating forms, upload the
+      bundle. Check whether the account must run a closed test first (newer
+      personal accounts: 12 testers for 14 days). Then link AdMob to the
+      listing and host `app-ads.txt`, which lifts limited ad serving. See the
+      "Ads go-live" chunk.
+
+### Feature track (post-launch, any order, each one chat)
+- [ ] **F1 — Themes, part 1: theme system + board skins.** Persisted theme
+      choice (needs R3a), `AppPalette` set, Settings picker, both boards
+      reading colours from the theme (this also closes the "dark board" gap).
+      See the "Customization" chunk.
+- [ ] **F2 — Themes, part 2: token styles + highlight animations.** A
+      `tokenStyle` pref. Per-theme "ready to move" highlight: dashed spinner
+      (current) / pulsing glow / bobbing / sweeping arc.
+- [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
+      token home), haptics on the same events, optional music + volume.
+- [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
+      (see the deferred notes in the "Bot / AI opponents" chunk).
+- [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
+      quick emotes. Spectators and persistent accounts are a later chat if
+      they're ever wanted.
+- [ ] **F6 — Landscape layout** (board beside the controls), and optionally the
+      compact player-status row that was deferred in the top-ad-slot chunk.
+- [ ] **F7 — Rewarded ad.** Opt-in "watch to unlock a theme". Do it after F1/F2.
+- [ ] **F8 — Additional game.** The user must pick the game and its rules
+      first. Don't start without that.
+- [ ] **F9 — Housekeeping (small).** Bump `firebase_database` /
+      `device_info_plus` for the Kotlin Gradle Plugin deprecation warning on the
+      next Flutter upgrade. Optional: move finished chunks below into
+      `PLAN_ARCHIVE.md` so this file is cheaper to read each chat (it's ~1,500
+      lines today).
+
 ## Done
 - [x] Shared engine: `Player`, `Dice`, `TurnManager` (`lib/core/`)
 - [x] Snakes & Ladders: full rules + real 10x10 boustrophedon grid UI (`lib/games/snake_and_ladder/`)
@@ -813,10 +890,12 @@ needing state from any other chunk. Work through them in any order.
 - **STATUS IN ONE LINE:** Phases A–D are written and tested against the
   in-memory backend — a room opens a real shared match on every device, and
   it survives players dropping, rejoining, or the host closing it. Not yet
-  exercised over a live network: the user still has to create the Firebase
-  project and run `flutterfire configure` + `firebase deploy --only
-  database` (**see `FIREBASE_SETUP.md`** — the deploy now also ships the
-  `/matches` and `/presence` rules). Only optional Phase E polish remains.
+  exercised over a live network. UPDATE 2026-12-05: the Firebase project
+  (`board-games-98059`) exists and `flutterfire configure` has been run (output
+  not yet committed). Whether `firebase deploy --only database` was run is
+  unconfirmed. That deploy also ships the `/matches` and `/presence` rules
+  (**see `FIREBASE_SETUP.md`**). Next step: Roadmap **R1**. Only optional
+  Phase E polish remains after that (Roadmap F5).
 - **Full implementation handoff: see `ONLINE_MULTIPLAYER.md`** (updated
   2026-08-08) — a self-contained brief for the rest of Phases B–E, meant to be
   handed to a fresh conversation. This chunk stays the short status summary;
