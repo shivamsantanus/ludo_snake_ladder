@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_storage.dart';
-import '../core/online/memory_online_backend.dart';
 import '../core/online/online_backend.dart';
+import '../core/online/online_bootstrap.dart';
 import '../core/online/room.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
@@ -12,12 +12,13 @@ import 'home_screen.dart';
 /// Entry point for online play: pick a game and a name, then either open a new
 /// room (and share its code) or join someone else's by code.
 ///
-/// The backend is injected so this whole flow is testable — and, until
-/// `flutterfire configure` has been run, so it can run against
-/// [MemoryOnlineBackend] for a walkthrough on a device. When the backend
-/// isn't networked a prominent notice says so, because a lobby that looks
-/// like it works but reaches nobody is worse than no lobby at all.
+/// The backend is resolved lazily via [resolveOnlineBackend] — Firebase when
+/// it's configured, an in-memory stand-in otherwise — and can be injected
+/// outright, which is how every test runs this flow without a network. When
+/// the backend isn't networked a prominent notice says so, because a lobby
+/// that looks like it works but reaches nobody is worse than no lobby at all.
 class OnlineLobbyScreen extends StatefulWidget {
+  /// Overrides the resolved backend. Tests pass one in; the app leaves it null.
   final OnlineBackend? backend;
 
   const OnlineLobbyScreen({super.key, this.backend});
@@ -27,8 +28,9 @@ class OnlineLobbyScreen extends StatefulWidget {
 }
 
 class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
-  late final OnlineBackend _backend;
-  late final bool _ownsBackend;
+  /// Null until the backend has been resolved (Firebase init is async and can
+  /// fail over to the in-memory stand-in), which the build treats as loading.
+  OnlineBackend? _backend;
 
   final TextEditingController _name = TextEditingController(text: 'Player 1');
   final TextEditingController _code = TextEditingController();
@@ -40,18 +42,26 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   @override
   void initState() {
     super.initState();
-    _ownsBackend = widget.backend == null;
-    _backend = widget.backend ?? MemoryOnlineBackend();
-    _backend.signIn();
+    final injected = widget.backend;
+    if (injected != null) {
+      _backend = injected;
+      injected.signIn();
+      return;
+    }
+    resolveOnlineBackend().then((backend) {
+      if (!mounted) return;
+      setState(() => _backend = backend);
+      backend.signIn();
+    });
   }
 
   @override
   void dispose() {
     _name.dispose();
     _code.dispose();
-    // Only tear down a backend we created — an injected one belongs to the
-    // caller (tests reuse it across screens).
-    if (_ownsBackend) _backend.dispose();
+    // The resolved backend is process-wide and cached (and an injected one
+    // belongs to the caller), so this screen never disposes it — signing out
+    // on leaving the lobby would cost a returning player their seat.
     super.dispose();
   }
 
@@ -61,8 +71,12 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   }
 
   /// Run a backend call with the busy/error plumbing every action shares, and
-  /// open the room lobby on success.
-  Future<void> _run(Future<Room> Function() action) async {
+  /// open the room lobby on success. Actions are only reachable from a built
+  /// UI, which requires a resolved backend, so [backend] is non-null here.
+  Future<void> _run(
+    OnlineBackend backend,
+    Future<Room> Function() action,
+  ) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -73,7 +87,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       final room = await action();
       if (!mounted) return;
       await navigator.push(MaterialPageRoute(
-        builder: (_) => RoomLobbyScreen(backend: _backend, code: room.code),
+        builder: (_) => RoomLobbyScreen(backend: backend, code: room.code),
       ));
     } on OnlineException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -82,9 +96,9 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     }
   }
 
-  Future<void> _create() => _run(() async {
-        await _backend.signIn();
-        return _backend.createRoom(
+  Future<void> _create(OnlineBackend backend) => _run(backend, () async {
+        await backend.signIn();
+        return backend.createRoom(
           gameType: _gameType == GameType.ludo
               ? GameStorage.ludo
               : GameStorage.snakeLadder,
@@ -92,15 +106,15 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
         );
       });
 
-  Future<void> _join() {
+  Future<void> _join(OnlineBackend backend) {
     if (!RoomCode.isValid(_code.text)) {
-      setState(() => _error =
-          'Room codes are ${RoomCode.length} letters and numbers.');
+      setState(() =>
+          _error = 'Room codes are ${RoomCode.length} letters and numbers.');
       return Future.value();
     }
-    return _run(() async {
-      await _backend.signIn();
-      return _backend.joinRoom(
+    return _run(backend, () async {
+      await backend.signIn();
+      return backend.joinRoom(
         code: RoomCode.normalize(_code.text),
         name: _playerName,
       );
@@ -109,105 +123,113 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    final backend = _backend;
     return Scaffold(
       appBar: AppBar(title: const Text('Play online')),
       body: PaperBackground(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            children: [
-              if (!_backend.isNetworked) const _PreviewNotice(),
-              Text('Your name',
-                  style: AppTextStyles.title
-                      .copyWith(fontSize: 18, color: palette.ink)),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(hintText: 'Player 1'),
-              ),
-              const SizedBox(height: 26),
-              Text('Which game?',
-                  style: AppTextStyles.title
-                      .copyWith(fontSize: 18, color: palette.ink)),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _GameChoice(
-                      label: 'Ludo',
-                      accent: AppColors.primary,
-                      selected: _gameType == GameType.ludo,
-                      onTap: () => setState(() => _gameType = GameType.ludo),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _GameChoice(
-                      label: 'Snakes & Ladders',
-                      accent: AppColors.playerGreen,
-                      selected: _gameType == GameType.snakeAndLadder,
-                      onTap: () =>
-                          setState(() => _gameType = GameType.snakeAndLadder),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 26),
-              SizedBox(
-                height: 58,
-                child: ElevatedButton.icon(
-                  onPressed: _busy ? null : _create,
-                  icon: const Icon(Icons.add_rounded, size: 26),
-                  label: const Text('Create a room'),
-                ),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(child: Divider(color: palette.surfaceLine)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('or join one',
-                        style: AppTextStyles.body.copyWith(
-                            fontSize: 13, color: palette.inkSoft)),
-                  ),
-                  Expanded(child: Divider(color: palette.surfaceLine)),
-                ],
-              ),
-              const SizedBox(height: 22),
-              TextField(
-                controller: _code,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(RoomCode.length),
-                ],
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 6,
-                ),
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(hintText: 'ROOM CODE'),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 52,
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _join,
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Join room'),
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                _ErrorText(_error!),
-              ],
-            ],
-          ),
+          // Null while the backend is still resolving (Firebase init is async).
+          child: backend == null
+              ? const Center(child: CircularProgressIndicator())
+              : _buildForm(context, backend),
         ),
       ),
+    );
+  }
+
+  Widget _buildForm(BuildContext context, OnlineBackend backend) {
+    final palette = context.palette;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      children: [
+        if (!backend.isNetworked) const _PreviewNotice(),
+        Text('Your name',
+            style:
+                AppTextStyles.title.copyWith(fontSize: 18, color: palette.ink)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Player 1'),
+        ),
+        const SizedBox(height: 26),
+        Text('Which game?',
+            style:
+                AppTextStyles.title.copyWith(fontSize: 18, color: palette.ink)),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _GameChoice(
+                label: 'Ludo',
+                accent: AppColors.primary,
+                selected: _gameType == GameType.ludo,
+                onTap: () => setState(() => _gameType = GameType.ludo),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _GameChoice(
+                label: 'Snakes & Ladders',
+                accent: AppColors.playerGreen,
+                selected: _gameType == GameType.snakeAndLadder,
+                onTap: () =>
+                    setState(() => _gameType = GameType.snakeAndLadder),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 26),
+        SizedBox(
+          height: 58,
+          child: ElevatedButton.icon(
+            onPressed: _busy ? null : () => _create(backend),
+            icon: const Icon(Icons.add_rounded, size: 26),
+            label: const Text('Create a room'),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(child: Divider(color: palette.surfaceLine)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('or join one',
+                  style: AppTextStyles.body
+                      .copyWith(fontSize: 13, color: palette.inkSoft)),
+            ),
+            Expanded(child: Divider(color: palette.surfaceLine)),
+          ],
+        ),
+        const SizedBox(height: 22),
+        TextField(
+          controller: _code,
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(RoomCode.length),
+          ],
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 6,
+          ),
+          textAlign: TextAlign.center,
+          decoration: const InputDecoration(hintText: 'ROOM CODE'),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 52,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : () => _join(backend),
+            icon: const Icon(Icons.login_rounded),
+            label: const Text('Join room'),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 16),
+          _ErrorText(_error!),
+        ],
+      ],
     );
   }
 }
@@ -587,8 +609,8 @@ class _PreviewNotice extends StatelessWidget {
             child: Text(
               'Preview only — this device is not connected to the internet '
               'lobby yet, so other phones cannot see your room.',
-              style: AppTextStyles.body
-                  .copyWith(fontSize: 13, color: palette.ink),
+              style:
+                  AppTextStyles.body.copyWith(fontSize: 13, color: palette.ink),
             ),
           ),
         ],
@@ -619,15 +641,15 @@ class _MatchStartedPanel extends StatelessWidget {
               color: AppColors.primary, size: 32),
           const SizedBox(height: 10),
           Text('Everyone is in',
-              style:
-                  AppTextStyles.title.copyWith(fontSize: 18, color: palette.ink)),
+              style: AppTextStyles.title
+                  .copyWith(fontSize: 18, color: palette.ink)),
           const SizedBox(height: 6),
           Text(
             'Playing the match together across devices is the next piece of '
             'work — the room and seats are ready for it.',
             textAlign: TextAlign.center,
-            style:
-                AppTextStyles.body.copyWith(fontSize: 13, color: palette.inkSoft),
+            style: AppTextStyles.body
+                .copyWith(fontSize: 13, color: palette.inkSoft),
           ),
         ],
       ),
@@ -658,8 +680,8 @@ class _WaitingForHost extends StatelessWidget {
         Flexible(
           child: Text(
             'Waiting for $hostName to start…',
-            style:
-                AppTextStyles.body.copyWith(fontSize: 14, color: palette.inkSoft),
+            style: AppTextStyles.body
+                .copyWith(fontSize: 14, color: palette.inkSoft),
           ),
         ),
       ],

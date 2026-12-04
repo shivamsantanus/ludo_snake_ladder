@@ -1,0 +1,108 @@
+// Realtime Database rules for the online lobby.
+//
+// These are the REAL enforcement of the host-authoritative contract — the
+// equivalent checks in FirebaseOnlineBackend are UX only, since a modified
+// client can call whatever it likes.
+//
+// Deploy with:  firebase deploy --only database
+//
+// Shape: /rooms/<CODE> = Room.toJson() — code, gameType, hostUid, status,
+// seats[]. Seats are contiguous 0..3 and a seat's index is its engine player
+// id ('p0'..'p3'). Clients write the WHOLE room object inside a transaction,
+// so every rule below has to tolerate unchanged values being rewritten.
+//
+// WHAT THESE RULES DO GUARANTEE:
+//   - You cannot write anyone's uid but your own into a seat, so you cannot
+//     impersonate another player or steal their seat.
+//   - You cannot change hostUid, so you cannot take a room over.
+//   - Only the host can start/finish a match, or delete the room.
+//   - No field outside the known schema can be added.
+//
+// WHAT THEY DELIBERATELY DO NOT: anyone signed in who knows the 5-character
+// code can edit a room's seat list — including removing other players or
+// renaming them. For a casual board game shared among friends that is an
+// accepted trade; the code is the access boundary. Do NOT put anything
+// sensitive under /rooms. Tighten this if rooms ever become public or
+// discoverable.
+//
+// Phase C will add /rooms/<CODE>/actions for the host's broadcast roll/move
+// stream. The "$other: false" guards below will reject it until rules for it
+// land alongside that work.
+
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$code": {
+        // Any signed-in device may read a room; you must read it to join, and
+        // the room code is what gates access.
+        ".read": "auth != null",
+
+        // A write must be one of: creating the room with yourself as host,
+        // deleting it as the host, or editing an existing room without
+        // changing who the host is.
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.exists() && !newData.exists() && data.child('hostUid').val() === auth.uid) || (data.exists() && newData.exists() && newData.child('hostUid').val() === data.child('hostUid').val()))",
+
+        ".validate": "newData.hasChildren(['code', 'gameType', 'hostUid', 'status', 'seats'])",
+
+        "code": {
+          ".validate": "newData.isString() && newData.val() === $code"
+        },
+
+        "gameType": {
+          ".validate": "newData.isString() && (newData.val() === 'ludo' || newData.val() === 'snl')"
+        },
+
+        "hostUid": {
+          ".validate": "newData.isString()"
+        },
+
+        // Only the host may CHANGE the status. Everyone else may rewrite it
+        // unchanged, which is what happens when they write the whole room.
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'waiting' || newData.val() === 'inProgress' || newData.val() === 'finished') && (!data.exists() || newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
+        },
+
+        "seats": {
+          ".validate": "newData.hasChildren()",
+
+          "$index": {
+            ".validate": "newData.hasChildren(['index', 'name', 'color', 'isBot'])",
+
+            "index": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+            },
+            "color": {
+              ".validate": "newData.isNumber()"
+            },
+            "isBot": {
+              ".validate": "newData.isBoolean()"
+            },
+
+            // The important one: the only uid you may introduce is your own.
+            // Rewriting a value that was already there is allowed (joining
+            // rewrites every seat), and the host is exempt because removing a
+            // seat reindexes the rest, moving other players' uids to new
+            // indices.
+            "occupantUid": {
+              ".validate": "newData.isString() && (newData.val() === auth.uid || newData.val() === data.val() || newData.parent().parent().parent().child('hostUid').val() === auth.uid)"
+            },
+
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

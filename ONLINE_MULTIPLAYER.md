@@ -111,20 +111,27 @@ it's broken into phases. Do NOT try to do it in one pass.
 
 ## Prerequisites — BLOCKED ON USER, cannot be done headlessly
 
-Before any Phase B code can run, the user must, outside this repo:
+**See `FIREBASE_SETUP.md` for the step-by-step version with exact commands.**
+Short form — the user must, outside this repo:
 
 1. Create a Firebase project in the [Firebase console](https://console.firebase.google.com).
 2. Enable **Anonymous** sign-in (Authentication → Sign-in method).
 3. Enable **Realtime Database** (not Firestore).
-4. Install the Firebase CLI and the FlutterFire CLI.
-5. Run `flutterfire configure` from the project root (`d:/Projects/ludo_snake_ladder`)
-   — this is an **interactive Google login** that generates
-   `firebase_options.dart` plus platform config (Android `google-services.json`
-   etc.). An agent cannot do this step; it needs the user at a keyboard.
+4. ~~Install the Firebase CLI and the FlutterFire CLI~~ — DONE 2026-08-08.
+   `firebase-tools` 15.26.0 (npm global) and `flutterfire_cli` 1.4.1. NOTE:
+   the FlutterFire CLI landed in `C:\Users\HP\AppData\Local\Pub\Cache\bin`,
+   which is **not on PATH** — invoke it by full path
+   (`"C:\Users\HP\AppData\Local\Pub\Cache\bin\flutterfire.bat"`) or add that
+   directory to PATH.
+5. `firebase login`, then run `flutterfire configure` from the project root
+   — an **interactive Google login** that generates `lib/firebase_options.dart`
+   plus `android/app/google-services.json`. An agent cannot do this step.
+6. `firebase deploy --only database` to publish `database.rules.json`.
 
-**Ask the user whether these are done before writing Phase B code that
-assumes `firebase_options.dart` exists.** If they aren't done, that's the
-actual next task, not code.
+**Code no longer waits on this.** `resolveOnlineBackend()` falls back to the
+in-memory backend when Firebase can't initialize, so the app builds, runs and
+tests green either way — the lobby just shows its "Preview only" notice. Steps
+1–3, 5 and 6 are what flips it to genuinely networked.
 
 ## Phased plan
 
@@ -136,28 +143,40 @@ human (`occupantUid`), and "local" is *derived per device* (`seat.occupantUid
 == myUid`) rather than stored — storing it would have been wrong, since the
 same shared room state is read by every device at once.
 
-### Phase B part 2 — the Firebase adapter (next, BLOCKED ON USER)
+### Phase B part 2 — the Firebase adapter ✅ CODE DONE (2026-08-08), awaiting console setup
 
-- Complete the prerequisites above (`flutterfire configure` especially).
-- Add `firebase_core`, `firebase_auth`, `firebase_database` to
-  `pubspec.yaml`; initialize in `main.dart`.
-- Write `lib/core/online/firebase_online_backend.dart` implementing
-  `OnlineBackend` against Realtime Database, with `isNetworked => true`.
-  Rooms live at `/rooms/<CODE>`; `Room.toJson`/`fromJson` is already the wire
-  format, so this is mapping calls to database refs, not new modelling.
-- Swap the default backend in `OnlineLobbyScreen` from `MemoryOnlineBackend`
-  to the Firebase one (the constructor already takes an injected backend, so
-  tests keep using the in-memory one and need no changes), and drop the
-  PREVIEW tag on the home card.
-- Add Realtime Database **security rules** enforcing the host-authoritative
-  contract: only the host may write `status` and non-own seats; a device may
-  only write its own seat.
+Written and analyzing clean; it cannot be *exercised* until the user finishes
+the console steps above.
+
+- `firebase_core` / `firebase_auth` / `firebase_database` in `pubspec.yaml`.
+- `lib/core/online/firebase_online_backend.dart` — the full Realtime Database
+  implementation. Rooms at `/rooms/<CODE>` stored as `Room.toJson`, so this
+  maps calls onto refs rather than introducing a second model. Every mutation
+  runs inside `runTransaction` — two people tapping "join" at the same instant
+  would otherwise both read a 3-seat room and both write a 4th seat, losing
+  one. `_roomFrom` normalizes RTDB's `Map<Object?, Object?>` (and its
+  array-as-object seats) back into `Room`, returning null on an unparseable
+  payload rather than crashing a watcher.
+- `lib/core/online/online_bootstrap.dart` — `resolveOnlineBackend()`, cached,
+  initializing Firebase **lazily on first lobby open** (not in `main()`: the
+  games must never wait on the network) and falling back to
+  `MemoryOnlineBackend` on any failure. This is why the app still builds and
+  runs before the console setup exists.
+- `database.rules.json` — the security rules, with a header comment stating
+  exactly what they do and do NOT guarantee. They enforce: you can only write
+  your own uid into a seat (no impersonation), `hostUid` can't change (no room
+  takeover), only the host changes `status` or deletes the room, no unknown
+  fields. They deliberately DON'T stop someone who knows the room code from
+  editing the seat list — acceptable for a casual game, and called out in the
+  file so nobody assumes otherwise. **Phase C must add rules for
+  `/rooms/<CODE>/actions`** — the `$other: false` guards reject it today.
+- REMAINING after console setup: drop the PREVIEW tag on the home card once
+  it's confirmed networked on a device.
 - **Windows build caveat**: Firebase is a **native plugin**, same class of
   issue as `audioplayers`/`vibration`/`google_mobile_ads` already hit on this
   machine — Developer Mode must be on, `compileSdk` is pinned to 36, Gradle
   home lives on `D:\`. See "Building on this Windows dev machine" in
-  `PROJECT_PLAN.md` for the exact fixes already applied for other plugins;
-  the same category of fix likely applies here too.
+  `PROJECT_PLAN.md`.
 
 ### Phase C — State sync + turn handoff
 

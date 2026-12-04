@@ -271,7 +271,6 @@ class RoomCode {
 
   static bool isValid(String input) {
     final code = normalize(input);
-    return code.length == length &&
-        code.split('').every(alphabet.contains);
+    return code.length == length && code.split('').every(alphabet.contains);
   }
 }

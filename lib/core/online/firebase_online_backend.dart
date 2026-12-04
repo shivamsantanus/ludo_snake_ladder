@@ -1,0 +1,251 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+
+import 'online_backend.dart';
+import 'room.dart';
+
+/// The real [OnlineBackend]: rooms live in Firebase Realtime Database and
+/// every device signs in anonymously (no login wall).
+///
+/// Rooms are stored at `/rooms/<CODE>` as [Room.toJson] — the same shape the
+/// in-memory backend and the local save envelope already use, so this class is
+/// mapping calls onto database refs rather than introducing a second model.
+///
+/// **Writes go through transactions.** Two people tapping "join" at the same
+/// instant would otherwise both read a 3-seat room and both write a 4th seat,
+/// losing one of them. A transaction re-reads and re-applies the change if the
+/// room changed underneath, which is exactly the "validate a proposed
+/// next-state" shape [Room]'s pure mutators were built for.
+///
+/// Client checks here are UX, not security — the database rules in
+/// `database.rules.json` are the real enforcement (a modified client can call
+/// anything it likes).
+class FirebaseOnlineBackend implements OnlineBackend {
+  final FirebaseAuth _auth;
+  final FirebaseDatabase _db;
+  final Random _random;
+
+  FirebaseOnlineBackend({
+    FirebaseAuth? auth,
+    FirebaseDatabase? database,
+    Random? random,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _db = database ?? FirebaseDatabase.instance,
+        _random = random ?? Random();
+
+  @override
+  bool get isNetworked => true;
+
+  @override
+  String? get currentUid => _auth.currentUser?.uid;
+
+  DatabaseReference _ref(String code) =>
+      _db.ref('rooms/${RoomCode.normalize(code)}');
+
+  @override
+  Future<String> signIn() async {
+    final existing = _auth.currentUser;
+    if (existing != null) return existing.uid;
+    try {
+      final cred = await _auth.signInAnonymously();
+      final uid = cred.user?.uid;
+      if (uid == null) {
+        throw const OnlineException('Could not sign in. Try again.');
+      }
+      return uid;
+    } on FirebaseAuthException catch (e) {
+      // The most common cause by far is Anonymous sign-in not being enabled in
+      // the Firebase console, so name it rather than showing a raw code.
+      if (e.code == 'operation-not-allowed') {
+        throw const OnlineException(
+          'Anonymous sign-in is not enabled for this app yet.',
+        );
+      }
+      throw OnlineException(e.message ?? 'Could not sign in. Try again.');
+    }
+  }
+
+  String _requireUid() {
+    final uid = currentUid;
+    if (uid == null) throw const OnlineException('Not signed in yet.');
+    return uid;
+  }
+
+  /// Realtime Database hands back nested `Map<Object?, Object?>`, and turns a
+  /// list whose keys are 0..n into an actual List — so seats need normalizing
+  /// on the way in.
+  Room? _roomFrom(Object? value) {
+    if (value is! Map) return null;
+    final json = value.map((k, v) => MapEntry(k.toString(), v));
+    final seats = json['seats'];
+    json['seats'] =
+        (seats is List ? seats : (seats as Map?)?.values ?? const [])
+            .whereType<Map>()
+            .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
+            .toList();
+    try {
+      return Room.fromJson(json);
+    } catch (_) {
+      // A payload we can't parse is treated as "no room" rather than crashing
+      // whoever is watching it — same defensive stance as GameStorage.
+      return null;
+    }
+  }
+
+  /// Apply [change] to the room atomically. [change] returns null to abort
+  /// (with [reason] surfaced to the player).
+  Future<Room> _mutate(
+    String code,
+    Room? Function(Room room) change, {
+    String reason = 'That could not be done. Try again.',
+  }) async {
+    String? failure;
+    final result = await _ref(code).runTransaction((current) {
+      final room = _roomFrom(current);
+      if (room == null) {
+        failure = "That room code doesn't exist.";
+        return Transaction.abort();
+      }
+      final next = change(room);
+      if (next == null) {
+        failure = reason;
+        return Transaction.abort();
+      }
+      return Transaction.success(next.toJson());
+    });
+
+    if (!result.committed) {
+      throw OnlineException(failure ?? reason);
+    }
+    final room = _roomFrom(result.snapshot.value);
+    if (room == null) throw OnlineException(reason);
+    return room;
+  }
+
+  @override
+  Future<Room> createRoom({
+    required String gameType,
+    required String hostName,
+  }) async {
+    final uid = _requireUid();
+    // Claim a code nobody holds. A transaction makes the claim atomic, so two
+    // devices generating the same code can't both take it.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final code = RoomCode.generate(_random);
+      final room = Room(
+        code: code,
+        gameType: gameType,
+        hostUid: uid,
+        status: RoomStatus.waiting,
+        seats: const [],
+      ).withSeat(name: hostName, occupantUid: uid)!;
+
+      final result = await _ref(code).runTransaction((current) {
+        if (current != null) return Transaction.abort(); // taken
+        return Transaction.success(room.toJson());
+      });
+      if (result.committed) return room;
+    }
+    throw const OnlineException('Could not create a room. Try again.');
+  }
+
+  @override
+  Future<Room> joinRoom({required String code, required String name}) async {
+    final uid = _requireUid();
+    return _mutate(
+      code,
+      (room) {
+        if (room.status != RoomStatus.waiting) return null;
+        // Re-joining is a no-op rather than an error — a reconnect shouldn't
+        // cost you your seat.
+        if (room.seatOf(uid) != null) return room;
+        return room.withSeat(name: name, occupantUid: uid);
+      },
+      reason: 'That room is full or the match already started.',
+    );
+  }
+
+  @override
+  Future<Room> addBot(String code) async {
+    final uid = _requireUid();
+    return _mutate(
+      code,
+      (room) {
+        if (!room.isHost(uid)) return null;
+        return room.withSeat(name: 'Bot ${room.seats.length + 1}', isBot: true);
+      },
+      reason: 'The room is full.',
+    );
+  }
+
+  @override
+  Future<Room> removeSeat(String code, int seatIndex) async {
+    final uid = _requireUid();
+    return _mutate(
+      code,
+      (room) {
+        if (!room.isHost(uid) || seatIndex == 0) return null;
+        return room.withoutSeat(seatIndex);
+      },
+      reason: "That seat can't be removed.",
+    );
+  }
+
+  @override
+  Future<Room> setSeatColor(String code, int seatIndex, int colorValue) async {
+    final uid = _requireUid();
+    return _mutate(
+      code,
+      (room) {
+        final mine = room.seatOf(uid);
+        final mayChange = room.isHost(uid) || mine?.index == seatIndex;
+        if (!mayChange) return null;
+        return room.withSeatColor(seatIndex, colorValue);
+      },
+      reason: 'You can only change your own colour.',
+    );
+  }
+
+  @override
+  Future<Room> startMatch(String code) async {
+    final uid = _requireUid();
+    return _mutate(
+      code,
+      (room) {
+        if (!room.isHost(uid) || !room.canStart) return null;
+        return room.withStatus(RoomStatus.inProgress);
+      },
+      reason: 'You need at least two players to start.',
+    );
+  }
+
+  @override
+  Future<void> leaveRoom(String code) async {
+    final uid = currentUid;
+    if (uid == null) return;
+    final ref = _ref(code);
+    await ref.runTransaction((current) {
+      final room = _roomFrom(current);
+      if (room == null) return Transaction.abort();
+      // No host, no room — everyone else's watcher sees it disappear.
+      if (room.isHost(uid)) return Transaction.success(null);
+      final seat = room.seatOf(uid);
+      if (seat == null) return Transaction.abort();
+      return Transaction.success(room.withoutSeat(seat.index).toJson());
+    });
+  }
+
+  @override
+  Stream<Room?> watchRoom(String code) =>
+      _ref(code).onValue.map((event) => _roomFrom(event.snapshot.value));
+
+  @override
+  Future<void> dispose() async {
+    // Room streams are owned by their listeners (the StreamBuilder cancels on
+    // dispose), and the anonymous session is deliberately kept so a reconnect
+    // returns to the same uid — and therefore the same seat.
+  }
+}

@@ -767,7 +767,7 @@ needing state from any other chunk. Work through them in any order.
   indicator instead of reusing the countdown ring. When online multiplayer lands,
   the same "only the active seat may act" guard covers bots too.
 
-### Chunk: Player setup — per-seat colour picker (found undocumented, 2026-07-22)
+### Chunk: Player setup — per-seat colour picker ✅ done + tested (2026-12-04)
 - What's in the code (`lib/screens/player_setup_screen.dart`), landed alongside
   the Bot chunk's setup-UI work but never written up: each `_PlayerNameCard` now
   shows a row of small colour dots (`_ColorSwatchRow`, one per `AppColors.players`
@@ -782,10 +782,13 @@ needing state from any other chunk. Work through them in any order.
   modified, not staged) and has NO dedicated test — `bot_strategy_test.dart` /
   `game_session_test.dart` don't touch colour assignment. `flutter test` /
   `analyze` are clean only because nothing currently asserts on seat colours.
-- TO DO: a widget test (tap a dot → seat takes that colour → the other seat
-  that held it takes the tapped seat's old colour) would close the gap before
-  this is considered done. Low risk either way — purely cosmetic, no rules
-  interaction.
+- DONE (2026-12-04): `test/player_setup_colors_test.dart` — default order;
+  tapping another seat's colour swaps the two; tapping a colour held only by a
+  hidden seat assigns it (hidden seat inherits the old one, never a duplicate);
+  tapping your own colour is a no-op. Reads each seat's colour from the dot
+  carrying the check mark. analyze clean, full suite 123 passing.
+  (Test-writing gotcha: the check is a shared `const Icon`, so
+  `find.byWidget(icon)` matches every seat — index `find.byIcon(...).at(k)`.)
 
 ### Chunk: Customization — themes & token/dot styles (FUTURE, requested 2026-07-12)
 - Goal (user-requested): let players pick from **multiple visual themes** (board
@@ -807,11 +810,12 @@ needing state from any other chunk. Work through them in any order.
   choices survive relaunch.
 
 ### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B part 1 DONE 2026-08-08)
-- **STATUS IN ONE LINE:** the seam (Phase A) and the whole backend-agnostic
-  lobby (Phase B part 1) are done and tested; the only thing left in Phase B
-  is the Firebase adapter, which is **blocked on the user** creating a
-  Firebase project and running `flutterfire configure`. Phase C (turn sync) is
-  the next design-heavy phase.
+- **STATUS IN ONE LINE:** all of Phase A and Phase B is **written** — seam,
+  lobby, and the Firebase adapter. What's left is not code: the user has to
+  create the Firebase project and run `flutterfire configure` +
+  `firebase deploy --only database` (**see `FIREBASE_SETUP.md`**). Until then
+  the lobby runs on the in-memory backend and says so. Phase C (turn sync) is
+  the next code phase.
 - **Full implementation handoff: see `ONLINE_MULTIPLAYER.md`** (updated
   2026-08-08) — a self-contained brief for the rest of Phases B–E, meant to be
   handed to a fresh conversation. This chunk stays the short status summary;
@@ -906,22 +910,45 @@ needing state from any other chunk. Work through them in any order.
     - DELIBERATE GAP: Start flips the room to `inProgress` and shows an
       "Everyone is in" panel rather than launching the match — launching now
       would give each device its own diverging game. That hand-off is Phase C.
-  - **Phase B part 2 — the Firebase adapter (BLOCKED ON USER setup).** One
-    new class, `lib/core/online/firebase_online_backend.dart`, implementing
-    the existing `OnlineBackend` against Realtime Database (rooms at
-    `/rooms/<CODE>`; `Room.toJson`/`fromJson` is already the wire format),
-    plus anonymous auth in `main.dart`, the plugins in `pubspec.yaml`,
-    security rules enforcing the host-authoritative contract, and swapping
-    the lobby's default backend (its constructor already takes an injected
-    one, so tests keep using the in-memory backend unchanged). Prerequisite
-    (outside this repo, needs the user): create a Firebase project in the
-    console, enable **Anonymous** sign-in + **Realtime Database**, install
-    the Firebase/FlutterFire CLIs, and run `flutterfire configure` from the
-    project root (interactive Google login — generates `firebase_options.dart`
-    + platform config; can't be done headlessly). NOTE: Firebase is a
-    **native plugin** → same Windows build caveats as audioplayers/vibration
-    (Developer Mode, `compileSdk 36`, `D:\` Gradle/pub caches — see "Building
-    on this Windows dev machine").
+  - **Phase B part 2 — the Firebase adapter ✅ CODE DONE (2026-08-08),
+    awaiting console setup.** Written, analyzing clean, Android build
+    verified; it can't be *exercised* until the user finishes the console
+    steps. **`FIREBASE_SETUP.md` has the step-by-step with exact commands.**
+    - Tooling installed: `firebase-tools` 15.26.0 (npm global) and
+      `flutterfire_cli` 1.4.1. GOTCHA: the FlutterFire CLI lives in
+      `C:\Users\HP\AppData\Local\Pub\Cache\bin`, which is **not on PATH** —
+      call it by full path or add that directory to PATH.
+    - `firebase_core` / `firebase_auth` / `firebase_database` in
+      `pubspec.yaml`.
+    - `lib/core/online/firebase_online_backend.dart` — the full Realtime
+      Database implementation. Rooms at `/rooms/<CODE>` stored as
+      `Room.toJson`, so it maps calls onto refs rather than adding a second
+      model. Every mutation runs in `runTransaction`: two people tapping
+      "join" at the same instant would otherwise both read a 3-seat room and
+      both write a 4th seat, losing one.
+    - `lib/core/online/online_bootstrap.dart` — `resolveOnlineBackend()`,
+      cached, initializing Firebase **lazily on first lobby open** (not in
+      `main()` — the games must never wait on the network) and falling back
+      to `MemoryOnlineBackend` on any failure. That fallback is why the app
+      still builds, runs and tests green with no Firebase project: the lobby
+      just shows its "Preview only" notice.
+    - `database.rules.json` — security rules. They enforce: you can only
+      write your own uid into a seat (no impersonation), `hostUid` can't
+      change (no room takeover), only the host changes `status` or deletes
+      the room, no unknown fields. They deliberately DON'T stop someone who
+      knows the room code from editing the seat list — fine for a casual
+      game, and stated plainly in the file's header so nobody assumes more.
+      Phase C must add rules for `/rooms/<CODE>/actions`; the `$other: false`
+      guards reject it today.
+    - BUILD NOTE (new, 2026-08-08): `flutter build apk --debug` succeeds, but
+      Flutter now warns that `firebase_database` (and the pre-existing
+      `device_info_plus`) apply the Kotlin Gradle Plugin, which **future
+      Flutter versions will fail to build**. Not breaking today; revisit on
+      the next Flutter upgrade by bumping those plugins.
+    - REMAINING FOR THE USER: create the Firebase project, enable Anonymous
+      sign-in + Realtime Database, `firebase login`, `flutterfire configure`,
+      `firebase deploy --only database`. Then drop the PREVIEW tag on the
+      home card once it's confirmed networked on a device.
   - **Phase C — State sync + turn handoff.** Concretely, with
     host-authoritative: the **host's device** holds the one authoritative
     engine instance and, on its own turn, calls `rollDice`/`selectToken`/
