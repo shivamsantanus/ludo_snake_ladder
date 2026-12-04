@@ -9,3 +9,7 @@
   tick items done, add items discovered along the way. Plan and code move
   together, not plan-then-code-later or vice versa. This keeps the user and
   Claude aligned on project state without re-explaining it each session.
+- Finished chunks live in `PLAN_ARCHIVE.md` (verbatim history, gotchas, design
+  notes). Don't read it at chat start. Search it by chunk title only when a task
+  needs that background. Move chunks there when they're finished (see the plan's
+  Conventions).
