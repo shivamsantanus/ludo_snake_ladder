@@ -80,4 +80,31 @@ class GameStorage {
       debugPrint('GameStorage.clear failed (ignored): $e');
     }
   }
+
+  // --- Last online room ------------------------------------------------------
+  //
+  // An online match isn't saved locally (it lives in the room), but the code
+  // is remembered so a player whose app was killed can rejoin without hunting
+  // for it. Same never-throw stance as the save slot.
+
+  static const String _lastRoomKey = 'last_online_room_v1';
+
+  Future<void> saveLastRoom(String code) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_lastRoomKey, code);
+    } catch (e) {
+      debugPrint('GameStorage.saveLastRoom failed (ignored): $e');
+    }
+  }
+
+  Future<String?> loadLastRoom() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_lastRoomKey);
+    } catch (e) {
+      debugPrint('GameStorage.loadLastRoom failed (ignored): $e');
+      return null;
+    }
+  }
 }

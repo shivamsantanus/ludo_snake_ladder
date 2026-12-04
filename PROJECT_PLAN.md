@@ -809,14 +809,14 @@ needing state from any other chunk. Work through them in any order.
   views/token widgets. Depends on nothing else; do after persistence exists so
   choices survive relaunch.
 
-### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B DONE 2026-08-08, Phase C CODE DONE 2026-12-04)
-- **STATUS IN ONE LINE:** Phases A, B and **C (turn sync)** are written and
-  tested against the in-memory backend — starting a room now opens a real
-  shared match on every device. Not yet exercised over a live network: the
-  user still has to create the Firebase project and run `flutterfire
-  configure` + `firebase deploy --only database` (**see
-  `FIREBASE_SETUP.md`** — the deploy now also ships the `/matches` rules).
-  Phase D (disconnect/reconnect/quit) is the next code phase.
+### Chunk: Online multiplayer (large, multi-phase; requested 2026-07-13, re-confirmed 2026-07-18, Phase A DONE 2026-07-21, Phase B DONE 2026-08-08, Phases C + D CODE DONE 2026-12-04)
+- **STATUS IN ONE LINE:** Phases A–D are written and tested against the
+  in-memory backend — a room opens a real shared match on every device, and
+  it survives players dropping, rejoining, or the host closing it. Not yet
+  exercised over a live network: the user still has to create the Firebase
+  project and run `flutterfire configure` + `firebase deploy --only
+  database` (**see `FIREBASE_SETUP.md`** — the deploy now also ships the
+  `/matches` and `/presence` rules). Only optional Phase E polish remains.
 - **Full implementation handoff: see `ONLINE_MULTIPLAYER.md`** (updated
   2026-08-08) — a self-contained brief for the rest of Phases B–E, meant to be
   handed to a fresh conversation. This chunk stays the short status summary;
@@ -1002,12 +1002,48 @@ needing state from any other chunk. Work through them in any order.
       step; forged-seat and duplicate intents dropped; bot seats host-only;
       idle auto-pick only on the turn owner), `online_game_screen_test.dart`,
       lobby launch tests. **141 passing, analyze clean.**
-    - NOT YET DONE / known gaps (→ Phase D): untested over real Firebase;
-      a player who quits or loses connection stalls the match on their turn
-      (nobody else may roll for them); a guest leaving mid-match removes
-      their seat from the room (reindexing) though the running match is
-      unaffected; the host leaving deletes the room and guests just stop
-      receiving moves with no message; no "Waiting for X…" indicator.
+    - Gaps handed to Phase D — all closed there (see below).
+  - **Phase D — DONE (code + tests) 2026-12-04, branch `online-multiplayer`.**
+    - **Presence:** `OnlineBackend.setPresence(code, uid, online:)` /
+      `watchPresence(code)`. Firebase: `/presence/<CODE>/<uid> = true` with
+      `onDisconnect().remove()`, re-registered on every `.info/connected`
+      → true (otherwise a phone whose Wi-Fi blipped would stay "away"
+      forever). `MatchSync` marks present on start, absent on dispose.
+    - **Nobody can freeze the match:** when a human seat's device is away on
+      its turn, the HOST plays that turn like a bot after `proxyDelay` (3s) —
+      rolls and Ludo picks alike, re-checked when the timer fires so a
+      returning player takes their own turn. A device seen once then gone is
+      away immediately; one that never appeared only after `absentGrace`
+      (15s), so players opening the board a beat apart aren't skipped.
+    - **Rejoin:** `joinRoom` now returns the room for an already-seated device
+      even mid-match (strangers still refused). `MatchSync` reads
+      `actionCount` on start and replays up to it with the engine
+      fast-forwarded (`MatchEngine.fastForward` zeroes every pacing delay,
+      then restores it) — no dice spins, no sounds/haptics (screens mute
+      `GameEvent`s while `isCatchingUp`). The lobby remembers the last room
+      code (`GameStorage.saveLastRoom/loadLastRoom`) and pre-fills the join
+      field, so rejoining after the app is killed = open lobby → Join.
+    - **Seats survive the match:** a guest's `leaveRoom` mid-match no longer
+      removes (and reindexes) its seat — leaving just means "away".
+    - **Host closing the room:** `MatchSync.roomClosed` (watches the room) →
+      guests' boards switch to `RoomClosedView` ("The match has ended") and
+      exit freely; their die locks.
+    - **Status line:** new `lib/widgets/online_status_bar.dart`
+      (`OnlineStatusBar`) above both online boards, from
+      `MatchSync.statusText`: "Waiting for X…", "X is away — playing for
+      them" (host) / "…the host is playing for them" (guests), "Lost touch
+      with the host — waiting for them to come back…", "Catching up…";
+      backend errors show in red.
+    - Rules: `/presence/<CODE>/<uid>` — own entry only, boolean.
+    - Tests (+9 → **150 passing**, analyze clean): rejoin fast-forward to an
+      identical engine with pacing restored; a full Ludo match finishing
+      with the guest gone (host covers every turn); grace period; status
+      texts; host-closed; keep-seat + rejoin; stranger refused; screen
+      tests for the status pill and the room-closed view.
+    - STILL NOT DONE: real-network verification on two phones (needs the
+      Firebase project); if the HOST's app dies, the match pauses until the
+      host comes back (by design — host-authoritative, no host migration);
+      no explicit "X left" vs "X lost connection" distinction (both = away).
   - *(Original Phase C design notes.)* Concretely, with
     host-authoritative: the **host's device** holds the one authoritative
     engine instance and, on its own turn, calls `rollDice`/`selectToken`/

@@ -119,6 +119,19 @@
       }
     },
 
+    // Who is currently in a match: /presence/<CODE>/<uid> = true. You may only
+    // set or clear your own entry; the client registers an onDisconnect
+    // removal so a dropped connection clears it server-side.
+    "presence": {
+      "$code": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+
     "matches": {
       "$code": {
         ".read": "auth != null",

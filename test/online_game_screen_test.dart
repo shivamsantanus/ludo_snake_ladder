@@ -104,6 +104,33 @@ void main() {
     expected.dispose();
   });
 
+  testWidgets('a guest sees who the match is waiting on', (tester) async {
+    await tester.runAsync(() => _startRoom(GameStorage.ludo));
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: LudoScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.pump();
+    expect(find.text('Waiting for Hana…'), findsOneWidget);
+  });
+
+  testWidgets('the host closing the room ends the board for a guest',
+      (tester) async {
+    await tester.runAsync(() => _startRoom(GameStorage.snakeLadder));
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: SnakeLadderScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.pump();
+
+    backend.debugSignInAs('host');
+    await tester.runAsync(() => backend.leaveRoom(room.code));
+    await tester.pump();
+
+    expect(find.text('The match has ended'), findsOneWidget);
+    expect(find.byType(DiceWidget), findsNothing);
+  });
+
   test('an online result view offers no local rematch', () {
     const view = GameResultView(
       winnerName: 'Hana',

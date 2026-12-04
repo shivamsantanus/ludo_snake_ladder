@@ -17,7 +17,38 @@ class SnakeLadderMatchEngine implements MatchEngine {
   String get currentPlayerId => game.turnManager.currentPlayer.id;
 
   @override
+  String get currentPlayerName => game.turnManager.currentPlayer.name;
+
+  @override
   bool get currentIsBot => game.turnManager.currentPlayer.isBot;
+
+  /// The pacing to restore when fast-forward ends; null while not fast.
+  List<Duration>? _paced;
+
+  @override
+  set fastForward(bool on) {
+    if (on && _paced == null) {
+      _paced = [
+        game.diceSettle,
+        game.stepDelay,
+        game.slidePerCell,
+        game.noMoveLinger,
+      ];
+      game
+        ..diceSettle = Duration.zero
+        ..stepDelay = Duration.zero
+        ..slidePerCell = Duration.zero // zero → jumps are instant
+        ..noMoveLinger = Duration.zero;
+    } else if (!on && _paced != null) {
+      final p = _paced!;
+      game
+        ..diceSettle = p[0]
+        ..stepDelay = p[1]
+        ..slidePerCell = p[2]
+        ..noMoveLinger = p[3];
+      _paced = null;
+    }
+  }
 
   @override
   bool get isFinished => game.winnerId != null;

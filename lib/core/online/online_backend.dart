@@ -41,7 +41,9 @@ abstract class OnlineBackend {
   });
 
   /// Claim a seat in an existing room. Throws [OnlineException] if the code is
-  /// unknown, the room is full, or the match has already started.
+  /// unknown, the room is full, or the match has already started — unless
+  /// this device already holds a seat, in which case it's a rejoin and the
+  /// room comes back as-is (in progress or not).
   Future<Room> joinRoom({required String code, required String name});
 
   /// Host only: add a computer seat to fill the table.
@@ -76,7 +78,24 @@ abstract class OnlineBackend {
   /// The host's inbox of guest intents: existing ones on listen, then live.
   Stream<MatchIntent> watchIntents(String code);
 
-  /// Give up this device's seat. If the host leaves, the room closes.
+  /// How many actions the log holds right now — the point a (re)joining
+  /// device fast-forwards to before it starts animating.
+  Future<int> actionCount(String code);
+
+  // --- Presence (Phase D) ----------------------------------------------------
+
+  /// Mark device [uid] as in (or out of) the match. The Firebase version also
+  /// arranges for the mark to vanish on its own if the connection drops, so a
+  /// killed app or a dead network counts as "away" without anyone saying so.
+  Future<void> setPresence(String code, String uid, {required bool online});
+
+  /// The uids currently in the match, re-emitted on every change.
+  Stream<Set<String>> watchPresence(String code);
+
+  /// Give up this device's seat. If the host leaves, the room closes. Once a
+  /// match is in progress a guest KEEPS its seat (seats map to engine player
+  /// ids, so removing one would reshuffle everyone mid-game) — leaving just
+  /// means going away, which presence reports and the host covers for.
   Future<void> leaveRoom(String code);
 
   /// Live view of a room. Emits null when the room no longer exists (host left

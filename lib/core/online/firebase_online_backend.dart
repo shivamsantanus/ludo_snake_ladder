@@ -159,10 +159,10 @@ class FirebaseOnlineBackend implements OnlineBackend {
     return _mutate(
       code,
       (room) {
-        if (room.status != RoomStatus.waiting) return null;
         // Re-joining is a no-op rather than an error — a reconnect shouldn't
-        // cost you your seat.
+        // cost you your seat, even mid-match.
         if (room.seatOf(uid) != null) return room;
+        if (room.status != RoomStatus.waiting) return null;
         return room.withSeat(name: name, occupantUid: uid);
       },
       reason: 'That room is full or the match already started.',
@@ -243,6 +243,8 @@ class FirebaseOnlineBackend implements OnlineBackend {
       if (room == null) return Transaction.abort();
       // No host, no room — everyone else's watcher sees it disappear.
       if (room.isHost(uid)) return Transaction.success(null);
+      // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
+      if (room.status != RoomStatus.waiting) return Transaction.abort();
       final seat = room.seatOf(uid);
       if (seat == null) return Transaction.abort();
       return Transaction.success(room.withoutSeat(seat.index).toJson());
@@ -287,6 +289,59 @@ class FirebaseOnlineBackend implements OnlineBackend {
       .cast<MatchAction>();
 
   @override
+  Future<int> actionCount(String code) async {
+    final snapshot = await _match(code).child('actions').get();
+    return snapshot.children.length;
+  }
+
+  // Presence at /presence/<CODE>/<uid> = true. Each device writes only its own
+  // entry, and asks the server to delete it when the connection drops
+  // (`onDisconnect`) — that's what turns a killed app into "away".
+
+  DatabaseReference _presence(String code) =>
+      _db.ref('presence/${RoomCode.normalize(code)}');
+
+  /// Live `.info/connected` listeners, one per match this device is present
+  /// in. `onDisconnect` clears our mark when the connection drops, but nothing
+  /// puts it back when the connection returns — without this, a phone on
+  /// flaky Wi-Fi would stay "away" (and have its turns played by the host)
+  /// for the rest of the match. This is Firebase's standard presence pattern.
+  final Map<String, StreamSubscription<DatabaseEvent>> _presenceKeepers = {};
+
+  @override
+  Future<void> setPresence(String code, String uid,
+      {required bool online}) async {
+    final key = '${RoomCode.normalize(code)}/$uid';
+    final ref = _presence(code).child(uid);
+    await _presenceKeepers.remove(key)?.cancel();
+    if (online) {
+      _presenceKeepers[key] =
+          _db.ref('.info/connected').onValue.listen((event) async {
+        if (event.snapshot.value != true) return;
+        try {
+          // Register the removal BEFORE marking present, so there's no window
+          // where we're marked present with nothing to clean it up.
+          await ref.onDisconnect().remove();
+          await ref.set(true);
+        } catch (_) {
+          // Next reconnect will try again.
+        }
+      });
+    } else {
+      await ref.onDisconnect().cancel();
+      await ref.remove();
+    }
+  }
+
+  @override
+  Stream<Set<String>> watchPresence(String code) =>
+      _presence(code).onValue.map((event) {
+        final value = event.snapshot.value;
+        if (value is! Map) return <String>{};
+        return value.keys.map((k) => k.toString()).toSet();
+      });
+
+  @override
   Future<void> sendIntent(String code, MatchIntent intent) async {
     _requireUid();
     await _match(code).child('intents').push().set(intent.toJson());
@@ -306,6 +361,10 @@ class FirebaseOnlineBackend implements OnlineBackend {
 
   @override
   Future<void> dispose() async {
+    for (final sub in _presenceKeepers.values) {
+      await sub.cancel();
+    }
+    _presenceKeepers.clear();
     // Room streams are owned by their listeners (the StreamBuilder cancels on
     // dispose), and the anonymous session is deliberately kept so a reconnect
     // returns to the same uid — and therefore the same seat.

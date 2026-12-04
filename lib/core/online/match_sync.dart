@@ -6,6 +6,7 @@ import '../dice.dart';
 import 'match_action.dart';
 import 'network_session.dart';
 import 'online_backend.dart';
+import 'room.dart';
 
 /// What [MatchSync] needs from a game engine — the narrow surface that lets one
 /// sync loop drive both Ludo and Snakes & Ladders. Implemented by a small
@@ -15,8 +16,14 @@ abstract class MatchEngine {
   Listenable get listenable;
 
   String get currentPlayerId;
+  String get currentPlayerName;
   bool get currentIsBot;
   bool get isFinished;
+
+  /// Play moves with every animation delay at zero — for a (re)joining device
+  /// replaying a log it missed, so it catches up at once instead of
+  /// re-watching the whole match. Turning it off restores the normal pacing.
+  set fastForward(bool on);
 
   /// Settled and waiting for the current player to roll.
   bool get canRoll;
@@ -34,7 +41,7 @@ abstract class MatchEngine {
 }
 
 /// Keeps this device's engine in lock-step with an online match
-/// (host-authoritative — see `ONLINE_MULTIPLAYER.md`, Phase C).
+/// (host-authoritative — see `ONLINE_MULTIPLAYER.md`, Phases C and D).
 ///
 /// **Every device, host included, only ever changes its engine by replaying
 /// the action log** (`OnlineBackend.watchActions`), strictly in order, and
@@ -45,7 +52,7 @@ abstract class MatchEngine {
 ///
 /// Who may *produce* actions:
 /// - The **host** rolls its own real die and publishes the result — for its own
-///   seat, for bot seats, and on behalf of guests.
+///   seat, for bot seats, for players who are away, and on behalf of guests.
 /// - A **guest** sends an intent ("roll" / "move token 2"). The host checks it
 ///   (right device for the seat, that seat's turn, the move is legal, and made
 ///   against the current log length) and publishes it, or drops it.
@@ -53,6 +60,15 @@ abstract class MatchEngine {
 /// Ludo's "pick a token after a pause" also lives here rather than in the
 /// engine: each device's engine would otherwise fire its own timer. Only the
 /// device that owns the turn runs it, and broadcasts the pick like a tap.
+///
+/// **Robustness (Phase D):**
+/// - On start it reads how long the log already is and replays up to there
+///   with the engine fast-forwarded ([isCatchingUp]) — that's what makes
+///   rejoining a match after the app was killed work.
+/// - Each device marks itself present; when a human seat's device is away on
+///   its turn, the host plays that turn like a bot after [proxyDelay], so one
+///   dropped phone can't freeze everyone. They take over again on return.
+/// - If the room disappears (the host closed it), [roomClosed] flips.
 class MatchSync extends ChangeNotifier {
   final OnlineBackend backend;
   final String code;
@@ -67,6 +83,10 @@ class MatchSync extends ChangeNotifier {
   /// guest intent against it so nobody can play someone else's turn.
   final Map<String, String> seatOwners;
 
+  /// The room's host device. Defaults to seat 0's occupant (the host always
+  /// holds seat 0).
+  final String? hostUid;
+
   /// The host's real die. Guests never roll.
   final Dice dice;
 
@@ -80,6 +100,15 @@ class MatchSync extends ChangeNotifier {
   /// the player try again (the host drops a stale intent silently).
   Duration intentTimeout;
 
+  /// How long the host waits on an away player's turn before playing it.
+  Duration proxyDelay;
+
+  /// A seat whose device has never shown up counts as away only after this
+  /// long — players open the board a beat apart, and the first few seconds
+  /// shouldn't hand someone's turn to the host. A device seen once and then
+  /// gone is away immediately.
+  Duration absentGrace;
+
   MatchSync({
     required this.backend,
     required this.code,
@@ -87,10 +116,13 @@ class MatchSync extends ChangeNotifier {
     required this.engine,
     required this.localUid,
     required this.seatOwners,
+    this.hostUid,
     Dice? dice,
     this.humanAutoPick = const Duration(seconds: 5),
     this.botAutoPick = const Duration(milliseconds: 700),
     this.intentTimeout = const Duration(seconds: 4),
+    this.proxyDelay = const Duration(seconds: 3),
+    this.absentGrace = const Duration(seconds: 15),
   }) : dice = dice ?? Dice();
 
   final Map<int, MatchAction> _pending = {};
@@ -100,11 +132,26 @@ class MatchSync extends ChangeNotifier {
   bool _awaitingHost = false;
   int _rollSignal = 0;
 
+  /// Log length when this device joined; null until it's been read.
+  int? _catchUpTo;
+
+  /// Devices currently present; null until the first presence report (until
+  /// then nobody is treated as away).
+  Set<String>? _present;
+  final Set<String> _everSeen = {};
+  bool _graceOver = false;
+  bool _roomClosed = false;
+
   StreamSubscription<MatchAction>? _actionsSub;
   StreamSubscription<MatchIntent>? _intentsSub;
+  StreamSubscription<Set<String>>? _presenceSub;
+  StreamSubscription<Room?>? _roomSub;
   Timer? _autoPickTimer;
   int? _autoPickFor;
+  Timer? _proxyTimer;
+  int? _proxyFor;
   Timer? _intentTimer;
+  Timer? _graceTimer;
   bool _pumping = false;
   bool _pumpAgain = false;
   bool _disposed = false;
@@ -116,8 +163,17 @@ class MatchSync extends ChangeNotifier {
   int get appliedCount => _applied;
 
   /// Bumps once per replayed roll, so the die can animate a roll this device
-  /// didn't tap (see `DiceWidget.rollSignal`).
+  /// didn't tap (see `DiceWidget.rollSignal`). Not bumped while catching up.
   int get rollSignal => _rollSignal;
+
+  /// Still replaying the moves that happened before this device (re)joined.
+  /// Screens mute sounds/haptics meanwhile — they'd all fire at once.
+  bool get isCatchingUp => _catchUpTo == null || _applied < _catchUpTo!;
+
+  /// The host closed the room; nothing more will happen in this match.
+  bool get roomClosed => _roomClosed;
+
+  String get _hostUid => hostUid ?? seatOwners['p0'] ?? '';
 
   bool get _isMine => session.isMyTurn(engine.currentPlayerId);
 
@@ -126,14 +182,47 @@ class MatchSync extends ChangeNotifier {
 
   bool get _settled => _pending.isEmpty && !_inFlight;
 
+  bool get _live => !isCatchingUp && !_roomClosed;
+
   /// The die may be rolled from this device right now.
-  bool get canRoll => _isMine && _settled && engine.canRoll;
+  bool get canRoll => _live && _isMine && _settled && engine.canRoll;
 
   /// A token may be picked from this device right now.
-  bool get canSelect => _isMine && _settled && engine.awaitingChoice;
+  bool get canSelect => _live && _isMine && _settled && engine.awaitingChoice;
 
   /// True while this device has asked and is waiting for the host.
   bool get isWaitingForHost => _awaitingHost;
+
+  /// Whether device [uid] counts as away (never for this device itself).
+  bool _uidAway(String? uid) {
+    final present = _present;
+    if (uid == null || uid == localUid || present == null) return false;
+    if (present.contains(uid)) return false;
+    return _graceOver || _everSeen.contains(uid);
+  }
+
+  /// Whether [playerId]'s seat is a human whose device is away. Bots never
+  /// are — the host always plays them.
+  bool isAway(String playerId) => _uidAway(seatOwners[playerId]);
+
+  /// One line telling this player what the match is waiting on, or null when
+  /// nothing needs saying (e.g. it's their own turn).
+  String? get statusText {
+    if (_roomClosed) return 'The host closed the room.';
+    if (isCatchingUp) return 'Catching up…';
+    if (engine.isFinished) return null;
+    if (!session.isHost && _uidAway(_hostUid)) {
+      return 'Lost touch with the host — waiting for them to come back…';
+    }
+    if (_isMine) return null;
+    final name = engine.currentPlayerName;
+    if (isAway(engine.currentPlayerId)) {
+      return session.isHost
+          ? '$name is away — playing for them'
+          : '$name is away — the host is playing for them';
+    }
+    return 'Waiting for $name…';
+  }
 
   void start() {
     engine.listenable.addListener(_pump);
@@ -141,6 +230,30 @@ class MatchSync extends ChangeNotifier {
     if (session.isHost) {
       _intentsSub = backend.watchIntents(code).listen(_onIntent);
     }
+    _presenceSub = backend.watchPresence(code).listen(_onPresence);
+    _roomSub = backend.watchRoom(code).listen((room) {
+      if (room == null && !_roomClosed) {
+        _roomClosed = true;
+        _cancelTimers();
+        _notify();
+      }
+    });
+    _graceTimer = Timer(absentGrace, () {
+      _graceOver = true;
+      _pump();
+    });
+    backend
+        .setPresence(code, localUid, online: true)
+        .catchError((Object e) => _fail(e));
+    backend.actionCount(code).then((n) {
+      _catchUpTo = n;
+      _pump();
+    }, onError: (Object e) {
+      // Can't tell how far behind we are — just replay at normal speed.
+      _catchUpTo = 0;
+      _fail(e);
+      _pump();
+    });
     _pump();
   }
 
@@ -232,13 +345,20 @@ class MatchSync extends ChangeNotifier {
     _pump();
   }
 
+  void _onPresence(Set<String> present) {
+    _present = present;
+    _everSeen.addAll(present);
+    _pump();
+  }
+
   /// The engine has settled at a point where the next action can land.
   bool get _atDecision =>
       engine.isFinished || engine.canRoll || engine.awaitingChoice;
 
-  /// Replay every action that's ready, then (host) answer intents and (owner
-  /// of the turn) arm the auto-pick. Re-entrant safe: applying an action makes
-  /// the engine notify, which calls back in here synchronously.
+  /// Replay every action that's ready, then (host) answer intents and cover
+  /// for away players, and (owner of the turn) arm the auto-pick. Re-entrant
+  /// safe: applying an action makes the engine notify, which calls back in
+  /// here synchronously.
   void _pump() {
     if (_disposed) return;
     if (_pumping) {
@@ -250,36 +370,44 @@ class MatchSync extends ChangeNotifier {
       do {
         _pumpAgain = false;
         _replayReady();
-        if (session.isHost) _serveIntents();
+        if (session.isHost && _live) _serveIntents();
       } while (_pumpAgain);
     } finally {
       _pumping = false;
     }
     _syncAutoPick();
+    _syncProxy();
     _notify();
   }
 
   void _replayReady() {
+    // Wait to learn the log length first, so we know which moves to skip
+    // through and which to animate.
+    if (_catchUpTo == null) return;
     while (true) {
       final next = _pending[_applied];
-      if (next == null || !_atDecision) return;
+      if (next == null || !_atDecision) break;
       _pending.remove(_applied);
+      final catchingUp = _applied < _catchUpTo!;
+      engine.fastForward = catchingUp;
       _applied++;
       _awaitingHost = false;
       _intentTimer?.cancel();
-      _apply(next);
+      _apply(next, catchingUp: catchingUp);
     }
+    // Caught up and the last fast move has settled → back to normal pacing.
+    if (!isCatchingUp && _atDecision) engine.fastForward = false;
   }
 
   /// Apply [action] if it fits the engine's current decision point; otherwise
   /// consume it and do nothing. Every device makes the same call on the same
   /// log, so even a bad entry can't split the engines apart.
-  void _apply(MatchAction action) {
+  void _apply(MatchAction action, {required bool catchingUp}) {
     if (engine.isFinished || action.playerId != engine.currentPlayerId) return;
     switch (action.type) {
       case MatchActionType.roll:
         if (!engine.canRoll || !Dice.isValidFace(action.value)) return;
-        _rollSignal++;
+        if (!catchingUp) _rollSignal++;
         engine.applyRoll(action.value);
       case MatchActionType.select:
         if (!engine.awaitingChoice || !engine.isLegalChoice(action.value)) {
@@ -343,18 +471,67 @@ class MatchSync extends ChangeNotifier {
     _autoPickFor = null;
   }
 
+  // --- Covering for away players (host) --------------------------------------
+
+  bool get _shouldProxy =>
+      session.isHost &&
+      _live &&
+      _settled &&
+      !engine.isFinished &&
+      (engine.canRoll || engine.awaitingChoice) &&
+      isAway(engine.currentPlayerId);
+
+  /// Arm the host's "play this away player's turn" timer once per decision
+  /// point. It re-checks on firing, so a player who comes back in the
+  /// meantime plays their own turn.
+  void _syncProxy() {
+    if (!_shouldProxy) {
+      _proxyTimer?.cancel();
+      _proxyTimer = null;
+      _proxyFor = null;
+      return;
+    }
+    if (_proxyFor == _applied) return;
+    _proxyFor = _applied;
+    _proxyTimer?.cancel();
+    _proxyTimer = Timer(proxyDelay, () {
+      if (!_shouldProxy) return;
+      final playerId = engine.currentPlayerId;
+      if (engine.canRoll) {
+        _publish(MatchActionType.roll, playerId, dice.roll());
+      } else {
+        _publish(MatchActionType.select, playerId, engine.autoPickTokenId());
+      }
+      _notify();
+    });
+  }
+
+  void _cancelTimers() {
+    _cancelAutoPick();
+    _proxyTimer?.cancel();
+    _intentTimer?.cancel();
+    _graceTimer?.cancel();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
+    if (_disposed) return; // idempotent — a screen and a test may both call it
     _disposed = true;
     engine.listenable.removeListener(_pump);
     _actionsSub?.cancel();
     _intentsSub?.cancel();
-    _autoPickTimer?.cancel();
-    _intentTimer?.cancel();
+    _presenceSub?.cancel();
+    _roomSub?.cancel();
+    _cancelTimers();
+    // Going away on purpose: say so now rather than waiting for the server to
+    // notice the connection is gone. Errors don't matter at this point.
+    backend
+        .setPresence(code, localUid, online: false)
+        .catchError((Object _) {});
     super.dispose();
   }
 }

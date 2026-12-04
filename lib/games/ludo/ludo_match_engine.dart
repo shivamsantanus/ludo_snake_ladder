@@ -22,7 +22,38 @@ class LudoMatchEngine implements MatchEngine {
   String get currentPlayerId => game.currentPlayer.id;
 
   @override
+  String get currentPlayerName => game.currentPlayer.name;
+
+  @override
   bool get currentIsBot => game.currentPlayer.isBot;
+
+  /// The pacing to restore when fast-forward ends; null while not fast.
+  List<Duration>? _paced;
+
+  @override
+  set fastForward(bool on) {
+    if (on && _paced == null) {
+      _paced = [
+        game.rollRevealDelay,
+        game.stepDelay,
+        game.captureStepDelay,
+        game.noMoveLinger,
+      ];
+      game
+        ..rollRevealDelay = Duration.zero
+        ..stepDelay = Duration.zero
+        ..captureStepDelay = Duration.zero
+        ..noMoveLinger = Duration.zero;
+    } else if (!on && _paced != null) {
+      final p = _paced!;
+      game
+        ..rollRevealDelay = p[0]
+        ..stepDelay = p[1]
+        ..captureStepDelay = p[2]
+        ..noMoveLinger = p[3];
+      _paced = null;
+    }
+  }
 
   @override
   bool get isFinished => game.winnerId != null;

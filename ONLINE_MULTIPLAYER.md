@@ -218,7 +218,16 @@ Concretely, with host-authoritative:
   `room.players`, the session from `NetworkSession.forUid(room, uid)`, and
   push `LudoScreen`/`SnakeLadderScreen` with both.
 
-### Phase D — Robustness UX
+### Phase D — Robustness UX ✅ CODE DONE (2026-12-04)
+
+Built and tested against the in-memory backend — presence (with
+`.info/connected` re-registration on Firebase), the host covering away
+players' turns, rejoin with silent fast-forward catch-up, seats kept for the
+whole match, a clear "match has ended" when the host closes the room, and an
+`OnlineStatusBar` saying what the match is waiting on. Full detail in the
+Phase D entry of `PROJECT_PLAN.md`'s "Online multiplayer" chunk. Known
+limit: the host is the single authority, so if the host's app dies the match
+waits for the host to return (no host migration). Original notes follow.
 
 - Presence/disconnect ("Waiting for X…").
 - Reconnect into an in-progress match — the save/resume machinery
@@ -283,9 +292,9 @@ REMAINING:
      `CircularProgressIndicator` forever, so `pumpAndSettle` never returns.
      Use the bounded `_settle` pump (same trick as
      `exit_confirmation_test.dart`).
-- Baseline: **141 tests passing, `flutter analyze` clean** (confirmed
-  2026-12-04, after Phase C; was 119 after Phase B part 1, 61 before this
-  feature started).
+- Baseline: **150 tests passing, `flutter analyze` clean** (confirmed
+  2026-12-04, after Phase D; 141 after Phase C, 119 after Phase B part 1,
+  61 before this feature started).
 - Two-device tests: `test/match_sync_test.dart` runs a host and a guest
   `MatchSync` against ONE `MemoryOnlineBackend` (pass each its own
   `localUid` — the backend's single `currentUid` can't tell them apart) and

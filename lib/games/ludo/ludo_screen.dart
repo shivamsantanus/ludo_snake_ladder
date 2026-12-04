@@ -17,6 +17,7 @@ import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_dock.dart';
 import '../../widgets/game_result_view.dart';
+import '../../widgets/online_status_bar.dart';
 import 'ludo_board.dart';
 import 'ludo_game.dart';
 import 'ludo_match_engine.dart';
@@ -136,14 +137,18 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   }
 
   void _onEvent(GameEvent event) {
+    // A rejoining device replays the missed moves at once — don't fire every
+    // capture sound of the last ten minutes in one burst.
+    if (_sync?.isCatchingUp ?? false) return;
     AudioService.instance.play(event);
     HapticsService.instance.feedback(event);
   }
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
-  /// game (winner shown) exits freely. Returns whether it's OK to leave.
+  /// game (winner shown), or an online one whose room closed, exits freely.
+  /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
-    if (game.winnerId != null) return true;
+    if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
     return confirmExitGame(context, accent: game.currentColor.color);
   }
 
@@ -194,6 +199,11 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
           child: ListenableBuilder(
             listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {
+              final sync = _sync;
+              if (sync != null && sync.roomClosed && game.winnerId == null) {
+                return RoomClosedView(
+                    onBack: () => Navigator.of(context).pop());
+              }
               if (game.winnerId != null) {
                 final ranked = [...widget.players]..sort((a, b) =>
                     game.tokensHome(b.id).compareTo(game.tokensHome(a.id)));
@@ -220,6 +230,8 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
               return Column(
                 children: [
                   const BannerAdSlot(),
+                  if (sync != null)
+                    OnlineStatusBar(text: sync.statusText, error: sync.error),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),

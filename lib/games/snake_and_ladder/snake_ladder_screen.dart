@@ -18,6 +18,7 @@ import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_dock.dart';
 import '../../widgets/game_result_view.dart';
+import '../../widgets/online_status_bar.dart';
 import '../../widgets/turn_banner.dart';
 import 'snake_ladder_board.dart';
 import 'snake_ladder_board_view.dart';
@@ -136,6 +137,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   }
 
   void _onEvent(GameEvent event) {
+    // A rejoining device replays the missed moves at once — stay quiet.
+    if (_sync?.isCatchingUp ?? false) return;
     // Snake/ladder play as a "whoosh" that lasts the slide/climb: the game set
     // [tokenAnimDuration] to the span-proportional slide time just before
     // emitting, so the sound runs exactly as long as the token is moving.
@@ -148,9 +151,10 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   }
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
-  /// game (winner shown) exits freely. Returns whether it's OK to leave.
+  /// game (winner shown), or an online one whose room closed, exits freely.
+  /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
-    if (game.winnerId != null) return true;
+    if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
     return confirmExitGame(
       context,
       accent: game.turnManager.currentPlayer.color,
@@ -188,6 +192,11 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
           child: ListenableBuilder(
             listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {
+              final sync = _sync;
+              if (sync != null && sync.roomClosed && game.winnerId == null) {
+                return RoomClosedView(
+                    onBack: () => Navigator.of(context).pop());
+              }
               if (game.winnerId != null) {
                 final ranked = [...widget.players]..sort((a, b) =>
                     game.positions[b.id]!.compareTo(game.positions[a.id]!));
@@ -225,6 +234,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                       accent: player.color,
                     ),
                   ),
+                  if (sync != null)
+                    OnlineStatusBar(text: sync.statusText, error: sync.error),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),

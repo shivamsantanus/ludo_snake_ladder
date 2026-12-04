@@ -42,9 +42,19 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   bool _busy = false;
   String? _error;
 
+  final GameStorage _storage = GameStorage();
+
   @override
   void initState() {
     super.initState();
+    // Pre-fill the last room this device was in: if the app was killed
+    // mid-match, rejoining is just "Join room" (a seated device gets its seat
+    // back and the board catches up).
+    _storage.loadLastRoom().then((code) {
+      if (mounted && code != null && _code.text.isEmpty) {
+        setState(() => _code.text = code);
+      }
+    });
     final injected = widget.backend;
     if (injected != null) {
       _backend = injected;
@@ -88,6 +98,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final navigator = Navigator.of(context);
     try {
       final room = await action();
+      _storage.saveLastRoom(room.code);
       if (!mounted) return;
       await navigator.push(MaterialPageRoute(
         builder: (_) => RoomLobbyScreen(backend: backend, code: room.code),

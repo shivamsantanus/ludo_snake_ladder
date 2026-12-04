@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ludo_snake_ladder/core/dice.dart';
@@ -8,6 +9,7 @@ import 'package:ludo_snake_ladder/core/online/match_action.dart';
 import 'package:ludo_snake_ladder/core/online/match_sync.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/network_session.dart';
+import 'package:ludo_snake_ladder/core/online/online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_match_engine.dart';
@@ -57,6 +59,8 @@ MatchSync syncFor(
   String uid,
   MatchEngine engine, {
   int seed = 1,
+  Duration proxyDelay = Duration.zero,
+  Duration absentGrace = const Duration(hours: 1),
 }) =>
     MatchSync(
       backend: backend,
@@ -65,11 +69,29 @@ MatchSync syncFor(
       engine: engine,
       localUid: uid,
       seatOwners: room.seatOwners,
+      hostUid: room.hostUid,
       dice: Dice(seed: seed),
       // Tests pick tokens explicitly; keep the idle timers out of the way.
       humanAutoPick: const Duration(hours: 1),
       botAutoPick: Duration.zero,
+      proxyDelay: proxyDelay,
+      absentGrace: absentGrace,
     )..start();
+
+/// One step of play: whichever of [syncs] may act, does.
+Future<void> step(List<MatchSync> syncs) async {
+  for (final s in syncs) {
+    if (s.canRoll) {
+      s.requestRoll();
+      break;
+    }
+    if (s.canSelect) {
+      s.requestSelect(s.engine.autoPickTokenId());
+      break;
+    }
+  }
+  await settle();
+}
 
 /// Drive whichever device may act until the game ends (or [maxSteps]),
 /// checking after every step that both engines agree.
@@ -272,6 +294,171 @@ void main() {
       guest.dispose();
       hostGame.dispose();
       guestGame.dispose();
+    });
+  });
+
+  group('Phase D — robustness', () {
+    late MemoryOnlineBackend backend;
+    late Room room;
+    late LudoGame hostGame;
+    late MatchSync host;
+    final cleanup = <VoidCallback>[];
+
+    setUp(() async {
+      (backend, room) = await startedRoom(GameStorage.ludo);
+      hostGame = fastLudo(room);
+      host = syncFor(backend, room, 'host', LudoMatchEngine(hostGame));
+      cleanup
+        ..clear()
+        ..add(hostGame.dispose)
+        ..add(host.dispose);
+    });
+
+    tearDown(() {
+      for (final c in cleanup.reversed) {
+        c();
+      }
+    });
+
+    (LudoGame, MatchSync) joinGuest({LudoGame? game, Duration? grace}) {
+      final g = game ?? fastLudo(room);
+      final s = syncFor(backend, room, 'guest', LudoMatchEngine(g),
+          absentGrace: grace ?? const Duration(hours: 1));
+      cleanup
+        ..add(g.dispose)
+        ..add(s.dispose);
+      return (g, s);
+    }
+
+    test('a rejoining device fast-forwards to the current state', () async {
+      // Keep the host from covering the guest's turns while it's gone, so the
+      // log stops moving and "caught up" has a fixed target.
+      host.proxyDelay = const Duration(hours: 1);
+      final (_, guest) = joinGuest();
+      await settle();
+      for (var i = 0; i < 40 && hostGame.winnerId == null; i++) {
+        await step([host, guest]);
+      }
+      expect(host.appliedCount, greaterThan(10));
+      guest.dispose(); // the app is killed…
+
+      // …and relaunched: a fresh engine with NORMAL pacing.
+      final reborn = LudoGame(room.players);
+      final (_, back) = joinGuest(game: reborn);
+      expect(back.isCatchingUp, isTrue);
+      expect(back.canRoll, isFalse);
+      // Dozens of moves to replay. With fast-forward each hop is a zero-length
+      // delay, so this finishes in a few thousand event-loop turns; at normal
+      // pacing (300ms a hop) it could not.
+      for (var i = 0; i < 5000 && back.isCatchingUp; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await settle();
+
+      expect(back.isCatchingUp, isFalse);
+      expect(back.appliedCount, host.appliedCount);
+      expect(reborn.toJson(), hostGame.toJson());
+      // Caught up silently, then pacing restored for live play.
+      expect(back.rollSignal, 0);
+      expect(reborn.stepDelay, const Duration(milliseconds: 300));
+    });
+
+    test('the host plays an away player\'s turns so the match never stalls',
+        () async {
+      final (_, guest) = joinGuest();
+      await settle();
+      guest.dispose(); // seen once, now gone → away at once
+      await settle();
+
+      expect(host.isAway('p1'), isTrue);
+      for (var i = 0; i < 2000 && hostGame.winnerId == null; i++) {
+        await step([host]); // only the host ever acts
+        if (hostGame.currentPlayer.id == 'p1') {
+          expect(host.statusText, 'Gus is away — playing for them');
+        }
+      }
+      expect(hostGame.winnerId, isNotNull);
+    });
+
+    test('a seat that never showed up is only away after the grace period',
+        () async {
+      // Nobody joins as the guest. Pass the turn to p1.
+      while (hostGame.currentPlayer.id != 'p1') {
+        await step([host]);
+      }
+      final at = host.appliedCount;
+      await settle();
+      expect(host.isAway('p1'), isFalse);
+      expect(host.appliedCount, at, reason: 'still waiting for Gus');
+      expect(host.statusText, 'Waiting for Gus…');
+
+      // Same situation with no grace (a host device restarting with a zero
+      // grace period): the host covers straight away.
+      final quickGame = fastLudo(room);
+      final quick = MatchSync(
+        backend: backend,
+        code: room.code,
+        session: NetworkSession.forUid(room, 'host')!,
+        engine: LudoMatchEngine(quickGame),
+        localUid: 'host',
+        seatOwners: room.seatOwners,
+        hostUid: room.hostUid,
+        proxyDelay: Duration.zero,
+        absentGrace: Duration.zero,
+      );
+      cleanup
+        ..add(quickGame.dispose)
+        ..add(quick.dispose);
+      host.dispose();
+      quick.start();
+      await settle();
+      expect(quick.appliedCount, greaterThan(at));
+    });
+
+    test('a guest sees whose turn it is and when the host is gone', () async {
+      final (_, guest) = joinGuest();
+      await settle();
+      expect(host.statusText, isNull, reason: "it's the host's own turn");
+      expect(guest.statusText, 'Waiting for Hana…');
+
+      await backend.setPresence(room.code, 'host', online: false);
+      await settle();
+      expect(guest.statusText, contains('Lost touch with the host'));
+    });
+
+    test('the host closing the room ends the match for guests', () async {
+      final (_, guest) = joinGuest();
+      await settle();
+      backend.debugSignInAs('host');
+      await backend.leaveRoom(room.code);
+      await settle();
+
+      expect(guest.roomClosed, isTrue);
+      expect(guest.statusText, 'The host closed the room.');
+      expect(guest.canRoll, isFalse);
+    });
+  });
+
+  group('Phase D — seats survive the match', () {
+    test('a guest leaving mid-match keeps the seat and can rejoin', () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      backend.debugSignInAs('guest');
+      await backend.leaveRoom(room.code);
+
+      final rejoined =
+          await backend.joinRoom(code: room.code, name: 'Gus again');
+      expect(rejoined.seats, hasLength(2));
+      expect(rejoined.seatOf('guest')!.playerId, 'p1');
+      expect(rejoined.status, RoomStatus.inProgress);
+    });
+
+    test('a stranger still cannot join a match in progress', () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      backend.debugSignInAs('stranger');
+      expect(
+        () => backend.joinRoom(code: room.code, name: 'Zed'),
+        throwsA(isA<OnlineException>()),
+      );
     });
   });
 

@@ -36,6 +36,7 @@ class OnlineMatch {
         engine: engine,
         localUid: uid,
         seatOwners: room.seatOwners,
+        hostUid: room.hostUid,
         dice: dice,
         humanAutoPick: humanAutoPick ?? const Duration(seconds: 5),
         botAutoPick: botAutoPick ?? const Duration(milliseconds: 700),

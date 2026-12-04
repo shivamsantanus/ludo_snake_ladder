@@ -107,12 +107,12 @@ class MemoryOnlineBackend implements OnlineBackend {
   Future<Room> joinRoom({required String code, required String name}) async {
     final uid = _requireUid();
     final room = _requireRoom(code);
+    // Re-joining your own room is a no-op rather than an error — a reconnect
+    // shouldn't cost you your seat, even mid-match.
+    if (room.seatOf(uid) != null) return room;
     if (room.status != RoomStatus.waiting) {
       throw const OnlineException('That match has already started.');
     }
-    // Re-joining your own room is a no-op rather than an error — a reconnect
-    // shouldn't cost you your seat.
-    if (room.seatOf(uid) != null) return room;
     final joined = room.withSeat(name: name, occupantUid: uid);
     if (joined == null) {
       throw const OnlineException('That room is full.');
@@ -214,6 +214,34 @@ class MemoryOnlineBackend implements OnlineBackend {
     );
   }
 
+  @override
+  Future<int> actionCount(String code) async =>
+      _actions[RoomCode.normalize(code)]?.length ?? 0;
+
+  final Map<String, Set<String>> _present = {};
+  final Map<String, StreamController<Set<String>>> _presenceFeeds = {};
+
+  @override
+  Future<void> setPresence(String code, String uid,
+      {required bool online}) async {
+    final normalized = RoomCode.normalize(code);
+    final set = _present.putIfAbsent(normalized, () => {});
+    final changed = online ? set.add(uid) : set.remove(uid);
+    if (changed) _presenceFeeds[normalized]?.add(Set.of(set));
+  }
+
+  @override
+  Stream<Set<String>> watchPresence(String code) {
+    final normalized = RoomCode.normalize(code);
+    final feed = _presenceFeeds.putIfAbsent(
+        normalized, () => StreamController<Set<String>>.broadcast());
+    return Stream<Set<String>>.multi((listener) {
+      listener.add(Set.of(_present[normalized] ?? const <String>{}));
+      final sub = feed.stream.listen(listener.add, onError: listener.addError);
+      listener.onCancel = sub.cancel;
+    });
+  }
+
   /// Same "seed, then live updates" shape as [watchRoom], for a log.
   Stream<T> _replayThenLive<T>(
     List<T> Function() existing,
@@ -238,6 +266,8 @@ class MemoryOnlineBackend implements OnlineBackend {
       _watchers[normalized]?.add(null);
       return;
     }
+    // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
+    if (room.status != RoomStatus.waiting) return;
     final seat = room.seatOf(uid);
     if (seat == null) return;
     _commit(room.withoutSeat(seat.index));
@@ -275,6 +305,11 @@ class MemoryOnlineBackend implements OnlineBackend {
     for (final c in [..._actionFeeds.values, ..._intentFeeds.values]) {
       await c.close();
     }
+    for (final c in _presenceFeeds.values) {
+      await c.close();
+    }
+    _presenceFeeds.clear();
+    _present.clear();
     _actionFeeds.clear();
     _intentFeeds.clear();
     _actions.clear();
