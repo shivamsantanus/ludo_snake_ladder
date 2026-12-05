@@ -14,14 +14,18 @@ get the app into the Play Store. F1–F9 are post-launch features: each stands
 alone, so do them in any order.
 
 State at review: `main` == `online-multiplayer` (Phases A–D merged, 150 tests).
-`flutterfire configure` HAS been run (Firebase project `board-games-98059`), but
-its output is **uncommitted**: `.firebaserc`, `firebase.json`,
-`lib/firebase_options.dart`, `android/app/google-services.json`, plus the
-google-services Gradle plugin lines in `android/settings.gradle.kts` and
-`android/app/build.gradle.kts`.
+The FlutterFire output (Firebase project `board-games-98059`) and the
+device-found online fixes were COMMITTED 2026-12-05 (`1d0f619`, 151 tests).
 
 ### Launch track (in order)
-- [ ] **R1 — Online go-live on real phones.** NEEDS USER: confirm Anonymous
+- [~] **R1 — Online go-live on real phones.** IN PROGRESS 2026-12-05: console
+      setup DONE (Anonymous + RTDB enabled, rules deployed), a guest-join bug
+      found and fixed, Ludo synced Redmi ↔ emulator. Left: two-REAL-phone
+      play-through (emulator too slow to judge feel), S&L, bots,
+      drop/rejoin, host-close, PREVIEW tag — see the Online chunk's Status.
+      DONE since: `currentPlatform` passed, config + fixes committed
+      (`1d0f619`). BLOCKED ON USER: the OnePlus Nord's connection-check
+      panel (or a different second phone). Original brief: NEEDS USER: confirm Anonymous
       sign-in + Realtime Database are enabled and `firebase deploy --only
       database` was run; two Android devices (or one device + the emulator).
       Work: commit the FlutterFire output (`google-services.json` is not a
@@ -57,13 +61,19 @@ google-services Gradle plugin lines in `android/settings.gradle.kts` and
       "Ads go-live" chunk.
 
 ### Feature track (post-launch, any order, each one chat)
+**Cosmetics + economy sequence (added 2026-12-05):** F1 → F2 → F10 → F11 → F7,
+in that order. Each is still one chat. Build F1/F2/F10 so every skin is a
+catalog item with an `id` from day one, which lets F11 lock them without a
+rewrite. See the "Customization" and "Economy" chunks.
 - [ ] **F1 — Themes, part 1: theme system + board skins.** Persisted theme
       choice (needs R3a), `AppPalette` set, Settings picker, both boards
       reading colours from the theme (this also closes the "dark board" gap).
+      Register each board theme in the cosmetic catalog (all unlocked for now).
       See the "Customization" chunk.
 - [ ] **F2 — Themes, part 2: token styles + highlight animations.** A
       `tokenStyle` pref. Per-theme "ready to move" highlight: dashed spinner
-      (current) / pulsing glow / bobbing / sweeping arc.
+      (current) / pulsing glow / bobbing / sweeping arc. Token styles go in the
+      catalog too.
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
@@ -73,7 +83,10 @@ google-services Gradle plugin lines in `android/settings.gradle.kts` and
       they're ever wanted.
 - [ ] **F6 — Landscape layout** (board beside the controls), and optionally the
       compact player-status row that was deferred in the top-ad-slot chunk.
-- [ ] **F7 — Rewarded ad.** Opt-in "watch to unlock a theme". Do it after F1/F2.
+- [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
+      AdMob rewarded unit): "watch to unlock this item", "watch to double this
+      match's coins", "watch for a free daily coin bonus", with a daily cap.
+      Do it after F11. See the "Economy" chunk.
 - [ ] **F8 — Additional game.** The user must pick the game and its rules
       first. Don't start without that.
 - [ ] **F9 — Housekeeping (small).** Bump `firebase_database` /
@@ -81,6 +94,16 @@ google-services Gradle plugin lines in `android/settings.gradle.kts` and
       next Flutter upgrade. (The plan/archive split is DONE, 2026-12-05: this
       file went from ~1,600 lines to ~330, and finished chunks are in
       `PLAN_ARCHIVE.md`.)
+- [ ] **F10 — Themes, part 3: dice skins.** A `diceStyle` pref, with dice
+      faces and colours drawn from the chosen skin (classic white, wood,
+      neon, gold, …) in the dice widget on both game screens. Catalog entries
+      like F1/F2. See the "Customization" chunk.
+- [ ] **F11 — Economy, part 1: coins + Customize shop + unlocks.** A
+      persisted coin wallet, coins earned per match, locked/owned/equipped
+      state for every catalog item, a Customize screen (tabs: Board / Tokens /
+      Dice) with previews and "buy for N coins", and a coin chip on home plus
+      a "+N coins" line on the results view. No ads yet (that's F7). See the
+      "Economy" chunk. NEEDS USER first: the open questions listed there.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
@@ -167,10 +190,96 @@ needing state from any other chunk. Work through them in any order.
     both boards. Keep the seat-number-on-disc identity for clarity.
   - Board skins for S&L could vary cell colours, snake/ladder palettes, and the
     number halo — all already centralised in `_BoardPainter`.
+  - **Dice skins (F10, added 2026-12-05):** a `diceStyle` pref (face colour,
+    pip colour/shape, edge/shadow). The dice widget reads it, so both games
+    get it.
+  - "Ready to move" highlight per theme: dashed spinner (current) / pulsing
+    glow / bobbing / sweeping arc (user's call, 2026-07).
+- **Catalog from day one (so the Economy chunk can lock items later):** a
+  data-driven `lib/cosmetics/cosmetic_catalog.dart` with `CosmeticItem { id,
+  type (board | token | dice | highlight), name, price, unlock (free | coins |
+  ad), previewBuilder }`. Prefs store the equipped item **id** per type, not
+  raw colours. In F1/F2/F10 every item is free and unlocked, and the picker
+  just lists the catalog, so F11 only has to add owned/locked state on top.
+  Unknown or removed ids fall back to the default item.
 - Touches (when scoped): `settings_controller.dart` (new prefs + persistence),
   `settings_screen.dart` (pickers), `app_theme.dart` (palette set), both board
-  views/token widgets. Depends on nothing else; do after persistence exists so
-  choices survive relaunch.
+  views/token widgets, the dice widget, the new catalog file. Depends on
+  nothing else; do after persistence exists (R3a) so choices survive
+  relaunch.
+
+### Chunk: Economy — coins, rewards & unlockable cosmetics (FUTURE, requested 2026-12-05)
+- Goal (user-requested): an in-game currency plus rewards, used to unlock the
+  cosmetics from the Customization chunk: board themes, token/"dot" styles,
+  dice skins, highlight animations. Example flow: "watch an ad → get this
+  board theme". Purely cosmetic: coins never change game rules or odds.
+- **Roadmap split:** F11 = wallet, earning, shop and locks (no ads). F7 =
+  rewarded ads on top. Needs F1/F2/F10 first (there must be items to unlock)
+  and R3a (persisted prefs).
+- **Currency:** one soft currency, working name "coins" (user to confirm the
+  name and icon). Stored locally in `shared_preferences` via a new
+  `WalletController` (`lib/economy/wallet_controller.dart`): balance, owned
+  item ids, equipped id per type, and a ledger of the last N grants for
+  debugging. All writes go through `earn(amount, reason)` /
+  `spend(itemId)`, which are atomic and never let the balance go negative.
+- **Earning (starting numbers, tune later):**
+  - Finish a match: +10. Win: +25 extra (scaled by number of opponents).
+  - Vs bots only: reduced reward (e.g. half) so bot farming isn't the best
+    route. Online wins pay full.
+  - Daily login bonus: +20, streak bonus up to day 7 (local date, ignore clock
+    tampering, since it's only cosmetics).
+  - Rewarded ad (F7): double the match's coins, or a flat +50, max ~5 ads/day.
+  - Later idea: achievements (first capture, first win online, 10 wins, …).
+- **Spending / unlock paths per item** (`unlock` field in the catalog):
+  - `free`: the default board/token/dice, always owned.
+  - `coins`: buy for N coins (e.g. 100–500 by rarity).
+  - `ad`: unlocked by watching K rewarded ads for that item, with progress
+    saved ("2/3 ads watched"). Optional: "try it for one match" with one ad.
+  - Shown on the item tile as a lock with price or "▶ x3".
+- **UI:**
+  - Coin chip on the home screen (taps through to Customize).
+  - **Customize screen** (new, from home + Settings): tabs Board / Tokens /
+    Dice / Effects, each a grid of live previews (mini board, token, die
+    face). States: Equipped / Owned (tap to equip) / Locked (buy or watch).
+    Moves the F1/F2/F10 pickers out of Settings into here.
+  - Results view: "+35 coins" with a count-up, plus the F7 "Watch to double"
+    button.
+  - Small "+N" toast when the daily bonus is granted.
+- **Rewarded ads (F7):** `RewardedAd` from `google_mobile_ads` (already a
+  dependency). A new rewarded unit id in AdMob (USER creates it); debug uses
+  Google's test rewarded id like the banner/interstitial already do. Add
+  `ads_service.dart` methods `loadRewarded()` / `showRewarded(onReward)`.
+  Grant only in `onUserEarnedReward`, never on load or click. If no ad loads,
+  show "No video available right now, try later", never a broken button.
+  Pre-load one after each use. Keep the post-match interstitial out of the
+  way when a rewarded ad was just shown (no ad stacking). Needs the R3e
+  consent prompt in place first.
+- **Online:** coins are per device. When online, award at match end on each
+  device from the replayed log, so no extra DB writes. Whether opponents see
+  your token/dice skin in online play is a LATER decision (it needs the
+  equipped ids in the room's seat data). For F11, online shows the local
+  player's own skin to themselves only.
+- **Known limits (accepted for v1):** the wallet is local, so uninstalling
+  or clearing data loses coins and unlocks. Anonymous Firebase auth doesn't
+  survive reinstall either. Cloud save needs real accounts (Google sign-in),
+  which is a later phase if wanted. Local tampering is possible but harmless
+  (cosmetics only).
+- **Policy notes:** rewarded ads must be opt-in and clearly labelled, with the
+  reward stated before the ad plays. Update the privacy policy (R3f) and Play
+  data-safety form if anything new is collected (nothing new is planned).
+  Real-money purchases (IAP / Play Billing, "remove ads", coin packs) are OUT
+  of scope here and would be their own phase with their own policy work.
+- **Open questions for the user (ask at the start of F11):** currency name and
+  icon; the starting price/reward numbers above; which items start free vs
+  coins vs ad-locked; whether a "remove ads" purchase is ever wanted.
+- **Tests:** `WalletController` unit tests (earn/spend/insufficient funds/
+  persistence round-trip/daily bonus across dates/unknown ids), a widget test
+  for the Customize screen's lock → buy → equip flow, and a fake ad service so
+  the rewarded flow is testable without AdMob.
+- Touches: new `lib/economy/` (wallet controller, reward rules), new
+  `lib/screens/customize_screen.dart`, `cosmetic_catalog.dart` (unlock data),
+  home screen (coin chip), results view (coins earned), `ads_service.dart`
+  (F7), `settings_screen.dart` (link to Customize).
 
 ### Chunk: Online multiplayer — Phases A–D code done; live-network go-live = Roadmap R1
 - **Where the detail lives:** the full phase-by-phase history is in
@@ -200,10 +309,72 @@ needing state from any other chunk. Work through them in any order.
   silently, and the lobby pre-fills the last room code. A guest leaving keeps
   its seat ("away"). The host closing the room shows guests `RoomClosedView`.
   Online games have no save/resume and no Rematch.
-- **Status (2026-12-05):** Firebase project `board-games-98059` exists and
-  `flutterfire configure` has been run, but its output is uncommitted.
-  `firebase deploy --only database` is unconfirmed. Never run over a real
-  network yet. The home card still says **PREVIEW**.
+- **Status (2026-12-05): Firebase LIVE, partly verified.** Project
+  `board-games-98059` (created via `firebase projects:create`), Anonymous auth
+  on, RTDB in `asia-southeast1`
+  (`https://board-games-98059-default-rtdb.asia-southeast1.firebasedatabase.app`
+  — present in `google-services.json` because the DB was created BEFORE
+  `flutterfire configure`; the reverse order leaves the URL out and the app
+  would hit the US default). `firebase.json` has a `database.rules` entry and
+  `.firebaserc` pins the project, so `firebase deploy --only database` needs no
+  `firebase init`. Rules deployed. Config files + fixes COMMITTED (`1d0f619`);
+  `online_bootstrap.dart` now passes `DefaultFirebaseOptions.currentPlatform`.
+  - VERIFIED Redmi (host) + Pixel 6 emulator (guest): no "Preview only" on
+    either; create → join by code → start → 15 Ludo moves synced, identical
+    boards, presence for both. Inspect live state with
+    `firebase database:get /rooms/<CODE>` (or `/matches/`, `/presence/`).
+  - BUG FIXED (device-found): a guest joining by code got "That room code
+    doesn't exist." RTDB runs a transaction handler first on the LOCAL cache;
+    a device that never read the room sees `null`, and `_mutate` aborted on
+    null, so nothing reached the server. Memory backend can't reproduce it.
+    `firebase_online_backend.dart` now proposes "no change" on null
+    (`Transaction.success(null)`) so the server re-runs the handler with the
+    real room; if the room is really gone the rules refuse the null write and
+    a server `get()` maps that to "doesn't exist". Same in `leaveRoom`.
+    Device-verified only (no Firebase fake in the suite).
+  - The emulator is NOT a fair feel test here: Skia on emulated GL over Intel
+    UHD, 99th-pct GPU frame ~4.9s — the stalls ate token taps and caused
+    duplicate intents. A "die goes black" report is suspected to be the same;
+    confirm whether it ever happens on a real phone.
+  - Test build: `BoardGames-online-test-profile.apk` (project root + Desktop,
+    not committed). PROFILE mode = AOT speed but `kReleaseMode` false →
+    Google TEST ads, so no live-ad clicks on test phones.
+  - SECOND PHONE FAILED (2026-12-05, 19:12): "can't create or join", nothing
+    reached `/rooms`, yet `firebase auth:export` showed it signing in —
+    six fresh anonymous accounts in 8s. So auth (a googleapis.com host) worked
+    and the database (`*.firebasedatabase.app`) didn't answer. Root cause on
+    that phone still UNCONFIRMED (suspect network/DNS blocking the RTDB host —
+    test by opening `https://board-games-98059-default-rtdb.asia-southeast1.firebasedatabase.app/.json`
+    in its browser: `Permission denied` = reachable). Three app bugs it
+    exposed, FIXED: (1) the lobby caught only `OnlineException`, so any raw
+    error stopped the spinner and showed NOTHING → now shows
+    `OnlineException.unexpected` (+ `debugPrint`), test in
+    `lobby_screen_test.dart`; (2) RTDB queues writes forever while it can't
+    connect → room transactions now time out after 15s with
+    `OnlineException.unreachable` ("Can't reach the game server…");
+    (3) the lobby's sign-in-on-open raced the Create/Join sign-in, minting a
+    throwaway account per tap → `signIn()` shares the in-flight attempt.
+    151 tests pass.
+  - The failing phone is a **OnePlus Nord 6, Android 16, OxygenOS**: its
+    browser DOES reach the RTDB host (`Permission denied`), yet Create/Join
+    just disabled the button. The six accounts mean `signInAnonymously`
+    succeeds server-side but never completes in the app — so `signIn()` now
+    also has the 15s limit. User declined USB debugging, so the lobby got a
+    **test-build-only "Connection check" panel** (`!kReleaseMode` +
+    `FirebaseOnlineBackend`): signed in yes/no + uid prefix, live
+    `.info/connected` ("Database link: open / NOT open"), and the last
+    error's technical `OnlineException.detail` (new optional field; auth /
+    database codes and which step timed out). Verified rendering on the Redmi
+    (signed in, link open). Test APK rebuilt 2026-12-05 after the
+    `currentPlatform` change. Next: screenshot of that panel from the Nord
+    after tapping Create. Read it as: "Signed in: no" + an `auth:` timeout
+    detail = the native Auth call never returns on that phone (check OxygenOS
+    per-app network/battery limits, Private DNS / ad-block VPN, Play
+    services up to date); "Signed in: yes" but "Database link: NOT open" =
+    the RTDB websocket is blocked there (same DNS/VPN suspects). If the Nord
+    can't be fixed from the app side, do the two-phone pass on any other
+    phone and record the Nord as a device-specific known issue.
+  - The home card still says **PREVIEW** (drop it once two real phones pass).
 - **Known limits (by design):** if the host's app dies, the match pauses (no
   host migration). "Left" and "lost connection" both show as away. DB rules
   can't check turn order or move legality (the host's `MatchSync` does), and
