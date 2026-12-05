@@ -18,7 +18,14 @@ The FlutterFire output (Firebase project `board-games-98059`) and the
 device-found online fixes were COMMITTED 2026-12-05 (`1d0f619`, 151 tests).
 
 ### Launch track (in order)
-- [~] **R1 — Online go-live on real phones.** IN PROGRESS 2026-12-05: console
+While R1 is parked, do **R3 next** (pure code, no device needed), then R2 as
+the release-candidate pass on the R3-signed build (the Redmi alone is enough
+for R2).
+- [~] **R1 — Online go-live on real phones.** PARKED 2026-12-05 — user has
+      no second phone right now; resume when one is available (all code-side
+      work is done, only the device pass + PREVIEW removal remain). Other
+      phases go ahead meanwhile; R1 must still pass before R4 (publish).
+      History: console
       setup DONE (Anonymous + RTDB enabled, rules deployed), a guest-join bug
       found and fixed, Ludo synced Redmi ↔ emulator. Left: two-REAL-phone
       play-through (emulator too slow to judge feel), S&L, bots,
