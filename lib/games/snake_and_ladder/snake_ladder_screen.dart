@@ -155,11 +155,23 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
     if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
-    return confirmExitGame(
-      context,
-      accent: game.turnManager.currentPlayer.color,
-    );
+    // A local match holds still while the player decides (no auto-roll or bot
+    // roll behind the dialog). Online keeps running for the other seats.
+    final hold = _sync == null;
+    if (hold) setState(() => _onHold = true);
+    try {
+      return await confirmExitGame(
+        context,
+        accent: game.turnManager.currentPlayer.color,
+        resumable: hold,
+      );
+    } finally {
+      if (hold && mounted) setState(() => _onHold = false);
+    }
   }
+
+  /// True while the "Leave the game?" dialog has a local match on hold.
+  bool _onHold = false;
 
   @override
   void dispose() {
@@ -263,8 +275,11 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                       rollSignal: _sync?.rollSignal,
                       // A bot rolls itself after a short beat; a human keeps the
                       // longer inactivity anti-stall timeout.
-                      autoRollAfter:
-                          player.isBot ? _botRollDelay : _humanAutoRollDelay,
+                      autoRollAfter: _onHold
+                          ? null
+                          : player.isBot
+                              ? _botRollDelay
+                              : _humanAutoRollDelay,
                       size: 54,
                     ),
                   ),

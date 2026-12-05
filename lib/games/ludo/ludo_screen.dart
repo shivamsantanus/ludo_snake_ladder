@@ -149,7 +149,29 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
     if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
-    return confirmExitGame(context, accent: game.currentColor.color);
+    // A local match holds still while the player decides: no auto-roll, no
+    // auto-pick, no bot moves behind the dialog. Online keeps running — the
+    // other seats are still playing and this device's timers are their
+    // anti-stall.
+    final hold = _sync == null;
+    if (hold) _setOnHold(true);
+    try {
+      return await confirmExitGame(
+        context,
+        accent: game.currentColor.color,
+        resumable: hold,
+      );
+    } finally {
+      if (hold && mounted) _setOnHold(false);
+    }
+  }
+
+  /// True while the "Leave the game?" dialog has a local match on hold.
+  bool _onHold = false;
+
+  void _setOnHold(bool value) {
+    setState(() => _onHold = value);
+    game.autoMovePaused = value;
   }
 
   @override
@@ -253,9 +275,11 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                       rollSignal: _sync?.rollSignal,
                       // A bot rolls itself after a short "thinking" beat; a
                       // human keeps the longer inactivity anti-stall timeout.
-                      autoRollAfter: game.currentPlayer.isBot
-                          ? _botRollDelay
-                          : _humanAutoRollDelay,
+                      autoRollAfter: _onHold
+                          ? null
+                          : game.currentPlayer.isBot
+                              ? _botRollDelay
+                              : _humanAutoRollDelay,
                       size: 54,
                     ),
                   ),

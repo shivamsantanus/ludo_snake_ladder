@@ -176,13 +176,30 @@ class LudoGame extends ChangeNotifier {
   /// turn decides instead and broadcasts the choice (see `MatchSync`).
   bool autoMoveEnabled = true;
 
+  /// Holds the auto-move timer while the screen has the match on hold (the
+  /// "Leave the game?" dialog is open), so a bot or an idle human's timeout
+  /// doesn't keep playing behind it. Un-pausing re-arms a pending choice with
+  /// a fresh full delay.
+  bool get autoMovePaused => _autoMovePaused;
+  bool _autoMovePaused = false;
+  set autoMovePaused(bool paused) {
+    if (paused == _autoMovePaused) return;
+    _autoMovePaused = paused;
+    if (paused) {
+      _autoMoveTimer?.cancel();
+      _autoMoveTimer = null;
+    } else if (movableTokens.length > 1 && winnerId == null) {
+      _scheduleAutoMove();
+    }
+  }
+
   /// Auto-plays a multi-token choice instead of blocking the game on a tap that
   /// never comes. For a **bot** seat this is how it moves (a short [botMoveDelay]
   /// "thinking" beat); for a **human** it's the inactivity fallback (the longer
   /// [autoMoveAfter]). Either way the token is picked by the same strategy.
   void _scheduleAutoMove() {
     _autoMoveTimer?.cancel();
-    if (!autoMoveEnabled) return;
+    if (!autoMoveEnabled || _autoMovePaused) return;
     final delay = currentPlayer.isBot ? botMoveDelay : autoMoveAfter;
     _autoMoveTimer = Timer(delay, () {
       if (movableTokens.length > 1) _moveToken(_autoPickToken(movableTokens));

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// A tappable dice face, reused by every game screen.
 ///
 /// Tapping the die itself plays a brief cycling-faces animation before settling
@@ -291,9 +293,14 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
         AnimatedOpacity(
           opacity: enabled ? 1 : 0,
           duration: const Duration(milliseconds: 150),
-          child: const Text(
+          child: Text(
             'Tap to roll',
-            style: TextStyle(color: Colors.black54, fontSize: 12),
+            // Theme ink, not a fixed black: black54 vanished on the dark dock.
+            style: TextStyle(
+              color: Theme.of(context).extension<AppPalette>()?.inkSoft ??
+                  Colors.black54,
+              fontSize: 12,
+            ),
           ),
         ),
       ],

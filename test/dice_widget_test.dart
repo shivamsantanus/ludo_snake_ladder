@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/widgets/dice_widget.dart';
 
 /// Pumps a [DiceWidget] whose [value] is updated by [onRoll], mimicking how a
@@ -226,5 +227,16 @@ void main() {
     await tester.pump();
     expect(pipCount(), 3);
     expect(tester.takeException(), isNull);
+  });
+
+  // R2 device pass: the hint was a fixed black54 and vanished in dark mode.
+  testWidgets('"Tap to roll" uses the theme ink, readable in dark mode',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark,
+      home: Scaffold(body: DiceWidget(value: 1, onRoll: () {})),
+    ));
+    final hint = tester.widget<Text>(find.text('Tap to roll'));
+    expect(hint.style?.color, AppPalette.dark.inkSoft);
   });
 }

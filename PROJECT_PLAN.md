@@ -19,8 +19,9 @@ device-found online fixes were COMMITTED 2026-12-05 (`1d0f619`, 151 tests).
 R3 (store readiness, code side) DONE 2026-12-05: 167 tests, signed `.aab`.
 
 ### Launch track (in order)
-While R1 is parked, do **R2 next**: the release-candidate pass on the
-R3-signed build (the Redmi alone is enough for R2). R3 is done.
+R2 and R3 are DONE. R1 is parked (needs a second phone); when it passes, do
+R4. While waiting, feature-track work can go ahead (code changes since the R3
+bundle mean R4 rebuilds it with a bumped `+N` anyway).
 - [~] **R1 — Online go-live on real phones.** PARKED 2026-12-05 — user has
       no second phone right now; resume when one is available (all code-side
       work is done, only the device pass + PREVIEW removal remain). Other
@@ -42,21 +43,48 @@ R3-signed build (the Redmi alone is enough for R2). R3 is done.
       bots, a guest dropping and rejoining, the host closing the room. Fix
       what breaks, then remove the **PREVIEW** tag on the home card. See the
       "Online multiplayer" chunk + `FIREBASE_SETUP.md`.
-- [ ] **R2 — Release-candidate device pass.** One play-through of a RELEASE
-      build on a physical phone, covering every item marked "not yet verified
-      on device": persistence resume (background → kill → relaunch → Resume),
-      immersive/predictive back, no-move linger, auto-roll/auto-pick pacing,
-      bots on **Snakes & Ladders**, SFX/haptics, and both boards in dark mode.
-      ADDED by R3: settings survive a relaunch (dark mode, sound/vibration
-      off → kill → reopen); banner + interstitial still serve now that ads
-      wait for the consent flow (outside the EEA there's no form, ads should
-      appear as before); app icon unchanged on the launcher. Build with
-      `flutter build apk --release` (signed with the upload key now) and
-      UNINSTALL the old debug-signed build first, or Android refuses the
-      install. Optional: the EEA consent form via `ConsentDebugSettings` (see
-      RELEASE.md), only once the AdMob GDPR message exists.
-      Fix only small bugs here. A big one gets its own chunk. See the
-      "App-readiness backlog".
+- [x] **R2 — Release-candidate device pass.** DONE 2026-12-05 on the Redmi
+      (M2004J19C, Android 12, gesture nav). Release `1.0.0+2`, upload-key
+      signed; the old debug build was uninstalled first, and later rebuilds
+      went on with `adb install -r` (same key, data kept). Driven over adb with
+      screenshots plus the `dumpsys` audio/vibrator logs. VERIFIED: persistence
+      (in-game → HOME → `am kill` → relaunch shows the Resume card → resumes
+      the settled board, turn and immersive mode); immersive (bars hidden in
+      both games) + back (system back AND an edge swipe in immersive both open
+      "Leave the game?"); auto-roll ring + idle-human auto-pick + bot
+      roll/pick pacing in Ludo; an all-bot **S&L** match ran to the result
+      screen with no stall (including the exact-roll-on-99 no-move turns);
+      settings survive force-stop AND the in-place upgrade (dark, sound off,
+      vibration off); with sound/vibration off a whole S&L match logged no
+      audio or vibration, while with them on (before, and again after
+      re-enabling) Ludo captures and an S&L event each logged a vibration
+      plus an audioplayers sound at the same instant (so SFX/haptics fire and
+      both toggles work);
+      both boards in dark (readable, the board itself stays light, the known
+      gap F1 closes); the launcher icon is unchanged (brown 5-pip die, "Board
+      Games"). Ads: the banner + interstitial REQUEST after the consent step
+      (no form in India) and get `Ad failed to load : 3` (no fill), which is
+      the expected limited serving until R4. The slot shows its placeholder,
+      and the result screen shows normally with no ad.
+      FIXED (small, tests added in `leave_dialog_hold_test.dart` and
+      `dice_widget_test.dart`): (1) a local match KEPT PLAYING behind "Leave
+      the game?" (the human's die auto-rolled, the token auto-picked, the bot
+      moved). Now both screens hold it: `autoRollAfter: null` while the
+      dialog is open, plus the new `LudoGame.autoMovePaused`, which re-arms a
+      pending choice on "Keep playing". Online is unchanged on purpose (the
+      other seats keep playing, and this device's timers are their
+      anti-stall). (2) The dialog said the game "will be lost", but Quit keeps
+      the resume slot (by design since persistence). A local match now says
+      it can be picked up from "Resume game" (`confirmExitGame(resumable:)`);
+      online keeps the old text. (3) The "Tap to roll" hint was a fixed
+      `Colors.black54`, invisible on the dark dock; it now uses
+      `AppPalette.inkSoft`. 171 tests, analyze clean.
+      LEFT FOR THE USER (subjective, does not block R4): listen/feel once that
+      the SFX volume and vibration strength feel right; whether 5s auto-roll /
+      0.9s bot pacing feels good in a real game. Noted for F4: the die still
+      reads "Tap to roll" on a BOT's turn (and a tap rolls for the bot), so
+      the F4 "thinking" indicator should replace that hint. Not done: the EEA
+      consent-form check (needs the AdMob GDPR message, R4).
 - [x] **R3 — Store readiness (code side).** DONE 2026-12-05.
       (a) `SettingsController.load()` reads/saves theme, sound and vibration
       in `shared_preferences` (keys `settings.*`, unknown values → defaults,
@@ -115,7 +143,9 @@ rewrite. See the "Customization" and "Economy" chunks.
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
-      (see the deferred notes in the "Bot / AI opponents" chunk).
+      (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
+      a bot's turn the die still shows "Tap to roll" and a tap rolls for the
+      bot. The thinking indicator should replace that hint and ignore taps.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
@@ -184,7 +214,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 167 passing, analyze clean (as of 2026-12-05).
+- **Tests:** 171 passing, analyze clean (as of 2026-12-05, after R2).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -448,7 +478,7 @@ before release.
       wide side margins; a landscape-specific layout (board beside controls)
       is a future enhancement, not a blocker.
 - [x] Persistence (see chunk below) — DONE: single-slot save/resume via
-      `shared_preferences`, Resume card on home. Needs on-device play-through.
+      `shared_preferences`, Resume card on home. Device-verified in R2.
 - [x] App identity: splash DONE (Phase 6). Launcher icon DONE — plugin-free
       Android adaptive icon: `res/drawable/ic_launcher_background.xml` (amber
       gradient) + `ic_launcher_foreground.xml` (five white pips) wired via

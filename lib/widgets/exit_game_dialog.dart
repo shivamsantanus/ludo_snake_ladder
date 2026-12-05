@@ -9,9 +9,14 @@ import '../theme/app_theme.dart';
 ///
 /// [accent] tints the "Quit" action with the current game's colour so the
 /// dialog feels part of the match it's interrupting.
+///
+/// [resumable] is true for a local match: it stays in the resume slot after
+/// Quit, so the copy says where to pick it back up instead of claiming the
+/// game is lost (it isn't, since persistence landed).
 Future<bool> confirmExitGame(
   BuildContext context, {
   required Color accent,
+  bool resumable = false,
 }) async {
   final palette = context.palette;
   final result = await showDialog<bool>(
@@ -29,8 +34,11 @@ Future<bool> confirmExitGame(
           ],
         ),
         content: Text(
-          'This match is still in progress. If you go back now your '
-          'current game will be lost.',
+          resumable
+              ? 'This match is still in progress. You can pick it up again '
+                  'from "Resume game" on the home screen.'
+              : 'This match is still in progress. If you go back now your '
+                  'current game will be lost.',
           style: AppTextStyles.body.copyWith(color: palette.inkSoft),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
