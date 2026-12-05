@@ -139,6 +139,7 @@ class _GameResultViewState extends State<GameResultView>
                       style: TextButton.styleFrom(
                         foregroundColor: context.palette.inkSoft,
                         textStyle: const TextStyle(
+                          fontFamily: AppTextStyles.fontFamily,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),

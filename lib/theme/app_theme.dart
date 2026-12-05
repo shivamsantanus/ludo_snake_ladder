@@ -122,6 +122,12 @@ extension AppPaletteX on BuildContext {
 class AppTextStyles {
   AppTextStyles._();
 
+  /// The app font. Android's system default, named explicitly so styles that
+  /// don't inherit from the theme (AppBar title, button text, board
+  /// TextPainters) resolve the same everywhere, including in screenshot
+  /// renders (tool/screenshots). One place to swap it for a per-theme font.
+  static const String fontFamily = 'Roboto';
+
   static const TextStyle display = TextStyle(
     fontSize: 40,
     fontWeight: FontWeight.w800,
@@ -140,6 +146,7 @@ class AppTextStyles {
   );
 
   static const TextStyle button = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 18,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.3,
@@ -188,6 +195,7 @@ class AppTheme {
         centerTitle: true,
         foregroundColor: palette.ink,
         titleTextStyle: TextStyle(
+          fontFamily: AppTextStyles.fontFamily,
           fontSize: 20,
           fontWeight: FontWeight.w800,
           color: palette.ink,

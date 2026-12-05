@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/models/player.dart';
+import '../../theme/app_theme.dart';
 import 'snake_ladder_board.dart';
 
 /// The 10x10 Snakes & Ladders board: a numbered boustrophedon grid with the
@@ -358,6 +359,7 @@ class _BoardPainter extends CustomPainter {
         text: TextSpan(
           text: text,
           style: TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
             fontSize: fontSize,
             fontWeight: weight,
             foreground: Paint()
@@ -373,7 +375,11 @@ class _BoardPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: color, fontSize: fontSize, fontWeight: weight),
+        style: TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
+            color: color,
+            fontSize: fontSize,
+            fontWeight: weight),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

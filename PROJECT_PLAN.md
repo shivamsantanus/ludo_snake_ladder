@@ -174,6 +174,38 @@ rewrite. See the "Customization" and "Economy" chunks.
       Dice) with previews and "buy for N coins", and a coin chip on home plus
       a "+N coins" line on the results view. No ads yet (that's F7). See the
       "Economy" chunk. NEEDS USER first: the open questions listed there.
+- [ ] **F12 — Ludo screen redesign (design APPROVED 2026-12-05 via mockups).**
+      The user found the Ludo screen dull and the dice tray too big. Picked
+      design, rendered in `tool/screenshots/mockup_ludo_redesign_test.dart`
+      (see `screenshots/mockups/final/*`, regenerate with `flutter test` on
+      that file). The mockup is a stand-in drawing; build the real thing in
+      `ludo_screen.dart`, `ludo_board.dart`, `dice_widget.dart`:
+      (a) **Layout:** remove the bottom `GameDock` on Ludo. Four corner player
+      cards (TL red, TR green, BL blue, BR yellow = their yards), 2 above and
+      2 below the board. Card: avatar (initial, or robot icon for a bot), name,
+      4 "tokens home" dots. Active card widens (flex 3:2), tints in the
+      player colour, shows status ("Your roll" / "Pick a token" / "Rolled a
+      6!" / "Thinking…") and holds the die. Keep ONE `DiceWidget` with a
+      `GlobalKey` so it reparents between cards (keeps roll/online-signal
+      state). Empty seats (2–3 players) keep their space. (b) **Board:**
+      vivid colours (mockup: red E53935, green 43A047, yellow FBC02D, blue
+      1E88E5), solid home lanes deepening inward, solid start squares, warm
+      grid lines DCD3C1, tinted safe squares, white-rimmed tokens. Frame =
+      **A clean**: no wood frame, rounded corners (14), soft shadow, hairline
+      edge; slightly deeper page background. Names move off the board into
+      the cards. (c) **Active yard:** NO white ring/glow. **Colour ring**: a
+      thick player-colour ring round the active yard's inner box, pulsing
+      gently. (d) **Movable token:** **Lift** (token hovers and bobs over a
+      landing ring) replaces the spinning dashed ring (dashed/glow/sweep/
+      ping/pointer stay as F2 per-theme alternates). (e) **Dice roll:** **D3
+      toss & bounce** (~800 ms: flips up, spins, two small bounces) + on a 6 a
+      gold burst and an "Again!" tag. (f) **Timer:** **T2 card-edge** — the
+      active card's border runs down clockwise from top-centre (no ring round
+      the die), orange under 50%, red under 25%; ADD a pulse in the last
+      seconds, because red-on-red is invisible for the red player. Human
+      auto-roll goes **5 s → 10 s** (`_humanAutoRollDelay`); bots stay 0.9 s.
+      Update tests that find the dock / "Tap to roll". Re-render
+      `flutter test tool/screenshots` and compare with the mockups.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
@@ -557,6 +589,23 @@ Environment-specific (NOT committed — machine setup):
   `INSTALL_FAILED_USER_RESTRICTED`).
 - Longer-term: free up `C:\` (it hit 0 bytes — even breaks tool output); Storage
   Sense / move Downloads to `D:\`.
+
+## UI screenshots (local review tool, added 2026-12-05)
+`flutter test tool/screenshots` renders every screen to
+`screenshots/light/*.png` + `screenshots/dark/*.png` (git-ignored, overwritten
+each run, ~40s). Use it to review UI in chat without a phone: regenerate, then
+open the PNGs. Phone surface 360x800 dp @2x with a status/gesture bar; scrolling
+pages also get a tall `*_full.png`. Lives outside `test/`, so the normal suite
+skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
+`tool/screenshots/screenshots_test.dart`; add a `shot(...)` per new screen/state.
+- Fonts: it loads Roboto + Material Icons from the Flutter SDK. The test engine
+  draws any style with NO `fontFamily` as boxes (its fallback can't be
+  overridden), so styles that don't inherit from the theme (AppBar title,
+  button `textStyle`, board `TextPainter`s) must set
+  `fontFamily: AppTextStyles.fontFamily` ('Roboto', Android's default, so no
+  on-device change). New standalone styles need it too, or they render as boxes.
+- Known gaps: emoji render as a box (no emoji font); ads never load, so the
+  banner slot shows its placeholder.
 
 ## Conventions
 - This file is the single source of truth for what's next and what's in

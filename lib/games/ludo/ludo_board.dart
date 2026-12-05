@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
+
 import 'ludo_game.dart';
 import 'ludo_models.dart';
 
@@ -780,7 +782,11 @@ class _BoardPainter extends CustomPainter {
     TextPainter build() => TextPainter(
           text: TextSpan(
             text: text,
-            style: TextStyle(color: color, fontSize: fontSize, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                color: color,
+                fontSize: fontSize,
+                fontWeight: FontWeight.bold),
           ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
