@@ -7,10 +7,31 @@ import 'room.dart';
 class OnlineException implements Exception {
   final String message;
 
-  const OnlineException(this.message);
+  /// Technical cause (error code, which step timed out). Never shown in a
+  /// release build — test builds show it in the lobby's connection check, so
+  /// a tester can screenshot the real reason without USB debugging.
+  final String? detail;
+
+  const OnlineException(this.message, {this.detail});
+
+  OnlineException withDetail(String detail) =>
+      OnlineException(message, detail: detail);
+
+  /// The device signed in but can't get an answer from the game server — most
+  /// often a network that blocks or can't resolve the database host.
+  static const unreachable = OnlineException(
+    "Can't reach the game server. Check your internet connection, or try "
+    'switching between Wi-Fi and mobile data.',
+  );
+
+  /// Fallback for an error nothing translated.
+  static const unexpected =
+      OnlineException('Something went wrong talking to the game server. '
+          'Try again.');
 
   @override
-  String toString() => 'OnlineException: $message';
+  String toString() =>
+      'OnlineException: $message${detail == null ? '' : ' ($detail)'}';
 }
 
 /// The room/lobby backend, kept behind an interface so the lobby UI and every

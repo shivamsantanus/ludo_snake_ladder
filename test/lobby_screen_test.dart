@@ -80,6 +80,18 @@ void main() {
     expect(find.textContaining('Preview only'), findsOneWidget);
   });
 
+  testWidgets('a raw backend error is shown, not silently swallowed',
+      (tester) async {
+    // Regression (first go-live, 2026-12-05): the lobby only caught
+    // OnlineException, so any other failure stopped the spinner and showed
+    // nothing — "Create a room" just appeared not to work.
+    backend = _ThrowingBackend()..debugSignInAs('host');
+    await _createRoom(tester);
+
+    expect(find.text('Share this code'), findsNothing);
+    expect(find.textContaining('Something went wrong'), findsOneWidget);
+  });
+
   testWidgets('creating a room shows a shareable code and seats the host',
       (tester) async {
     await _createRoom(tester);
@@ -234,4 +246,15 @@ void main() {
 
     expect(find.text('This room has closed'), findsOneWidget);
   });
+}
+
+/// A backend whose room creation fails with something other than an
+/// [OnlineException] — standing in for an untranslated Firebase error.
+class _ThrowingBackend extends MemoryOnlineBackend {
+  @override
+  Future<Room> createRoom({
+    required String gameType,
+    required String hostName,
+  }) =>
+      Future.error(StateError('raw platform failure'));
 }

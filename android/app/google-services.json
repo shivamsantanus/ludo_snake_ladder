@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "504422360027",
+    "firebase_url": "https://board-games-98059-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "board-games-98059",
+    "storage_bucket": "board-games-98059.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:504422360027:android:6b7e4ee628115369b3bdfe",
+        "android_client_info": {
+          "package_name": "com.tristech.boardgames"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD1ud1iaUVVWh_WcTW7nJcR0Tena8FQ47k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

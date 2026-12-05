@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 
 import 'match_action.dart';
 import 'online_backend.dart';
@@ -46,26 +47,84 @@ class FirebaseOnlineBackend implements OnlineBackend {
   DatabaseReference _ref(String code) =>
       _db.ref('rooms/${RoomCode.normalize(code)}');
 
+  /// How long a room write may wait for the server before the player is told
+  /// it can't be reached. Realtime Database queues writes indefinitely while
+  /// offline, so without this a phone that can sign in (a Google host) but
+  /// not reach the database host just spins forever.
+  static const serverTimeout = Duration(seconds: 15);
+
+  Future<T> _withTimeout<T>(Future<T> work, String step) => work.timeout(
+        serverTimeout,
+        onTimeout: () => throw OnlineException.unreachable.withDetail(
+          'database: no answer to $step within ${serverTimeout.inSeconds}s',
+        ),
+      );
+
+  /// Whether this device's live link to the database is open, straight from
+  /// Firebase's `.info/connected`. Shown in the lobby's test-build connection
+  /// check: signed in but never connected means the database host is
+  /// unreachable from this phone, whatever the browser says.
+  Stream<bool> get connected => _db
+      .ref('.info/connected')
+      .onValue
+      .map((event) => event.snapshot.value == true);
+
+  /// The sign-in in flight, shared. The lobby signs in when it opens AND again
+  /// on Create/Join; before this, a tap during the first sign-in started a
+  /// second one, minting a throwaway anonymous account each time.
+  Future<String>? _signingIn;
+
   @override
-  Future<String> signIn() async {
+  Future<String> signIn() {
     final existing = _auth.currentUser;
-    if (existing != null) return existing.uid;
+    if (existing != null) return Future.value(existing.uid);
+    return _signingIn ??= _signIn()
+        .timeout(
+          serverTimeout,
+          // A OnePlus Nord (Android 16) left the server holding a new account
+          // per attempt while the app itself never finished signing in — and
+          // with no limit here the Create button stayed disabled forever.
+          onTimeout: () => throw OnlineException(
+            "Sign-in didn't finish. Check your connection and try again.",
+            detail: 'auth: signInAnonymously did not complete within '
+                '${serverTimeout.inSeconds}s',
+          ),
+        )
+        .whenComplete(() => _signingIn = null);
+  }
+
+  Future<String> _signIn() async {
     try {
       final cred = await _auth.signInAnonymously();
       final uid = cred.user?.uid;
       if (uid == null) {
-        throw const OnlineException('Could not sign in. Try again.');
+        throw const OnlineException('Could not sign in. Try again.',
+            detail: 'auth: signInAnonymously returned no user');
       }
       return uid;
     } on FirebaseAuthException catch (e) {
+      final detail = 'auth ${e.code}: ${e.message}';
+      debugPrint('Sign-in failed: $detail');
       // The most common cause by far is Anonymous sign-in not being enabled in
       // the Firebase console, so name it rather than showing a raw code.
       if (e.code == 'operation-not-allowed') {
-        throw const OnlineException(
+        throw OnlineException(
           'Anonymous sign-in is not enabled for this app yet.',
+          detail: detail,
         );
       }
-      throw OnlineException(e.message ?? 'Could not sign in. Try again.');
+      if (e.code == 'network-request-failed') {
+        throw OnlineException.unreachable.withDetail(detail);
+      }
+      throw OnlineException(e.message ?? 'Could not sign in. Try again.',
+          detail: detail);
+    } on OnlineException {
+      rethrow;
+    } catch (e) {
+      // e.g. a PlatformException from the native SDK.
+      debugPrint('Sign-in failed: $e');
+      throw OnlineException('Could not sign in. Try again.',
+          detail: 'auth: $e');
     }
   }
 
@@ -96,34 +155,65 @@ class FirebaseOnlineBackend implements OnlineBackend {
     }
   }
 
+  static const _noSuchRoom = "That room code doesn't exist.";
+
   /// Apply [change] to the room atomically. [change] returns null to abort
   /// (with [reason] surfaced to the player).
+  ///
+  /// **A null `current` does NOT mean the room is missing.** Realtime Database
+  /// runs a transaction handler first against the device's local cache, before
+  /// asking the server — and a device that has never read this room (a guest
+  /// joining by code) has nothing cached, so it sees null even though the room
+  /// exists. Aborting there ends the transaction without ever contacting the
+  /// server, which is exactly the "That room code doesn't exist" a guest got
+  /// when this was first tried on two real devices. So on null we propose "no
+  /// change": the server rejects that stale guess and re-runs the handler with
+  /// the real room. Only if the room is genuinely gone does the null write
+  /// reach the rules — which refuse it (see the room `.write` rule) — and that
+  /// is when we report the room as missing.
   Future<Room> _mutate(
     String code,
     Room? Function(Room room) change, {
     String reason = 'That could not be done. Try again.',
   }) async {
     String? failure;
-    final result = await _ref(code).runTransaction((current) {
-      final room = _roomFrom(current);
-      if (room == null) {
-        failure = "That room code doesn't exist.";
-        return Transaction.abort();
-      }
-      final next = change(room);
-      if (next == null) {
-        failure = reason;
-        return Transaction.abort();
-      }
-      return Transaction.success(next.toJson());
-    });
+    final TransactionResult result;
+    try {
+      result = await _withTimeout(_ref(code).runTransaction((current) {
+        if (current == null) return Transaction.success(null);
+        final room = _roomFrom(current);
+        if (room == null) {
+          failure = _noSuchRoom;
+          return Transaction.abort();
+        }
+        final next = change(room);
+        if (next == null) {
+          failure = reason;
+          return Transaction.abort();
+        }
+        return Transaction.success(next.toJson());
+      }), 'a room update');
+    } on FirebaseException catch (e) {
+      throw OnlineException(await _roomExists(code) ? reason : _noSuchRoom,
+          detail: 'database ${e.code}: ${e.message}');
+    }
 
     if (!result.committed) {
       throw OnlineException(failure ?? reason);
     }
     final room = _roomFrom(result.snapshot.value);
-    if (room == null) throw OnlineException(reason);
+    if (room == null) throw const OnlineException(_noSuchRoom);
     return room;
+  }
+
+  /// A server read, for telling "the rules refused this" apart from "there is
+  /// no such room" after a transaction fails.
+  Future<bool> _roomExists(String code) async {
+    try {
+      return (await _ref(code).get().timeout(serverTimeout)).exists;
+    } catch (_) {
+      return true; // Can't tell — don't claim the room is gone.
+    }
   }
 
   @override
@@ -144,10 +234,17 @@ class FirebaseOnlineBackend implements OnlineBackend {
         seats: const [],
       ).withSeat(name: hostName, occupantUid: uid)!;
 
-      final result = await _ref(code).runTransaction((current) {
-        if (current != null) return Transaction.abort(); // taken
-        return Transaction.success(room.toJson());
-      });
+      final TransactionResult result;
+      try {
+        result = await _withTimeout(_ref(code).runTransaction((current) {
+          if (current != null) return Transaction.abort(); // taken
+          return Transaction.success(room.toJson());
+        }), 'creating the room');
+      } on FirebaseException catch (e) {
+        debugPrint('createRoom failed: ${e.code} ${e.message}');
+        throw OnlineException('Could not create a room. Try again.',
+            detail: 'database ${e.code}: ${e.message}');
+      }
       if (result.committed) return room;
     }
     throw const OnlineException('Could not create a room. Try again.');
@@ -238,17 +335,25 @@ class FirebaseOnlineBackend implements OnlineBackend {
         await _match(code).remove();
       }
     } catch (_) {}
-    await ref.runTransaction((current) {
-      final room = _roomFrom(current);
-      if (room == null) return Transaction.abort();
-      // No host, no room — everyone else's watcher sees it disappear.
-      if (room.isHost(uid)) return Transaction.success(null);
-      // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
-      if (room.status != RoomStatus.waiting) return Transaction.abort();
-      final seat = room.seatOf(uid);
-      if (seat == null) return Transaction.abort();
-      return Transaction.success(room.withoutSeat(seat.index).toJson());
-    });
+    try {
+      await ref.runTransaction((current) {
+        // Null may just be a cold local cache — see [_mutate].
+        if (current == null) return Transaction.success(null);
+        final room = _roomFrom(current);
+        if (room == null) return Transaction.abort();
+        // No host, no room — everyone else's watcher sees it disappear.
+        if (room.isHost(uid)) return Transaction.success(null);
+        // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
+        if (room.status != RoomStatus.waiting) return Transaction.abort();
+        final seat = room.seatOf(uid);
+        if (seat == null) return Transaction.abort();
+        return Transaction.success(room.withoutSeat(seat.index).toJson());
+      });
+    } on FirebaseException {
+      // The rules refuse the "no change" write when the room is already gone —
+      // and leaving a room that no longer exists is already done.
+      if (await _roomExists(code)) rethrow;
+    }
   }
 
   // --- In-match traffic ------------------------------------------------------

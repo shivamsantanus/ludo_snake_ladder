@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_storage.dart';
+import '../core/online/firebase_online_backend.dart';
 import '../core/online/online_backend.dart';
 import '../core/online/online_bootstrap.dart';
 import '../core/online/online_match.dart';
@@ -42,6 +44,9 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   bool _busy = false;
   String? _error;
 
+  /// Technical cause of [_error], for the test-build connection check.
+  String? _errorDetail;
+
   final GameStorage _storage = GameStorage();
 
   @override
@@ -58,13 +63,15 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final injected = widget.backend;
     if (injected != null) {
       _backend = injected;
-      injected.signIn();
+      injected.signIn().ignore();
       return;
     }
     resolveOnlineBackend().then((backend) {
       if (!mounted) return;
       setState(() => _backend = backend);
-      backend.signIn();
+      // A head start only — Create/Join sign in again (sharing this attempt
+      // if it's still running) and surface any failure there.
+      backend.signIn().ignore();
     });
   }
 
@@ -94,6 +101,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _errorDetail = null;
     });
     final navigator = Navigator.of(context);
     try {
@@ -104,7 +112,24 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
         builder: (_) => RoomLobbyScreen(backend: backend, code: room.code),
       ));
     } on OnlineException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      debugPrint('Online lobby error: $e');
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _errorDetail = e.detail;
+        });
+      }
+    } catch (e) {
+      // Anything the backend didn't translate (a raw Firebase/platform error).
+      // Without this the spinner just stopped and the player saw nothing at
+      // all — exactly what a second test phone reported on first go-live.
+      debugPrint('Online lobby error: $e');
+      if (mounted) {
+        setState(() {
+          _error = OnlineException.unexpected.message;
+          _errorDetail = '$e';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -243,7 +268,66 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
           const SizedBox(height: 16),
           _ErrorText(_error!),
         ],
+        // Test builds only: lets a tester screenshot the real cause instead of
+        // needing USB debugging to read logs.
+        if (!kReleaseMode && backend is FirebaseOnlineBackend) ...[
+          const SizedBox(height: 20),
+          _ConnectionCheck(backend: backend, detail: _errorDetail),
+        ],
       ],
+    );
+  }
+}
+
+/// Test-build-only panel: is this phone signed in, is its live database link
+/// open, and what exactly did the last failure say. Built after a OnePlus
+/// Nord couldn't create or join rooms while another phone on the same build
+/// could, with no way to read its logs.
+class _ConnectionCheck extends StatelessWidget {
+  final FirebaseOnlineBackend backend;
+  final String? detail;
+
+  const _ConnectionCheck({required this.backend, required this.detail});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final style =
+        AppTextStyles.body.copyWith(fontSize: 12, color: palette.inkSoft);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: AppRadii.cardRadius,
+        border: Border.all(color: palette.surfaceLine),
+      ),
+      child: StreamBuilder<bool>(
+        stream: backend.connected,
+        builder: (context, snapshot) {
+          final uid = backend.currentUid;
+          final linked = snapshot.data;
+          return SelectableText.rich(
+            TextSpan(style: style, children: [
+              TextSpan(
+                text: 'Connection check (test build)\n',
+                style: style.copyWith(fontWeight: FontWeight.w700),
+              ),
+              TextSpan(
+                text: 'Signed in: ${uid == null ? 'NO' : 'yes (${uid.substring(0, 6)}…)'}\n',
+              ),
+              TextSpan(
+                text: 'Database link: ${switch (linked) {
+                  true => 'open',
+                  false => 'NOT open',
+                  null => 'checking…',
+                }}\n',
+              ),
+              if (snapshot.hasError)
+                TextSpan(text: 'Link error: ${snapshot.error}\n'),
+              TextSpan(text: 'Last error: ${detail ?? '—'}'),
+            ]),
+          );
+        },
+      ),
     );
   }
 }
@@ -305,6 +389,9 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       await action();
     } on OnlineException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      debugPrint('Online room error: $e');
+      if (mounted) setState(() => _error = OnlineException.unexpected.message);
     }
   }
 
