@@ -48,7 +48,11 @@ class GameDock extends StatelessWidget {
 class PaperBackground extends StatelessWidget {
   final Widget child;
 
-  const PaperBackground({super.key, required this.child});
+  /// A slightly deeper, warmer bottom (the Ludo screen), so the white board
+  /// and the player cards stand off the page.
+  final bool deep;
+
+  const PaperBackground({super.key, required this.child, this.deep = false});
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +62,12 @@ class PaperBackground extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [palette.paper, palette.paperDeep],
+          colors: [
+            palette.paper,
+            deep
+                ? Color.lerp(palette.paperDeep, AppColors.primary, 0.22)!
+                : palette.paperDeep,
+          ],
         ),
       ),
       child: child,

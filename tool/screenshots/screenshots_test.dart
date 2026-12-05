@@ -220,8 +220,8 @@ Future<void> _prefs([Map<String, Object> values = const {}]) async {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-LudoGame _ludoMidGame() {
-  final game = LudoGame(_players4);
+LudoGame _ludoMidGame({Dice? dice}) {
+  final game = LudoGame(_players4, dice: dice);
   final t = game.tokens;
   t['p0']![0].steps = 14;
   t['p0']![1].steps = 33;
@@ -234,6 +234,14 @@ LudoGame _ludoMidGame() {
   game.currentPlayerIndex = 0;
   game.lastRoll = 4;
   return game;
+}
+
+/// A seed whose first roll is [face], for shots that need a known roll.
+int _seedForFirstRoll(int face) {
+  for (var s = 0; s < 100000; s++) {
+    if (Dice(seed: s).roll() == face) return s;
+  }
+  throw StateError('no seed rolls a $face first');
 }
 
 SnakeLadderGame _snlMidGame() {
@@ -349,6 +357,32 @@ void main() {
         await t.tap(find.byTooltip('Back'));
         await _settle(t);
       });
+
+  // F12: the states the redesign mockups showed (screenshots/mockups/final).
+  shot('14_ludo_rolled_six', build: (t, m) async {
+    final game = _ludoMidGame(dice: Dice(seed: _seedForFirstRoll(6)))
+      ..lastRoll = 0;
+    return LudoScreen(players: _players4, existingGame: game);
+  }, act: (t) async {
+    await t.tap(find.byKey(const ValueKey('dice-tap')));
+    await t.pump(); // first frame starts the toss clock
+    await t.pump(const Duration(milliseconds: 1000)); // toss + reveal
+    await t.pump(const Duration(milliseconds: 500)); // lift + burst settle
+  });
+
+  shot('15_ludo_timer_running_out', build: (t, m) async {
+    final humans = _players4.map((p) => p.copyWith(isBot: false)).toList();
+    return LudoScreen(players: humans);
+  }, act: (t) async {
+    await t.pump(const Duration(milliseconds: 7700)); // ~1.5 s left of 10
+  });
+
+  shot('16_ludo_bot_turn', build: (t, m) async {
+    final game = _ludoMidGame()
+      ..currentPlayerIndex = 3 // Bot 4
+      ..lastRoll = 0;
+    return LudoScreen(players: _players4, existingGame: game);
+  });
 
   // --- Snakes & Ladders ----------------------------------------------------
   shot('20_snakes_2p_start',

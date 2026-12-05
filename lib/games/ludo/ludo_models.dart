@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 enum LudoColor { red, green, yellow, blue }
 
 extension LudoColorX on LudoColor {
+  /// The vivid board palette (F12 redesign): yards, lanes, tokens, the die
+  /// and the player cards all draw from these.
   Color get color {
     switch (this) {
       case LudoColor.red:
-        return Colors.red;
+        return const Color(0xFFE53935);
       case LudoColor.green:
-        return Colors.green;
+        return const Color(0xFF43A047);
       case LudoColor.yellow:
-        return Colors.amber;
+        return const Color(0xFFFBC02D);
       case LudoColor.blue:
-        return Colors.blue;
+        return const Color(0xFF1E88E5);
     }
   }
 

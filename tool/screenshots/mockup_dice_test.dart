@@ -25,8 +25,8 @@ Color _light(Color c, [double t = 0.3]) => Color.lerp(c, Colors.white, t)!;
 class _Die extends StatelessWidget {
   final int value;
   final double size;
-  final Color color;
-  const _Die(this.value, {this.size = 40, this.color = _red});
+  final Color color = _red;
+  const _Die(this.value, {this.size = 40});
 
   @override
   Widget build(BuildContext context) => Container(

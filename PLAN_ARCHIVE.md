@@ -1370,3 +1370,80 @@ needing state from any other chunk. Work through them in any order.
   advance) built for the Bot / AI opponents chunk above, which now backs BOTH
   bot turns and this same idle-human fallback — one strategy, two callers.
 - NOT yet verified on device — confirm the 5s auto-pick feels right on the Redmi.
+
+
+### Chunk: F12 Ludo screen redesign ✅ done + tested (2026-12-06)
+Approved spec (moved verbatim from the roadmap):
+
+- [ ] **F12 — Ludo screen redesign (design APPROVED 2026-12-05 via mockups).**
+      The user found the Ludo screen dull and the dice tray too big. Picked
+      design, rendered in `tool/screenshots/mockup_ludo_redesign_test.dart`
+      (see `screenshots/mockups/final/*`, regenerate with `flutter test` on
+      that file). The mockup is a stand-in drawing; build the real thing in
+      `ludo_screen.dart`, `ludo_board.dart`, `dice_widget.dart`:
+      (a) **Layout:** remove the bottom `GameDock` on Ludo. Four corner player
+      cards (TL red, TR green, BL blue, BR yellow = their yards), 2 above and
+      2 below the board. Card: avatar (initial, or robot icon for a bot), name,
+      4 "tokens home" dots. Active card widens (flex 3:2), tints in the
+      player colour, shows status ("Your roll" / "Pick a token" / "Rolled a
+      6!" / "Thinking…") and holds the die. Keep ONE `DiceWidget` with a
+      `GlobalKey` so it reparents between cards (keeps roll/online-signal
+      state). Empty seats (2–3 players) keep their space. (b) **Board:**
+      vivid colours (mockup: red E53935, green 43A047, yellow FBC02D, blue
+      1E88E5), solid home lanes deepening inward, solid start squares, warm
+      grid lines DCD3C1, tinted safe squares, white-rimmed tokens. Frame =
+      **A clean**: no wood frame, rounded corners (14), soft shadow, hairline
+      edge; slightly deeper page background. Names move off the board into
+      the cards. (c) **Active yard:** NO white ring/glow. **Colour ring**: a
+      thick player-colour ring round the active yard's inner box, pulsing
+      gently. (d) **Movable token:** **Lift** (token hovers and bobs over a
+      landing ring) replaces the spinning dashed ring (dashed/glow/sweep/
+      ping/pointer stay as F2 per-theme alternates). (e) **Dice roll:** **D3
+      toss & bounce** (~800 ms: flips up, spins, two small bounces) + on a 6 a
+      gold burst and an "Again!" tag. (f) **Timer:** **T2 card-edge** — the
+      active card's border runs down clockwise from top-centre (no ring round
+      the die), orange under 50%, red under 25%; ADD a pulse in the last
+      seconds, because red-on-red is invisible for the red player. Human
+      auto-roll goes **5 s → 10 s** (`_humanAutoRollDelay`); bots stay 0.9 s.
+      Update tests that find the dock / "Tap to roll". Re-render
+      `flutter test tool/screenshots` and compare with the mockups.
+
+Implementation notes:
+- Files: `ludo_screen.dart` (layout, timers, status), new
+  `ludo_player_card.dart` (`LudoPlayerCard` + the card-edge painter),
+  `ludo_board.dart` (vivid painter, clean frame, colour ring, Lift),
+  `dice_widget.dart` (opt-in compact/toss/burst), `ludo_models.dart` (vivid
+  `LudoColor.color`), `ludo_game.dart` (timings), `game_dock.dart`
+  (`PaperBackground(deep: true)`). S&L is untouched: every new `DiceWidget`
+  option defaults to the old behaviour.
+- `DiceWidget` new options: `rollStyle` (`DiceRollStyle.toss` = 800 ms, the
+  real face shows from the landing at 70%), `showTimerRing`, `showHint`,
+  `countdown` (a `ValueNotifier<double?>` the die writes: time left while
+  armed, null otherwise), `celebrateSix` (burst, key `dice-six-burst`),
+  `onSettled` (face the die landed on).
+- Card-edge timer: the screen merges the die's roll countdown with its own
+  visual pick countdown (`_pickTimer`, same duration as the engine's
+  auto-pick) into one notifier the card painter repaints from. Only shown for
+  THIS device's human; bots and remote players get a solid border.
+- Status line: "Rolled a 6!" (only after the die has landed, tracked with
+  `onSettled`) › bot "Thinking…" › "Your roll" (`canRoll`) › "No move" ›
+  "Pick a token" › "Rolling…" / "Rolled N". Online, another device's player
+  reads "Their roll" / "Picking…".
+- Timings: human auto-roll 10 s, `LudoGame.autoMoveAfter` 10 s (kept equal so
+  the edge runs at one pace; MatchSync gets it through `humanAutoPick`),
+  `rollRevealDelay` 750 → 950 ms to cover the longer toss.
+- Layout: card rows match the board width on a phone but never go below 340
+  dp (a short screen shrinks the board first); the active card's 3:2 share
+  animates. Dots scale down on very narrow cards.
+- Lift highlight: the disc hovers ~0.28 disc-heights up, bobbing, over an
+  oval landing ring + gradient shadow (no blur, ghost-safe). The token's tap
+  area is its whole box. The board `Stack` no longer clips, so a lifted token
+  on the top row can rise past the edge.
+- Gotcha (tests/screenshots): a single long `pump` renders one frame, so an
+  animation started by a tap only begins at that frame. Pump once, then the
+  duration. Same for a bot's 0.9 s auto-roll.
+- Tests: `test/ludo_redesign_test.dart` (7): compact die ring/hint/notifier,
+  toss timing + burst, cards replace the dock, die reparents with the same
+  State, 10 s auto-roll, "Rolled a 6!"/"Again!" only after landing, bot
+  "Thinking…". Screenshots 14–16 added (rolled six, timer running out, bot
+  turn), matching `screenshots/mockups/final/*`.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,17 +16,19 @@ import '../../core/online/online_match.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
-import '../../widgets/game_dock.dart';
+import '../../widgets/game_dock.dart' show PaperBackground;
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
 import 'ludo_board.dart';
 import 'ludo_game.dart';
 import 'ludo_match_engine.dart';
 import 'ludo_models.dart';
+import 'ludo_player_card.dart';
 
 /// How long a human may leave the die untouched before it auto-rolls (the
-/// anti-stall so a match never freezes on someone not tapping).
-const Duration _humanAutoRollDelay = Duration(seconds: 5);
+/// anti-stall so a match never freezes on someone not tapping). Matches
+/// [LudoGame.autoMoveAfter], so the card-edge timer runs at one pace.
+const Duration _humanAutoRollDelay = Duration(seconds: 10);
 
 /// A bot's much shorter "thinking" pause before it rolls itself.
 const Duration _botRollDelay = Duration(milliseconds: 900);
@@ -34,6 +37,13 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// positioned from their model state. Tap a highlighted token to move it when
 /// the roll leaves more than one choice; single-choice moves resolve
 /// automatically in [LudoGame].
+///
+/// Layout (F12): four corner player cards ([LudoPlayerCard]), two above and
+/// two below the board, each beside its own yard (red top-left, green
+/// top-right, blue bottom-left, yellow bottom-right). The card of the player
+/// whose turn it is widens and holds the one shared die, which moves between
+/// cards with a [GlobalKey] so its roll and auto-roll state survive the move.
+/// Its idle timer runs round that card's edge.
 class LudoScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -60,8 +70,29 @@ class LudoScreen extends StatefulWidget {
   State<LudoScreen> createState() => _LudoScreenState();
 }
 
-class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
+class _LudoScreenState extends State<LudoScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final LudoGame game;
+
+  /// The one die. It reparents into whichever card is active, keeping its
+  /// state (roll animation, auto-roll countdown, online roll signal).
+  final GlobalKey _diceKey = GlobalKey(debugLabel: 'ludo-dice');
+
+  /// Time left on the die's auto-roll (written by the die), null when idle.
+  final ValueNotifier<double?> _rollCountdown = ValueNotifier(null);
+
+  /// Runs down (1 → 0) over a human's "pick a token" wait. Visual only: the
+  /// pick itself is timed by [LudoGame] (or `MatchSync` online) on the same
+  /// duration.
+  late final AnimationController _pickTimer;
+  bool _pickRunning = false;
+
+  /// What the active card's edge shows: the roll countdown or the pick one.
+  final ValueNotifier<double?> _turnTimer = ValueNotifier(null);
+
+  /// The face the die last settled on for the current roll; 0 until it lands.
+  /// Keeps "Rolled a 6!" / "Again!" from showing before the die does.
+  int _shownRoll = 0;
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
 
@@ -78,6 +109,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     game = widget.existingGame ?? LudoGame(widget.players);
+    _shownRoll = game.lastRoll; // a restored roll is already on the die
     final online = widget.online;
     if (online != null) {
       _sync = online.connect(
@@ -86,6 +118,10 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
         botAutoPick: game.botMoveDelay,
       );
     }
+    _pickTimer = AnimationController(vsync: this, duration: game.autoMoveAfter)
+      ..addListener(_updateTurnTimer);
+    _rollCountdown.addListener(_updateTurnTimer);
+    _sync?.addListener(_syncPickTimer);
     _audioSub = game.events.listen(_onEvent);
     game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -109,7 +145,9 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
     if (_sync != null) return;
     if (game.winnerId != null) {
       _storage.clear();
-    } else if (!game.isResolving && !game.isAnimating && game.movableTokens.isEmpty) {
+    } else if (!game.isResolving &&
+        !game.isAnimating &&
+        game.movableTokens.isEmpty) {
       _storage.save(game.toEnvelope());
     }
   }
@@ -117,6 +155,8 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   /// Game-state listener: persist, and fire the one-per-match interstitial the
   /// moment a winner is decided (it shows full-screen over the results view).
   void _onGameChanged() {
+    if (game.lastRoll == 0) _shownRoll = 0; // a new roll is coming
+    _syncPickTimer();
     _persist();
     if (game.winnerId != null) {
       if (!_matchEndAdShown) {
@@ -172,12 +212,49 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
   void _setOnHold(bool value) {
     setState(() => _onHold = value);
     game.autoMovePaused = value;
+    _syncPickTimer();
+  }
+
+  /// Run the pick countdown exactly while THIS device's human is choosing a
+  /// token (bots choose in a beat; another device's player shows no timer).
+  /// A fresh wait (or the end of the hold) restarts it from full, as the
+  /// engine's own auto-pick timer does.
+  void _syncPickTimer() {
+    final run = !_onHold &&
+        game.winnerId == null &&
+        !(_sync?.roomClosed ?? false) &&
+        game.awaitingTokenChoice &&
+        game.movableTokens.length > 1 &&
+        !game.currentPlayer.isBot &&
+        _session.isMyTurn(game.currentPlayer.id);
+    if (run && !_pickRunning) {
+      _pickRunning = true;
+      _pickTimer.duration = game.autoMoveAfter;
+      _pickTimer.reverse(from: 1);
+    } else if (!run && _pickRunning) {
+      _pickRunning = false;
+      _pickTimer.stop();
+      _updateTurnTimer();
+    }
+  }
+
+  void _updateTurnTimer() {
+    _turnTimer.value =
+        _rollCountdown.value ?? (_pickRunning ? _pickTimer.value : null);
+  }
+
+  void _onDieSettled(int face) {
+    if (mounted) setState(() => _shownRoll = face);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
+    _sync?.removeListener(_syncPickTimer);
+    _pickTimer.dispose();
+    _rollCountdown.dispose();
+    _turnTimer.dispose();
     _audioSub.cancel();
     _sync?.dispose();
     game.dispose();
@@ -218,6 +295,7 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
       child: Scaffold(
         appBar: AppBar(title: const Text('Ludo')),
         body: PaperBackground(
+          deep: true,
           child: ListenableBuilder(
             listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {
@@ -249,46 +327,188 @@ class _LudoScreenState extends State<LudoScreen> with WidgetsBindingObserver {
                 );
               }
 
-              return Column(
-                children: [
-                  const BannerAdSlot(),
-                  if (sync != null)
-                    OnlineStatusBar(text: sync.statusText, error: sync.error),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Center(
-                        child: LudoBoard(
-                          game: game,
-                          onTokenTap: _onTokenTap,
-                          activeColor: game.currentColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  GameDock(
-                    child: DiceWidget(
-                      value: game.lastRoll,
-                      accent: game.currentColor.color,
-                      onRoll: _rollHandler,
-                      rollSignal: _sync?.rollSignal,
-                      // A bot rolls itself after a short "thinking" beat; a
-                      // human keeps the longer inactivity anti-stall timeout.
-                      autoRollAfter: _onHold
-                          ? null
-                          : game.currentPlayer.isBot
-                              ? _botRollDelay
-                              : _humanAutoRollDelay,
-                      size: 54,
-                    ),
-                  ),
-                ],
-              );
+              return _buildPlay(sync);
             },
           ),
         ),
       ),
+    );
+  }
+
+  /// Which corner each colour's card (and yard) sits in.
+  static const Map<LudoColor, Alignment> _corner = {
+    LudoColor.red: Alignment.topLeft,
+    LudoColor.green: Alignment.topRight,
+    LudoColor.blue: Alignment.bottomLeft,
+    LudoColor.yellow: Alignment.bottomRight,
+  };
+
+  /// The active card's status line.
+  String _status({required bool mine}) {
+    if (_shownRoll == 6 && game.lastRoll == 6) return 'Rolled a 6!';
+    if (game.currentPlayer.isBot) return 'Thinking…';
+    if (game.canRoll) return mine ? 'Your roll' : 'Their roll';
+    if (game.isResolving) return 'No move';
+    if (game.awaitingTokenChoice) return mine ? 'Pick a token' : 'Picking…';
+    return _shownRoll == 0 ? 'Rolling…' : 'Rolled $_shownRoll';
+  }
+
+  Widget _buildPlay(MatchSync? sync) {
+    final current = game.currentPlayer;
+    final mine = _session.isMyTurn(current.id);
+    final die = DiceWidget(
+      key: _diceKey,
+      value: game.lastRoll,
+      accent: game.currentColor.color,
+      onRoll: _rollHandler,
+      rollSignal: sync?.rollSignal,
+      // A bot rolls itself after a short "thinking" beat; a human keeps the
+      // longer inactivity anti-stall timeout.
+      autoRollAfter: _onHold
+          ? null
+          : current.isBot
+              ? _botRollDelay
+              : _humanAutoRollDelay,
+      size: LudoPlayerCard.dieSize,
+      rollStyle: DiceRollStyle.toss,
+      showTimerRing: false,
+      showHint: false,
+      countdown: _rollCountdown,
+      celebrateSix: true,
+      onSettled: _onDieSettled,
+    );
+
+    Widget card(LudoColor color) {
+      final player = [
+        for (final p in widget.players)
+          if (game.playerColors[p.id] == color) p,
+      ].firstOrNull;
+      // An empty seat (2–3 players) keeps its space so the board stays put.
+      if (player == null) {
+        return const SizedBox(height: LudoPlayerCard.height);
+      }
+      final active = color == game.currentColor;
+      // Only this device's human gets a running edge timer.
+      final timed = active && !player.isBot && mine;
+      return LudoPlayerCard(
+        key: ValueKey('ludo-card-${color.name}'),
+        name: player.name,
+        isBot: player.isBot,
+        color: color.color,
+        active: active,
+        dieOnRight: _corner[color]!.x < 0,
+        tokensHome: game.tokensHome(player.id),
+        status: active ? _status(mine: mine) : null,
+        showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
+        die: active ? die : null,
+        timer: timed ? _turnTimer : null,
+        timerTotal:
+            game.awaitingTokenChoice ? game.autoMoveAfter : _humanAutoRollDelay,
+      );
+    }
+
+    int flex(LudoColor color) => color == game.currentColor ? 3 : 2;
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        children: [
+          const BannerAdSlot(),
+          if (sync != null)
+            OnlineStatusBar(text: sync.statusText, error: sync.error),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                const gap = 12.0;
+                // The board is square: as wide as the page allows, unless the
+                // height (two card rows + gaps) is the tighter limit.
+                final side = math.max(
+                  0.0,
+                  math.min(
+                    box.maxWidth - 24,
+                    box.maxHeight - 2 * LudoPlayerCard.height - 2 * gap - 16,
+                  ),
+                );
+                // Card rows match the board on a phone, but never get so
+                // narrow that a card can't fit its avatar, name and die (a
+                // short screen shrinks the board first).
+                final rows = math.min(box.maxWidth - 24, math.max(side, 340.0));
+                return Center(
+                  child: SizedBox(
+                    width: rows,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _CardRow(
+                          left: card(LudoColor.red),
+                          right: card(LudoColor.green),
+                          leftFlex: flex(LudoColor.red),
+                          rightFlex: flex(LudoColor.green),
+                        ),
+                        const SizedBox(height: gap),
+                        SizedBox.square(
+                          dimension: math.min(side, rows),
+                          child: LudoBoard(
+                            game: game,
+                            onTokenTap: _onTokenTap,
+                            activeColor: game.currentColor,
+                          ),
+                        ),
+                        const SizedBox(height: gap),
+                        _CardRow(
+                          left: card(LudoColor.blue),
+                          right: card(LudoColor.yellow),
+                          leftFlex: flex(LudoColor.blue),
+                          rightFlex: flex(LudoColor.yellow),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Two player cards side by side. The active card gets the larger share (3:2)
+/// and the split animates as the turn moves, so the die never feels cramped.
+class _CardRow extends StatelessWidget {
+  final Widget left;
+  final Widget right;
+  final int leftFlex;
+  final int rightFlex;
+
+  const _CardRow({
+    required this.left,
+    required this.right,
+    required this.leftFlex,
+    required this.rightFlex,
+  });
+
+  static const double _gap = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final share = (box.maxWidth - _gap) * leftFlex / (leftFlex + rightFlex);
+        return Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: share,
+              child: left,
+            ),
+            const SizedBox(width: _gap),
+            Expanded(child: right),
+          ],
+        );
+      },
     );
   }
 }

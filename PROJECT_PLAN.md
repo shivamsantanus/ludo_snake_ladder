@@ -147,20 +147,27 @@ rewrite. See the "Customization" and "Economy" chunks.
       Register each board theme in the cosmetic catalog (all unlocked for now).
       See the "Customization" chunk.
 - [ ] **F2 — Themes, part 2: token styles + highlight animations.** A
-      `tokenStyle` pref. Per-theme "ready to move" highlight: dashed spinner
-      (current) / pulsing glow / bobbing / sweeping arc. Token styles go in the
-      catalog too.
+      `tokenStyle` pref. Per-theme "ready to move" highlight: Lift (current
+      since F12) / dashed spinner / pulsing glow / sweeping arc / ping /
+      pointer. Only Lift is in `lib/` now; the dashed painter is in git history
+      before F12 and every alternate is drawn in
+      `tool/screenshots/mockup_ludo_redesign_test.dart` (`_MarkPainter`).
+      Token styles go in the catalog too.
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
       (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
-      a bot's turn the die still shows "Tap to roll" and a tap rolls for the
-      bot. The thinking indicator should replace that hint and ignore taps.
+      a bot's turn a tap on the die still rolls for the bot. Ludo (F12) now
+      shows "Thinking…" on the bot's card and no "Tap to roll", but the tap
+      still works there; S&L still shows "Tap to roll". Make bot turns ignore
+      taps on both, and give S&L a thinking indicator.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
 - [ ] **F6 — Landscape layout** (board beside the controls), and optionally the
       compact player-status row that was deferred in the top-ad-slot chunk.
+      Ludo's controls are now the four corner cards (F12): in landscape they
+      could stack two per side of the board.
 - [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
       AdMob rewarded unit): "watch to unlock this item", "watch to double this
       match's coins", "watch for a free daily coin bonus", with a daily cap.
@@ -184,39 +191,17 @@ rewrite. See the "Customization" and "Economy" chunks.
       Dice) with previews and "buy for N coins", and a coin chip on home plus
       a "+N coins" line on the results view. No ads yet (that's F7). See the
       "Economy" chunk. NEEDS USER first: the open questions listed there.
-- [ ] **F12 — Ludo screen redesign (design APPROVED 2026-12-05 via mockups).**
-      The user found the Ludo screen dull and the dice tray too big. Picked
-      design, rendered in `tool/screenshots/mockup_ludo_redesign_test.dart`
-      (see `screenshots/mockups/final/*`, regenerate with `flutter test` on
-      that file). The mockup is a stand-in drawing; build the real thing in
-      `ludo_screen.dart`, `ludo_board.dart`, `dice_widget.dart`:
-      (a) **Layout:** remove the bottom `GameDock` on Ludo. Four corner player
-      cards (TL red, TR green, BL blue, BR yellow = their yards), 2 above and
-      2 below the board. Card: avatar (initial, or robot icon for a bot), name,
-      4 "tokens home" dots. Active card widens (flex 3:2), tints in the
-      player colour, shows status ("Your roll" / "Pick a token" / "Rolled a
-      6!" / "Thinking…") and holds the die. Keep ONE `DiceWidget` with a
-      `GlobalKey` so it reparents between cards (keeps roll/online-signal
-      state). Empty seats (2–3 players) keep their space. (b) **Board:**
-      vivid colours (mockup: red E53935, green 43A047, yellow FBC02D, blue
-      1E88E5), solid home lanes deepening inward, solid start squares, warm
-      grid lines DCD3C1, tinted safe squares, white-rimmed tokens. Frame =
-      **A clean**: no wood frame, rounded corners (14), soft shadow, hairline
-      edge; slightly deeper page background. Names move off the board into
-      the cards. (c) **Active yard:** NO white ring/glow. **Colour ring**: a
-      thick player-colour ring round the active yard's inner box, pulsing
-      gently. (d) **Movable token:** **Lift** (token hovers and bobs over a
-      landing ring) replaces the spinning dashed ring (dashed/glow/sweep/
-      ping/pointer stay as F2 per-theme alternates). (e) **Dice roll:** **D3
-      toss & bounce** (~800 ms: flips up, spins, two small bounces) + on a 6 a
-      gold burst and an "Again!" tag. (f) **Timer:** **T2 card-edge** — the
-      active card's border runs down clockwise from top-centre (no ring round
-      the die), orange under 50%, red under 25%; ADD a pulse in the last
-      seconds, because red-on-red is invisible for the red player. Human
-      auto-roll goes **5 s → 10 s** (`_humanAutoRollDelay`); bots stay 0.9 s.
-      Update tests that find the dock / "Tap to roll". Re-render
-      `flutter test tool/screenshots` and compare with the mockups.
-
+- [x] **F12 — Ludo screen redesign.** DONE 2026-12-06 (178 tests, analyze
+      clean). Corner player cards replace the dock on Ludo; one die
+      (`GlobalKey`) moves into the active card; card-edge idle timer with a
+      last-3 s pulse; vivid board, clean frame, pulsing colour ring on the
+      active yard; Lift highlight on movable tokens; toss-and-bounce die with a
+      gold burst + "Again!" on a 6; human auto-roll AND auto-pick 5 s → 10 s.
+      Spec + implementation notes: "Chunk: F12 Ludo screen redesign" in
+      `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next time a device build
+      is made, judge the toss height (the die flies ~1 die-height above its
+      card, over the board edge for bottom cards), the 10 s timeouts, and the
+      red player's last-seconds pulse.
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
 Background for a fresh chat. Every finished chunk, with its design notes,
@@ -231,13 +216,15 @@ before re-deriving how something works.
 - **Look & pages:** centralized theme `lib/theme/app_theme.dart` (`AppColors`,
   `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome; the
   boards themselves are still light-painted). Home, player setup (Human/Bot
-  toggle, per-seat colour picker), game screens (`PaperBackground`, `GameDock`),
+  toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
+  the bottom `GameDock`, Ludo has corner player cards since F12),
   results view with Rematch, Settings (`SettingsController`, persisted via
   `shared_preferences` since R3), splash (in-app + native), How-to-play.
-- **Game feel:** dice roll animation, step-by-step token hops, paced moves,
-  star tokens and stacking on shared cells, 5s auto-roll and auto-pick on
-  inactivity (countdown ring), a pause on a no-move roll, exit guard +
-  immersive full-screen.
+- **Game feel:** dice roll animation (Ludo: toss & bounce + 6 burst),
+  step-by-step token hops, paced moves, star tokens and stacking on shared
+  cells, auto-roll and auto-pick on inactivity (S&L: 5 s, ring round the die;
+  Ludo: 10 s, run down round the active player card's edge), a pause on a
+  no-move roll, exit guard + immersive full-screen.
 - **SFX + haptics** on capture/snake/ladder/win (`audio_service.dart`,
   `haptics_service.dart`; `audioplayers`, `vibration`).
 - **Persistence:** single-slot save/resume of a local game (`game_storage.dart`,
@@ -256,7 +243,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 171 passing, analyze clean (as of 2026-12-05, after R2).
+- **Tests:** 178 passing, analyze clean (as of 2026-12-06, after F12).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -509,10 +496,10 @@ before release.
 
 - [x] Accessibility: turn cue must not be colour-only. The blinking house +
       coloured die are colour cues; red/green players are indistinguishable to
-      colourblind users. DONE for Ludo — each house shows its player's *name*,
-      and the active house *brightens/dims* (a luminance change, not just hue),
-      so a colourblind player can read which named house is pulsing. S&L already
-      shows the turn as text ("X's turn").
+      colourblind users. DONE for Ludo — since F12 each player's *name* is on
+      a corner card beside their house, and the active card widens, holds the
+      die and shows a status line ("Your roll", "Thinking…"), so the turn
+      reads without colour. S&L already shows the turn as text ("X's turn").
 - [~] Responsiveness: verified no overflow on both game screens across
       320x568 / 360x640 / 390x844 / 720x360 (landscape) / 768x1024 (tablet) —
       the `Expanded`-based layouts flex fine. Phone portrait looks good.

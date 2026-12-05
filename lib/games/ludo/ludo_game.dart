@@ -36,10 +36,10 @@ class LudoGame extends ChangeNotifier {
 
   /// How long to hold after a roll before the token reacts, so the die finishes
   /// its spin and visibly settles on the number before anything moves — "one
-  /// thing at a time". Comfortably covers [DiceWidget]'s ~600ms roll animation
-  /// plus a short beat so the stop reads before the step. Mutable so tests can
-  /// zero it out.
-  Duration rollRevealDelay = const Duration(milliseconds: 750);
+  /// thing at a time". Comfortably covers [DiceWidget]'s ~800ms toss-and-bounce
+  /// roll plus a short beat so the stop reads before the step. Mutable so tests
+  /// can zero it out.
+  Duration rollRevealDelay = const Duration(milliseconds: 950);
 
   /// Pause between each single-cell hop of a move, so a roll of e.g. 4 plays
   /// as four clearly separate hops along the path instead of the token's
@@ -64,10 +64,11 @@ class LudoGame extends ChangeNotifier {
   Duration noMoveLinger = const Duration(milliseconds: 1300);
 
   /// How long a "choose a token" prompt waits for a tap before auto-picking
-  /// one, mirroring the dice's own auto-roll-on-inactivity. Matches
-  /// [DiceWidget]'s `autoRollAfter` so both idle-timeouts feel the same.
-  /// Mutable so tests can zero it out.
-  Duration autoMoveAfter = const Duration(seconds: 5);
+  /// one, mirroring the dice's own auto-roll-on-inactivity. Matches the Ludo
+  /// screen's 10 s human auto-roll so both idle-timeouts feel the same (the
+  /// player card's edge timer runs down over either). Mutable so tests can
+  /// zero it out.
+  Duration autoMoveAfter = const Duration(seconds: 10);
 
   /// How long a **bot** seat pauses on a multi-token choice before playing —
   /// short "thinking" beat rather than the full human [autoMoveAfter]. Mutable

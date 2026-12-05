@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
-
 import 'ludo_game.dart';
 import 'ludo_models.dart';
 
@@ -19,8 +17,12 @@ import 'ludo_models.dart';
 /// (the values of [LudoColorX.startIndex]) fall on each color's start cell,
 /// keeping the geometry in lock-step with the game model.
 ///
-/// Pass [activeColor] to make that color's corner yard pulse/blink, signalling
-/// whose turn it is without a separate on-screen banner.
+/// Pass [activeColor] to ring that color's yard in a thick, gently pulsing
+/// band of its own colour, signalling whose turn it is. Player names are not
+/// drawn on the board; the Ludo screen's player cards carry them.
+///
+/// The look is the F12 "clean" frame: vivid colours, rounded corners, a soft
+/// shadow and a hairline edge, no wooden border.
 class LudoBoard extends StatefulWidget {
   final LudoGame game;
   final void Function(LudoToken token) onTokenTap;
@@ -84,32 +86,38 @@ class LudoBoard extends StatefulWidget {
   State<LudoBoard> createState() => _LudoBoardState();
 }
 
-class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMixin {
-  late final AnimationController _blink = AnimationController(
+class _LudoBoardState extends State<LudoBoard>
+    with SingleTickerProviderStateMixin {
+  /// Breathes the active yard's colour ring (thickness + outer halo). Slow and
+  /// gentle: it marks the turn, it shouldn't flash.
+  late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 650),
+    duration: const Duration(milliseconds: 1100),
   );
+
+  /// Corner radius of the board's clean frame.
+  static const double _radius = 14;
 
   @override
   void initState() {
     super.initState();
-    if (widget.activeColor != null) _blink.repeat(reverse: true);
+    if (widget.activeColor != null) _pulse.repeat(reverse: true);
   }
 
   @override
   void didUpdateWidget(covariant LudoBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.activeColor != null && !_blink.isAnimating) {
-      _blink.repeat(reverse: true);
-    } else if (widget.activeColor == null && _blink.isAnimating) {
-      _blink.stop();
-      _blink.value = 0;
+    if (widget.activeColor != null && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (widget.activeColor == null && _pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0;
     }
   }
 
   @override
   void dispose() {
-    _blink.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -199,8 +207,7 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
             final movable = widget.game.movableTokens.contains(token);
             // The disc stays the SAME size whether or not a token is movable
             // (no shrink-on-6). A movable token just reserves a margin of extra
-            // space around the disc so its rotating "ready" border can sit
-            // *outside* the disc rather than on top of it.
+            // space around the disc for its landing ring (see [_TokenPiece]).
             final boxSize = movable ? discSize * 1.34 : discSize;
             // Keyed + AnimatedPositioned so a token glides to its new cell when
             // the model moves it, instead of snapping there. The model advances
@@ -208,7 +215,7 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
             // this only ever animates a single hop; the duration is kept shorter
             // than that per-hop pause so each hop settles before the next
             // begins. It also animates the box grow/shrink as a token gains or
-            // loses the ready border, or joins/leaves a safe-cell fan.
+            // loses the landing ring, or joins/leaves a safe-cell fan.
             tokenWidgets.add(AnimatedPositioned(
               key: ValueKey('${token.color.name}-${token.id}'),
               duration: const Duration(milliseconds: 150),
@@ -227,28 +234,59 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
             ));
           }
 
+          const radius = BorderRadius.all(Radius.circular(_radius));
           return SizedBox(
             width: side,
             height: side,
             child: Stack(
+              // A lifted (movable) token on the top row may rise a little past
+              // the board's edge; let it.
+              clipBehavior: Clip.none,
               children: [
+                // Clean frame: soft drop shadow under the rounded board.
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x2E3A342B),
+                          blurRadius: 22,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 // Isolate the static board in its own layer, same fix as the
                 // Snake & Ladder board: without it the CustomPaint layer is
                 // shared with the AnimatedPositioned tokens, and a moved
                 // token's old cell isn't cleared — leaving a bare number
                 // "ghost" behind.
                 RepaintBoundary(
-                  child: AnimatedBuilder(
-                    animation: _blink,
-                    builder: (context, _) => CustomPaint(
-                      size: Size(side, side),
-                      painter: _BoardPainter(
-                        activeColor: widget.activeColor,
-                        glow: _blink.value,
-                        names: {
-                          for (final p in widget.game.players)
-                            widget.game.playerColors[p.id]!: p.name,
-                        },
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, _) => CustomPaint(
+                        size: Size(side, side),
+                        painter: _BoardPainter(
+                          activeColor: widget.activeColor,
+                          pulse: Curves.easeInOut.transform(_pulse.value),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Hairline edge, over the paint, under the tokens.
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: Border.fromBorderSide(
+                          BorderSide(color: Color(0x22000000)),
+                        ),
                       ),
                     ),
                   ),
@@ -263,20 +301,22 @@ class _LudoBoardState extends State<LudoBoard> with SingleTickerProviderStateMix
   }
 }
 
-/// A single token piece: a glossy 3D-looking disc with a white star centred in
-/// the middle (pieces are unnumbered, like real Ludo tokens).
+/// A single token piece: a glossy 3D-looking disc with a white rim and a white
+/// star centred in the middle (pieces are unnumbered, like real Ludo tokens).
 ///
 /// A token that is **ready to move this turn** (the current player has rolled
-/// and this piece can legally play the roll) gets a dashed ring that spins
-/// around it, sitting *outside* the disc as a border — so the player can see at
-/// a glance which pieces they may tap. It fades + grows in when the token
-/// becomes movable ("it arrives"), then rotates continuously until the choice
-/// is made. A resting / non-movable token is just the plain disc, no border.
+/// and this piece can legally play the roll) gets the **Lift** highlight: the
+/// disc rises off the board and gently bobs above a landing ring in its own
+/// colour, so the player can see at a glance which pieces they may tap. It
+/// eases up when the token becomes movable and drops back once the choice is
+/// made. (The old spinning dashed ring, and the glow / sweep / ping / pointer
+/// alternates, are kept for per-theme styles in F2; see the mockups in
+/// `tool/screenshots/mockup_ludo_redesign_test.dart`.)
 ///
 /// [discSize] is the diameter of the coloured disc itself; the widget's box may
-/// be larger (the board reserves a margin for the spinning border on movable
-/// tokens), so the disc is always centred and the border is drawn in that
-/// margin — the disc never shrinks when a token becomes movable.
+/// be larger (the board reserves a margin for the landing ring on movable
+/// tokens), so the disc is always centred and never shrinks when a token
+/// becomes movable.
 ///
 /// Every piece sits on a soft contact shadow (a radial-gradient ellipse, NOT a
 /// blurred `BoxShadow`, so it can't raster-cache and strand as a ghost) for a
@@ -306,9 +346,10 @@ class _TokenPiece extends StatefulWidget {
 
 class _TokenPieceState extends State<_TokenPiece>
     with TickerProviderStateMixin {
-  // One slow revolution of the ready border.
-  late final AnimationController _spin;
-  // The border's "arrival": fade + grow in over a beat when it appears.
+  // The hover's slow up-and-down bob while the token is movable.
+  late final AnimationController _bob;
+  // The lift itself: eases the disc up (and the landing ring in) when the
+  // token becomes movable, and back down when it stops being one.
   late final AnimationController _enter;
   // A single up-and-down arc, played once per forward cell-hop.
   late final AnimationController _hop;
@@ -319,9 +360,9 @@ class _TokenPieceState extends State<_TokenPiece>
     // Created eagerly (not lazily) so dispose() never triggers their first
     // access — instantiating a controller during teardown looks up a
     // deactivated ancestor and throws.
-    _spin = AnimationController(
+    _bob = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3200),
+      duration: const Duration(milliseconds: 900),
     );
     _enter = AnimationController(
       vsync: this,
@@ -334,8 +375,8 @@ class _TokenPieceState extends State<_TokenPiece>
       duration: const Duration(milliseconds: 200),
     );
     if (widget.movable) {
-      _spin.repeat();
-      _enter.value = 1; // already-movable on first build: no entrance flourish
+      _bob.repeat(reverse: true);
+      _enter.value = 1; // already-movable on first build: no rise flourish
     }
   }
 
@@ -343,12 +384,12 @@ class _TokenPieceState extends State<_TokenPiece>
   void didUpdateWidget(covariant _TokenPiece old) {
     super.didUpdateWidget(old);
     if (widget.movable && !old.movable) {
-      _spin.repeat();
-      _enter.forward(from: 0); // just became ready → the border arrives
+      _bob.repeat(reverse: true);
+      _enter.forward(from: 0); // just became ready → it rises
     } else if (!widget.movable && old.movable) {
-      _spin.stop();
-      _spin.value = 0;
-      _enter.value = 0;
+      _bob.stop();
+      _bob.value = 0;
+      _enter.value = 0; // chosen (or turn over): settle straight back down
     }
     // A forward hop (steps went up by one) → arc up and back down. Retreats
     // (capture, steps decreasing) zip back fast and are left unarced.
@@ -359,7 +400,7 @@ class _TokenPieceState extends State<_TokenPiece>
 
   @override
   void dispose() {
-    _spin.dispose();
+    _bob.dispose();
     _enter.dispose();
     _hop.dispose();
     super.dispose();
@@ -371,11 +412,10 @@ class _TokenPieceState extends State<_TokenPiece>
     final discSize = widget.discSize;
     final base = token.color.color;
     final highlight = Color.lerp(base, Colors.white, 0.55)!;
-    final shade = Color.lerp(base, Colors.black, 0.28)!;
+    final shade = Color.lerp(base, Colors.black, 0.3)!;
 
-    // The glossy disc + a centred white star (tokens are unnumbered, like real
-    // Ludo pieces), at a fixed size. Built once and reused every animation frame
-    // so the rotating border never rebuilds it.
+    // The glossy disc with a white rim + a centred white star, at a fixed
+    // size. Built once and reused every animation frame.
     final disc = SizedBox(
       width: discSize,
       height: discSize,
@@ -388,6 +428,7 @@ class _TokenPieceState extends State<_TokenPiece>
             stops: const [0.0, 0.55, 1.0],
           ),
           shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: discSize * 0.06),
           // No blurred BoxShadow here: a blurred sublayer on a widget that
           // glides via AnimatedPositioned can get raster-cached and stranded,
           // leaving a fuzzy grey "ghost" at the token's old cell.
@@ -397,152 +438,161 @@ class _TokenPieceState extends State<_TokenPiece>
         child: Icon(
           Icons.star_rounded,
           color: Colors.white,
-          size: discSize * 0.62,
+          size: discSize * 0.58,
         ),
       ),
     );
 
-    // The piece: the disc, plus (when ready) the spinning dashed border painted
-    // in the box's margin around it.
-    Widget piece = disc;
-    if (widget.movable) {
-      final ringColor = Color.lerp(base, Colors.black, 0.35)!;
-      piece = AnimatedBuilder(
-        animation: Listenable.merge([_spin, _enter]),
-        builder: (context, child) {
-          final enter = Curves.easeOut.transform(_enter.value);
-          return CustomPaint(
-            // Solid stroke arcs (no blur / maskFilter), so this never
-            // raster-caches and strands like the old blurred shadow did while a
-            // token glides via AnimatedPositioned.
-            foregroundPainter: _ReadyBorderPainter(
-              color: ringColor.withValues(alpha: enter),
-              discSize: discSize,
-              strokeWidth: discSize * 0.09,
-              rotation: _spin.value * 2 * math.pi,
-              scaleIn: 0.85 + 0.15 * enter,
-            ),
-            child: child,
-          );
-        },
-        child: Center(child: disc),
-      );
-    }
-
-    // Contact shadow + hop arc, wrapping the piece. The shadow is a soft
-    // radial-gradient ellipse (no blur filter → ghost-safe) sitting just under
-    // the disc; during a hop the disc lifts and the shadow shrinks/fades.
     return GestureDetector(
       onTap: widget.onTap,
+      // The whole box (landing ring included) takes the tap, not just the
+      // lifted disc.
+      behavior: HitTestBehavior.opaque,
       child: AnimatedBuilder(
-        animation: _hop,
+        animation: Listenable.merge([_hop, _bob, _enter]),
         builder: (context, child) {
           final h = math.sin(math.pi * _hop.value); // 0 → 1 → 0 over the hop
+          final enter = Curves.easeOut.transform(_enter.value);
+          final bob = Curves.easeInOut.transform(_bob.value);
+          // Hover height, in disc sizes: ~0.28 on average, bobbing ±0.04.
+          final hover = enter * (0.24 + 0.08 * bob);
           return Stack(
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: [
-              Transform.translate(
-                offset: Offset(0, discSize * 0.44),
-                child: Opacity(
-                  opacity: 1 - 0.5 * h,
-                  child: Transform.scale(
-                    scaleX: 1 - 0.28 * h,
-                    scaleY: 1 - 0.5 * h,
-                    child: SizedBox(
-                      width: discSize * 0.9,
-                      height: discSize * 0.34,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            colors: [Color(0x47000000), Color(0x00000000)],
-                            stops: [0.1, 1.0],
+              if (enter > 0)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _LandingRingPainter(
+                      color: base,
+                      discSize: discSize,
+                      enter: enter,
+                      hover: hover,
+                    ),
+                  ),
+                ),
+              // Contact shadow; a hovering token leaves it to the landing
+              // ring's own shadow.
+              if (enter < 1)
+                Transform.translate(
+                  offset: Offset(0, discSize * 0.44),
+                  child: Opacity(
+                    opacity: (1 - 0.5 * h) * (1 - enter),
+                    child: Transform.scale(
+                      scaleX: 1 - 0.28 * h,
+                      scaleY: 1 - 0.5 * h,
+                      child: SizedBox(
+                        width: discSize * 0.9,
+                        height: discSize * 0.34,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              colors: [Color(0x47000000), Color(0x00000000)],
+                              stops: [0.1, 1.0],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
               Transform.translate(
-                offset: Offset(0, -discSize * 0.34 * h),
+                offset: Offset(0, -discSize * (0.34 * h + hover)),
                 child: child,
               ),
             ],
           );
         },
-        child: piece,
+        child: disc,
       ),
     );
   }
 }
 
-/// Paints a dashed circular border just *outside* the token disc — a ring of
-/// arc segments in [color] whose whole pattern is offset by [rotation] radians,
-/// so the caller can spin it. The disc is [discSize] across and centred in the
-/// (larger) paint box; the border is drawn in the margin around it. Solid
-/// stroke arcs only (no blur), so it's safe on a widget that glides via
-/// AnimatedPositioned (see the ghost note on [_TokenPiece]).
-class _ReadyBorderPainter extends CustomPainter {
+/// The Lift highlight's ground: an oval landing ring in the token's deep
+/// colour, with a soft shadow inside it that tightens as the disc rises.
+/// Gradient-filled, never blurred (see the ghost note on [_TokenPiece]).
+class _LandingRingPainter extends CustomPainter {
   final Color color;
   final double discSize;
-  final double strokeWidth;
-  final double rotation;
 
-  /// 0..1 entrance scale — the border eases outward from the disc as it arrives.
-  final double scaleIn;
+  /// 0..1: how far the highlight has eased in.
+  final double enter;
 
-  /// Number of dashes around the border.
-  static const int _dashes = 9;
+  /// Current hover height, in disc sizes.
+  final double hover;
 
-  _ReadyBorderPainter({
+  _LandingRingPainter({
     required this.color,
     required this.discSize,
-    required this.strokeWidth,
-    this.rotation = 0,
-    this.scaleIn = 1,
+    required this.enter,
+    required this.hover,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    // Sit the border just outside the disc edge, easing outward as it arrives.
-    final gap = strokeWidth * 0.9;
-    final ringRadius = (discSize / 2 + gap + strokeWidth / 2) * scaleIn;
-    final rect = Rect.fromCircle(center: center, radius: ringRadius);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-    const seg = 2 * math.pi / _dashes;
-    const dash = seg * 0.55; // 55% dash, 45% gap
-    for (var i = 0; i < _dashes; i++) {
-      canvas.drawArc(rect, i * seg + rotation, dash, false, paint);
-    }
+    final ground = size.center(Offset.zero) + Offset(0, discSize * 0.275);
+    final grow = 0.85 + 0.15 * enter;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: ground,
+        width: discSize * 1.15 * grow,
+        height: discSize * 0.42 * grow,
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = discSize * 0.07
+        ..color = Color.lerp(color, Colors.black, 0.35)!
+            .withValues(alpha: 0.8 * enter),
+    );
+    // Higher hover → smaller, fainter shadow.
+    final shadow = Rect.fromCenter(
+      center: ground,
+      width: discSize * 0.78 * (1.1 - hover),
+      height: discSize * 0.26 * (1.1 - hover),
+    );
+    canvas.drawOval(
+      shadow,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Color.fromRGBO(0, 0, 0, 0.38 * enter),
+            const Color(0x00000000),
+          ],
+        ).createShader(shadow),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _ReadyBorderPainter old) =>
+  bool shouldRepaint(covariant _LandingRingPainter old) =>
       old.color != color ||
       old.discSize != discSize ||
-      old.strokeWidth != strokeWidth ||
-      old.rotation != rotation ||
-      old.scaleIn != scaleIn;
+      old.enter != enter ||
+      old.hover != hover;
 }
 
+/// Paints the static board (everything but the tokens) in the F12 vivid look:
+/// white track with warm grid lines, solid home lanes deepening toward the
+/// centre, solid start squares with an arrow, tinted safe squares with a star,
+/// colour yards with a white inner box, and a gold-starred centre.
 class _BoardPainter extends CustomPainter {
   final LudoColor? activeColor;
-  final double glow;
 
-  /// Player name to show inside each colour's house (colours with no player
-  /// are absent).
-  final Map<LudoColor, String> names;
+  /// 0..1, the active yard ring's breathing (thickness + halo).
+  final double pulse;
 
-  _BoardPainter({this.activeColor, this.glow = 0, this.names = const {}});
+  _BoardPainter({this.activeColor, this.pulse = 0});
 
   static const int grid = LudoBoard._grid;
+
+  static const Color _line = Color(0xFFDCD3C1);
+  static const Color _safeFill = Color(0xFFF1EADB);
+  static const Color _safeStar = Color(0xFFB3A68C);
+  static const Color _gold = Color(0xFFF2B705);
+  static const Color _goldRing = Color(0xFFE0B13A);
+
+  static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
+  static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
 
   /// Unit direction each color's token travels when leaving its start cell,
   /// used to point the start-cell arrow the right way.
@@ -556,135 +606,115 @@ class _BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cell = size.width / grid;
+    Rect rect(List<int> rc) =>
+        Rect.fromLTWH(rc[1] * cell, rc[0] * cell, cell, cell);
+    void fill(List<int> rc, Color color) =>
+        canvas.drawRect(rect(rc), Paint()..color = color);
 
-    // Warm paper background instead of stark white.
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFF6F3EA));
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
 
-    // Corner yards.
+    // Home lanes: solid colour, deepening toward the centre. (The last lane
+    // cell sits under the centre triangles, which paint over it.)
+    for (final color in LudoColor.values) {
+      final lane = LudoBoard._homeStretch[color]!;
+      for (var i = 0; i < lane.length; i++) {
+        fill(lane[i], _deep(color.color, math.min(i, 4) / 4 * 0.18));
+      }
+    }
+
+    // Safe (non-start) squares: a warm tint with a star.
+    for (final idx in safeCells) {
+      if (idx % 13 == 0) continue; // start cells handled below
+      final rc = LudoBoard._sharedPath[idx];
+      fill(rc, _safeFill);
+      _drawStar(canvas, rect(rc).center, cell * 0.36, _safeStar);
+    }
+
+    // Start squares: solid colour with a white directional arrow.
+    for (final color in LudoColor.values) {
+      final rc = LudoBoard._sharedPath[color.startIndex];
+      fill(rc, color.color);
+      _drawArrow(
+          canvas, rect(rc).center, cell * 0.3, _startDir[color]!, Colors.white);
+    }
+
+    // Grid lines over the fills: every track and lane cell.
+    final line = Paint()
+      ..color = _line
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final rc in LudoBoard._sharedPath) {
+      canvas.drawRect(rect(rc), line);
+    }
+    for (final lane in LudoBoard._homeStretch.values) {
+      for (final rc in lane.take(lane.length - 1)) {
+        canvas.drawRect(rect(rc), line);
+      }
+    }
+
     _paintYard(canvas, cell, LudoColor.red, 0, 0);
     _paintYard(canvas, cell, LudoColor.green, 0, 9);
     _paintYard(canvas, cell, LudoColor.yellow, 9, 9);
     _paintYard(canvas, cell, LudoColor.blue, 9, 0);
 
-    final border = Paint()
-      ..color = Colors.grey.shade400
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    // Shared-path cells.
-    for (var i = 0; i < LudoBoard._sharedPath.length; i++) {
-      final rc = LudoBoard._sharedPath[i];
-      _cellRect(canvas, cell, rc[0], rc[1], Colors.white, border);
-    }
-
-    // Home-stretch lanes: a gentle gradient deepening toward the center.
-    for (final color in LudoColor.values) {
-      final lane = LudoBoard._homeStretch[color]!;
-      for (var i = 0; i < lane.length; i++) {
-        final rc = lane[i];
-        final alpha = 0.4 + 0.4 * (i / (lane.length - 1));
-        _cellRect(canvas, cell, rc[0], rc[1], color.color.withValues(alpha: alpha), border);
-      }
-    }
-
-    // Safe (non-start) cells get a star.
-    for (final idx in safeCells) {
-      if (idx % 13 == 0) continue; // start cells handled below
-      final rc = LudoBoard._sharedPath[idx];
-      final center = Offset((rc[1] + 0.5) * cell, (rc[0] + 0.5) * cell);
-      _drawStar(canvas, center, cell * 0.34, Colors.grey.shade400);
-    }
-
-    // Start cells: a color fill with a white directional arrow.
-    for (final color in LudoColor.values) {
-      final rc = LudoBoard._sharedPath[color.startIndex];
-      _cellRect(canvas, cell, rc[0], rc[1], color.color.withValues(alpha: 0.85), border);
-      final center = Offset((rc[1] + 0.5) * cell, (rc[0] + 0.5) * cell);
-      _drawArrow(canvas, center, cell * 0.3, _startDir[color]!, Colors.white);
-    }
-
     _paintCenter(canvas, cell);
   }
 
-  void _cellRect(Canvas canvas, double cell, int row, int col, Color fill, Paint border) {
-    final rect = Rect.fromLTWH(col * cell, row * cell, cell, cell);
-    canvas.drawRect(rect, Paint()..color = fill);
-    canvas.drawRect(rect, border);
-  }
-
-  void _paintYard(Canvas canvas, double cell, LudoColor color, int row0, int col0) {
+  void _paintYard(
+      Canvas canvas, double cell, LudoColor color, int row0, int col0) {
     final base = color.color;
-    final active = color == activeColor;
-    // On the active house the whole frame brightens and dims in time with the
-    // blink, so it's unmistakable whose turn it is.
-    final lift = active ? 0.5 * glow : 0.0;
     final outer = Rect.fromLTWH(col0 * cell, row0 * cell, 6 * cell, 6 * cell);
-    final outerRR = RRect.fromRectAndRadius(outer, Radius.circular(cell * 0.4));
-    canvas.drawRRect(
-      outerRR,
+    canvas.drawRect(
+      outer,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(base, Colors.white, 0.25 + lift)!,
-            Color.lerp(base, Colors.white, lift)!,
-          ],
+          colors: [_light(base, 0.08), _deep(base, 0.18)],
         ).createShader(outer),
     );
 
-    final inner = Rect.fromLTWH((col0 + 1) * cell, (row0 + 1) * cell, 4 * cell, 4 * cell);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(inner, Radius.circular(cell * 0.3)),
-      Paint()..color = Colors.white,
+    final inner = RRect.fromRectAndRadius(
+      Rect.fromLTWH((col0 + 1) * cell, (row0 + 1) * cell, 4 * cell, 4 * cell),
+      Radius.circular(cell * 0.45),
     );
+    // A crisp offset shadow (no blur) so the white box sits up off the yard.
+    canvas.drawRRect(
+      inner.shift(Offset(0, cell * 0.08)),
+      Paint()..color = _deep(base, 0.4).withValues(alpha: 0.45),
+    );
+    canvas.drawRRect(inner, Paint()..color = Colors.white);
+
+    // Whose turn: a thick ring in the player's own deep colour hugging the
+    // inner box, plus a light halo, both breathing gently with [pulse]. No
+    // white glow (it vanished on light yards and read as a blink).
+    if (color == activeColor) {
+      canvas.drawRRect(
+        inner,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * (0.16 + 0.1 * pulse)
+          ..color = _deep(base, 0.25),
+      );
+      canvas.drawRRect(
+        inner.inflate(cell * (0.2 + 0.08 * pulse)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * 0.08
+          ..color = _light(base, 0.45).withValues(alpha: 0.55 + 0.45 * pulse),
+      );
+    }
 
     // Empty token slots, filled discs so occupied/empty read clearly.
-    final slotFill = Paint()..color = base.withValues(alpha: 0.18);
+    final slotFill = Paint()..color = base.withValues(alpha: 0.14);
     final slotRing = Paint()
-      ..color = base.withValues(alpha: 0.5)
+      ..color = base.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = cell * 0.08;
     for (final slot in LudoBoard._yardSlotCenters[color]!) {
       final center = Offset(slot.dx * cell, slot.dy * cell);
-      canvas.drawCircle(center, cell * 0.33, slotFill);
-      canvas.drawCircle(center, cell * 0.33, slotRing);
-    }
-
-    // Player name in the clear horizontal band between the top and bottom
-    // token slots (the slots sit at rows col0+2 / col0+4, so row col0+3 is free).
-    final name = names[color];
-    if (name != null && name.isNotEmpty) {
-      _drawFittedText(
-        canvas,
-        name,
-        Offset((col0 + 3) * cell, (row0 + 3) * cell),
-        cell * 3.4,
-        cell * 0.9,
-        Color.lerp(base, Colors.black, 0.45)!,
-      );
-    }
-
-    // Whose-turn cue: a bright accent ring plus a pulsing glow on the active
-    // color's yard.
-    if (active) {
-      // Constant bright inner ring so the active house always stands out.
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(outer.deflate(cell * 0.12), Radius.circular(cell * 0.32)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cell * 0.1
-          ..color = Colors.white.withValues(alpha: 0.85),
-      );
-      // Pulsing outer glow that breathes with the blink.
-      canvas.drawRRect(
-        outerRR,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cell * (0.16 + 0.3 * glow)
-          ..color = Colors.white.withValues(alpha: 0.35 + 0.55 * glow)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, cell * (0.12 + 0.28 * glow)),
-      );
+      canvas.drawCircle(center, cell * 0.42, slotFill);
+      canvas.drawCircle(center, cell * 0.42, slotRing);
     }
   }
 
@@ -703,11 +733,10 @@ class _BoardPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.lerp(base, Colors.white, 0.2)!, base],
-          ).createShader(Rect.fromLTRB(x0, y0, x1, y1)),
+          ..shader = RadialGradient(
+            colors: [_deep(base, 0.15), base],
+            radius: 0.8,
+          ).createShader(Rect.fromCircle(center: c, radius: cell * 1.5)),
       );
     }
 
@@ -716,23 +745,17 @@ class _BoardPainter extends CustomPainter {
     tri(Offset(x1, y0), Offset(x1, y1), LudoColor.yellow); // right
     tri(Offset(x0, y1), Offset(x1, y1), LudoColor.blue); // bottom
 
-    // A small white medallion with a star at the very center — the goal.
-    canvas.drawCircle(c, cell * 0.55, Paint()..color = Colors.white);
+    // A white medallion with a gold rim and star at the very centre — the goal.
+    canvas.drawCircle(c, cell * 0.62, Paint()..color = Colors.white);
     canvas.drawCircle(
       c,
-      cell * 0.55,
+      cell * 0.62,
       Paint()
-        ..color = Colors.grey.shade400
+        ..color = _goldRing
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = cell * 0.08,
     );
-    _drawStar(canvas, c, cell * 0.4, Colors.amber.shade600);
-
-    final outline = Paint()
-      ..color = Colors.grey.shade400
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawRect(Rect.fromLTRB(x0, y0, x1, y1), outline);
+    _drawStar(canvas, c, cell * 0.42, _gold);
   }
 
   /// Fills a five-pointed star centred on [center] with outer radius [radius].
@@ -755,7 +778,8 @@ class _BoardPainter extends CustomPainter {
 
   /// Draws a filled triangular arrow of half-length [size] centred on
   /// [center] and pointing along the unit vector [dir].
-  void _drawArrow(Canvas canvas, Offset center, double size, Offset dir, Color color) {
+  void _drawArrow(
+      Canvas canvas, Offset center, double size, Offset dir, Color color) {
     final perp = Offset(-dir.dy, dir.dx);
     final tip = center + dir * size;
     final back = center - dir * (size * 0.7);
@@ -774,32 +798,7 @@ class _BoardPainter extends CustomPainter {
     );
   }
 
-  /// Draws [text] centred at [center], shrinking the font so it fits within
-  /// [maxWidth] x [maxHeight].
-  void _drawFittedText(
-      Canvas canvas, String text, Offset center, double maxWidth, double maxHeight, Color color) {
-    var fontSize = maxHeight * 0.7;
-    TextPainter build() => TextPainter(
-          text: TextSpan(
-            text: text,
-            style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                color: color,
-                fontSize: fontSize,
-                fontWeight: FontWeight.bold),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-    var tp = build();
-    if (tp.width > maxWidth) {
-      fontSize *= maxWidth / tp.width;
-      tp = build();
-    }
-    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
-  }
-
   @override
   bool shouldRepaint(covariant _BoardPainter oldDelegate) =>
-      oldDelegate.glow != glow || oldDelegate.activeColor != activeColor;
+      oldDelegate.pulse != pulse || oldDelegate.activeColor != activeColor;
 }

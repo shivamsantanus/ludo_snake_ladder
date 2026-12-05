@@ -1,0 +1,357 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+
+/// One corner card on the Ludo screen (F12): the seat's avatar, name and
+/// "tokens home" dots. The card of the player whose turn it is widens (the
+/// screen gives it more of the row), tints in the player's colour, swaps the
+/// dots for a status line ("Your roll", "Pick a token", …) and holds the die.
+///
+/// While that player's idle timer runs, the card's border is the timer (T2):
+/// a faint track with a solid stroke that runs down clockwise from top-centre,
+/// orange under half, red under a quarter, and pulsing over the last seconds
+/// so it stays visible even on the red player's red card.
+class LudoPlayerCard extends StatelessWidget {
+  /// Fixed card height; the screen sizes the board around it.
+  static const double height = 68;
+
+  /// Edge length of the die inside the active card.
+  static const double dieSize = 38;
+
+  static const double _radius = 18;
+
+  final String name;
+  final bool isBot;
+  final Color color;
+
+  /// Whose turn it is: tinted, status line, die, edge timer.
+  final bool active;
+
+  /// Left-column cards put the die on their right (toward the board's centre
+  /// line); right-column cards mirror the whole row.
+  final bool dieOnRight;
+
+  /// How many of this player's tokens are home (0–4), shown as dots.
+  final int tokensHome;
+
+  /// The active card's status line; ignored on an inactive card.
+  final String? status;
+
+  /// Show the gold "Again!" tag (the player just rolled a 6).
+  final bool showAgain;
+
+  /// The shared die, given only to the active card.
+  final Widget? die;
+
+  /// Fraction of the idle time left (1 → 0), or null when no timer runs. Null
+  /// here (a bot, or another device's player) means a plain solid border.
+  final ValueListenable<double?>? timer;
+
+  /// The full length of the running timer, for the last-seconds pulse.
+  final Duration timerTotal;
+
+  const LudoPlayerCard({
+    super.key,
+    required this.name,
+    required this.isBot,
+    required this.color,
+    required this.active,
+    required this.dieOnRight,
+    required this.tokensHome,
+    this.status,
+    this.showAgain = false,
+    this.die,
+    this.timer,
+    this.timerTotal = const Duration(seconds: 10),
+  });
+
+  static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
+  static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = color;
+
+    final avatar = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_light(c, 0.15), _deep(c, 0.15)],
+        ),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      alignment: Alignment.center,
+      child: isBot
+          ? const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 20)
+          : Text(
+              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
+            ),
+    );
+
+    final align =
+        dieOnRight ? CrossAxisAlignment.start : CrossAxisAlignment.end;
+    final textAlign = dieOnRight ? TextAlign.left : TextAlign.right;
+    final line = status;
+    final info = Expanded(
+      child: Column(
+        crossAxisAlignment: align,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            name,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            textAlign: textAlign,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (active && line != null)
+            Text(
+              line,
+              key: const ValueKey('ludo-card-status'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: textAlign,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                // Legible on the tinted card in both themes (yellow included).
+                color: dark ? _light(c, 0.25) : _deep(c, 0.3),
+              ),
+            )
+          else
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < 4; i++)
+                    Container(
+                      width: 9,
+                      height: 9,
+                      margin: EdgeInsets.only(
+                        right: dieOnRight ? 3 : 0,
+                        left: dieOnRight ? 0 : 3,
+                      ),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i < tokensHome ? c : c.withValues(alpha: 0.18),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final children = <Widget>[
+      avatar,
+      const SizedBox(width: 10),
+      info,
+      if (die != null)
+        SizedBox(width: 52, height: 52, child: Center(child: die)),
+    ];
+
+    Widget card = AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: active ? Color.lerp(palette.surface, c, 0.14) : palette.surface,
+        borderRadius: BorderRadius.circular(_radius),
+        // The active card's border is painted by [_CardEdgePainter].
+        border: active ? null : Border.all(color: palette.surfaceLine),
+        boxShadow: [
+          BoxShadow(
+            color: active ? c.withValues(alpha: 0.35) : const Color(0x143A342B),
+            blurRadius: active ? 16 : 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Opacity(
+        opacity: active ? 1 : 0.85,
+        child: Row(
+          children: dieOnRight ? children : children.reversed.toList(),
+        ),
+      ),
+    );
+
+    if (active) {
+      card = CustomPaint(
+        foregroundPainter: _CardEdgePainter(
+          color: c,
+          timer: timer,
+          total: timerTotal,
+          contrast: palette.ink,
+        ),
+        child: card,
+      );
+    }
+
+    if (active && showAgain) {
+      card = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          card,
+          Positioned(
+            top: -10,
+            right: dieOnRight ? 12 : null,
+            left: dieOnRight ? null : 12,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              builder: (context, t, child) =>
+                  Transform.scale(scale: t, child: child),
+              child: Container(
+                key: const ValueKey('ludo-card-again'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2B705),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: const Text(
+                  'Again!',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return card;
+  }
+}
+
+/// The active card's border. With no [timer] value it is a solid ring in the
+/// player's colour. While the timer runs it is a faint track plus a stroke that
+/// runs down clockwise from top-centre, coloured by urgency, and pulsing (wider,
+/// shifted toward [contrast], with a soft halo) in the last 3 seconds.
+class _CardEdgePainter extends CustomPainter {
+  final Color color;
+  final ValueListenable<double?>? timer;
+  final Duration total;
+  final Color contrast;
+
+  _CardEdgePainter({
+    required this.color,
+    required this.timer,
+    required this.total,
+    required this.contrast,
+  }) : super(repaint: timer);
+
+  static const double _inset = 1.25;
+  static const double _r = LudoPlayerCard._radius;
+  static const Color _orange = Color(0xFFFB8C00);
+  static const Color _red = Color(0xFFD32F2F);
+
+  /// The card outline, starting at top-centre and running clockwise, so a
+  /// partial extract reads like a clock hand.
+  Path _outline(Size size) {
+    final w = size.width, h = size.height;
+    const i = _inset;
+    const corner = Radius.circular(_r - i);
+    return Path()
+      ..moveTo(w / 2, i)
+      ..lineTo(w - _r, i)
+      ..arcToPoint(Offset(w - i, _r), radius: corner)
+      ..lineTo(w - i, h - _r)
+      ..arcToPoint(Offset(w - _r, h - i), radius: corner)
+      ..lineTo(_r, h - i)
+      ..arcToPoint(Offset(i, h - _r), radius: corner)
+      ..lineTo(i, _r)
+      ..arcToPoint(const Offset(_r, i), radius: corner)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = _outline(size);
+    final left = timer?.value;
+    if (left == null) {
+      canvas.drawPath(
+        outline,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = color,
+      );
+      return;
+    }
+
+    // Track: the whole outline, faint.
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = color.withValues(alpha: 0.22),
+    );
+
+    final urgency = left > 0.5 ? color : (left > 0.25 ? _orange : _red);
+    // Last-seconds pulse at 2 Hz, starting smoothly from rest at 3 s.
+    final secondsLeft = left * total.inMilliseconds / 1000;
+    final pulse = secondsLeft < 3
+        ? 0.5 - 0.5 * math.cos(2 * math.pi * 2 * secondsLeft)
+        : 0.0;
+    final stroke = Color.lerp(urgency, contrast, 0.45 * pulse)!;
+
+    final metric = outline.computeMetrics().first;
+    final run = metric.extractPath(0, metric.length * left.clamp(0.0, 1.0));
+    if (pulse > 0) {
+      canvas.drawPath(
+        run,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 8
+          ..strokeCap = StrokeCap.round
+          ..color = urgency.withValues(alpha: 0.35 * pulse)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+    }
+    canvas.drawPath(
+      run,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5 + 2 * pulse
+        ..strokeCap = StrokeCap.round
+        ..color = stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardEdgePainter old) =>
+      old.color != color ||
+      old.timer != timer ||
+      old.total != total ||
+      old.contrast != contrast;
+}
