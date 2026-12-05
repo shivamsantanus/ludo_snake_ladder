@@ -118,16 +118,16 @@ List<_Tok> _midGameTokens({required bool redMovable}) => [
       _Tok(_red, const Offset(8.5, 3.5), movable: redMovable),
       _Tok(_green, _greenSlots[0]),
       _Tok(_green, _greenSlots[3]),
-      _Tok(_green, const Offset(7.5, 3.5)),
-      _Tok(_green, const Offset(2.5, 8.5)),
+      const _Tok(_green, Offset(7.5, 3.5)),
+      const _Tok(_green, Offset(2.5, 8.5)),
       _Tok(_yellow, _yellowSlots[0]),
       _Tok(_yellow, _yellowSlots[1]),
       _Tok(_yellow, _yellowSlots[3]),
-      _Tok(_yellow, const Offset(6.5, 10.5)),
+      const _Tok(_yellow, Offset(6.5, 10.5)),
       _Tok(_blue, _blueSlots[1]),
       _Tok(_blue, _blueSlots[2]),
-      _Tok(_blue, const Offset(10.5, 6.5)),
-      _Tok(_blue, const Offset(6.5, 1.5)),
+      const _Tok(_blue, Offset(10.5, 6.5)),
+      const _Tok(_blue, Offset(6.5, 1.5)),
     ];
 
 final _scenes = <String, _Scene>{
@@ -483,7 +483,7 @@ class _CardEdgeTimer extends CustomPainter {
       ..lineTo(rad, h - i)
       ..arcToPoint(Offset(i, h - rad), radius: const Radius.circular(rad - i))
       ..lineTo(i, rad)
-      ..arcToPoint(Offset(rad, i), radius: const Radius.circular(rad - i))
+      ..arcToPoint(const Offset(rad, i), radius: const Radius.circular(rad - i))
       ..close();
     assert(rr.width > 0);
     final metric = path.computeMetrics().first;
@@ -784,7 +784,7 @@ class _MarkPainter extends CustomPainter {
         final rect = Rect.fromCircle(center: c, radius: ring);
         canvas.drawArc(rect, -math.pi / 2, math.pi * 0.7, false, stroke(deep, sw));
         // Bright head on the leading end.
-        final a = -math.pi / 2 + math.pi * 0.7;
+        const a = -math.pi / 2 + math.pi * 0.7;
         canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * ring, sw * 0.9,
             Paint()..color = deep);
       case _Mark.ping:
@@ -848,7 +848,7 @@ class _MarkSheet extends StatelessWidget {
               height: cell * 2,
               child: Stack(children: [
                 Positioned.fill(child: CustomPaint(painter: _CellsPainter(cell))),
-                Positioned(
+                const Positioned(
                   left: cell * 0.5 - cell * 0.37,
                   top: cell * 1.0 - cell * 0.37,
                   width: cell * 0.74,

@@ -32,8 +32,18 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       play-through (emulator too slow to judge feel), S&L, bots,
       drop/rejoin, host-close, PREVIEW tag — see the Online chunk's Status.
       DONE since: `currentPlatform` passed, config + fixes committed
-      (`1d0f619`). BLOCKED ON USER: the OnePlus Nord's connection-check
-      panel (or a different second phone). Original brief: NEEDS USER: confirm Anonymous
+      (`1d0f619`). NORD DIAGNOSIS (2026-12-05 23:26): its panel showed
+      sign-in timing out at 15s, yet the accounts DID appear server-side
+      (`firebase auth:export`), and a later try signed in (slowly) while
+      "Database link: NOT open" stayed and Join failed with "no answer to a
+      room update". So the Nord's path to Google is very slow/lossy and the
+      RTDB websocket never opens. Added `lib/core/online/network_probe.dart` +
+      a "Run network test" button on the panel (test builds only): DNS for
+      both hosts, a raw HTTPS sign-up call, and a raw RTDB REST GET, each with
+      its time or the stage it got stuck at. Profile APK rebuilt 23:32
+      (debug-key signed, so it will NOT install over the Redmi's upload-key
+      release build without an uninstall). NEXT: the Nord's network-test
+      screenshot, on Wi-Fi and on mobile data. Original brief: NEEDS USER: confirm Anonymous
       sign-in + Realtime Database are enabled and `firebase deploy --only
       database` was run; two Android devices (or one device + the emulator).
       Work: commit the FlutterFire output (`google-services.json` is not a

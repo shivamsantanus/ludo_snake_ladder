@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../core/game_storage.dart';
 import '../core/online/firebase_online_backend.dart';
+import '../core/online/network_probe.dart';
 import '../core/online/online_backend.dart';
 import '../core/online/online_bootstrap.dart';
 import '../core/online/online_match.dart';
@@ -283,50 +284,79 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 /// open, and what exactly did the last failure say. Built after a OnePlus
 /// Nord couldn't create or join rooms while another phone on the same build
 /// could, with no way to read its logs.
-class _ConnectionCheck extends StatelessWidget {
+class _ConnectionCheck extends StatefulWidget {
   final FirebaseOnlineBackend backend;
   final String? detail;
 
   const _ConnectionCheck({required this.backend, required this.detail});
 
   @override
+  State<_ConnectionCheck> createState() => _ConnectionCheckState();
+}
+
+class _ConnectionCheckState extends State<_ConnectionCheck> {
+  /// Null until the network test has run; empty while it's running.
+  List<String>? _probe;
+
+  Future<void> _runProbe() async {
+    setState(() => _probe = const []);
+    final lines = await NetworkProbe.run();
+    if (mounted) setState(() => _probe = lines);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final style =
         AppTextStyles.body.copyWith(fontSize: 12, color: palette.inkSoft);
+    final probe = _probe;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: AppRadii.cardRadius,
         border: Border.all(color: palette.surfaceLine),
       ),
-      child: StreamBuilder<bool>(
-        stream: backend.connected,
-        builder: (context, snapshot) {
-          final uid = backend.currentUid;
-          final linked = snapshot.data;
-          return SelectableText.rich(
-            TextSpan(style: style, children: [
-              TextSpan(
-                text: 'Connection check (test build)\n',
-                style: style.copyWith(fontWeight: FontWeight.w700),
-              ),
-              TextSpan(
-                text: 'Signed in: ${uid == null ? 'NO' : 'yes (${uid.substring(0, 6)}…)'}\n',
-              ),
-              TextSpan(
-                text: 'Database link: ${switch (linked) {
-                  true => 'open',
-                  false => 'NOT open',
-                  null => 'checking…',
-                }}\n',
-              ),
-              if (snapshot.hasError)
-                TextSpan(text: 'Link error: ${snapshot.error}\n'),
-              TextSpan(text: 'Last error: ${detail ?? '—'}'),
-            ]),
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StreamBuilder<bool>(
+            stream: widget.backend.connected,
+            builder: (context, snapshot) {
+              final uid = widget.backend.currentUid;
+              final linked = snapshot.data;
+              return SelectableText.rich(
+                TextSpan(style: style, children: [
+                  TextSpan(
+                    text: 'Connection check (test build)\n',
+                    style: style.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: 'Signed in: ${uid == null ? 'NO' : 'yes (${uid.substring(0, 6)}…)'}\n',
+                  ),
+                  TextSpan(
+                    text: 'Database link: ${switch (linked) {
+                      true => 'open',
+                      false => 'NOT open',
+                      null => 'checking…',
+                    }}\n',
+                  ),
+                  if (snapshot.hasError)
+                    TextSpan(text: 'Link error: ${snapshot.error}\n'),
+                  TextSpan(text: 'Last error: ${widget.detail ?? '—'}'),
+                ]),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: probe != null && probe.isEmpty ? null : _runProbe,
+            child: Text(probe != null && probe.isEmpty
+                ? 'Testing… (up to a minute)'
+                : 'Run network test'),
+          ),
+          if (probe != null && probe.isNotEmpty)
+            SelectableText(probe.join('\n'), style: style),
+        ],
       ),
     );
   }
