@@ -1,7 +1,9 @@
 name: ludo_snake_ladder
 description: A Flutter app featuring Ludo and Snakes & Ladders on a shared game engine.
 publish_to: 'none'
-version: 0.1.0+1
+# name+build (build = Android versionCode). Play needs a higher +build on
+# every upload. Starts at +2 to stay above the old 0.1.0+1 test APKs.
+version: 1.0.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

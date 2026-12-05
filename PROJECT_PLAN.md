@@ -16,11 +16,11 @@ alone, so do them in any order.
 State at review: `main` == `online-multiplayer` (Phases A–D merged, 150 tests).
 The FlutterFire output (Firebase project `board-games-98059`) and the
 device-found online fixes were COMMITTED 2026-12-05 (`1d0f619`, 151 tests).
+R3 (store readiness, code side) DONE 2026-12-05: 167 tests, signed `.aab`.
 
 ### Launch track (in order)
-While R1 is parked, do **R3 next** (pure code, no device needed), then R2 as
-the release-candidate pass on the R3-signed build (the Redmi alone is enough
-for R2).
+While R1 is parked, do **R2 next**: the release-candidate pass on the
+R3-signed build (the Redmi alone is enough for R2). R3 is done.
 - [~] **R1 — Online go-live on real phones.** PARKED 2026-12-05 — user has
       no second phone right now; resume when one is available (all code-side
       work is done, only the device pass + PREVIEW removal remain). Other
@@ -47,22 +47,53 @@ for R2).
       on device": persistence resume (background → kill → relaunch → Resume),
       immersive/predictive back, no-move linger, auto-roll/auto-pick pacing,
       bots on **Snakes & Ladders**, SFX/haptics, and both boards in dark mode.
+      ADDED by R3: settings survive a relaunch (dark mode, sound/vibration
+      off → kill → reopen); banner + interstitial still serve now that ads
+      wait for the consent flow (outside the EEA there's no form, ads should
+      appear as before); app icon unchanged on the launcher. Build with
+      `flutter build apk --release` (signed with the upload key now) and
+      UNINSTALL the old debug-signed build first, or Android refuses the
+      install. Optional: the EEA consent form via `ConsentDebugSettings` (see
+      RELEASE.md), only once the AdMob GDPR message exists.
       Fix only small bugs here. A big one gets its own chunk. See the
       "App-readiness backlog".
-- [ ] **R3 — Store readiness (code side).** (a) **Persist settings**: the
-      `SettingsController` is still in-memory, so dark mode and sound toggles
-      reset on every launch. (b) Bump `version` off `0.1.0+1`. (c) Release
-      signing: an upload keystore + `key.properties` (never committed); release
-      APKs are still debug-signed today. (d) Regenerate the legacy
-      `mipmap-*dpi/ic_launcher.png`. (e) **NEW, not tracked before: an EEA/UK
-      ad-consent prompt** (Google UMP via `google_mobile_ads`'
-      `ConsentInformation`). AdMob requires it for those regions. (f) Write a
-      privacy policy covering AdMob and Firebase anonymous auth. (g) `flutter
-      build appbundle`. Optional: R8 back on, with keep rules (see the R8
-      chunk).
+- [x] **R3 — Store readiness (code side).** DONE 2026-12-05.
+      (a) `SettingsController.load()` reads/saves theme, sound and vibration
+      in `shared_preferences` (keys `settings.*`, unknown values → defaults,
+      errors swallowed); `main()` awaits it before `runApp`. The plain
+      `SettingsController()` stays in-memory for tests. (b) `version:
+      1.0.0+2`. (c) `build.gradle.kts` signs release from
+      `android/key.properties` (git-ignored) and falls back to the debug key
+      with a Gradle warning. Upload keystore generated:
+      `C:\Users\HP\boardgames-upload.jks`, alias `upload`, PKCS12,
+      `CN=Board Games, O=Tristech`; password only in `key.properties`.
+      (d) Legacy `mipmap-*dpi/ic_launcher.png` regenerated from the adaptive
+      icon, plus the `ic_launcher_round.png` that the manifest referenced
+      but only existed for API 26+ (API 23–25 had no round icon). Also
+      `store/play_icon_512.png` for the listing. (e) UMP consent:
+      `lib/core/ad_consent.dart` (`AdConsent` + `ConsentPlatform` interface,
+      `UmpConsentPlatform`); `AdsService.initialize()` gathers consent before
+      `MobileAds.initialize()`, `adsReady` gates the banner and the
+      interstitial, and Settings shows "Privacy choices (ads)" when UMP says
+      it's required. Tests in `ad_consent_test.dart` + `settings_test.dart`.
+      (f) `PRIVACY_POLICY.md` drafted (AdMob, Firebase anonymous auth + RTDB,
+      on-device data), with placeholders. (g) `flutter build appbundle`
+      → `build/app/outputs/bundle/release/app-release.aab` (57 MB), verified
+      signed by the upload key (`jarsigner -verify`). R8 left off (optional,
+      moved to F9). Docs: RELEASE.md updated.
+      **NEEDS USER (do before R4, listed there too):** back up the `.jks` +
+      `android/key.properties`; fill in and host the privacy policy; create
+      the AdMob GDPR consent message.
 - [ ] **R4 — Publish (mostly the user; Claude drafts).** Play Console app,
       store listing text, data-safety and content-rating forms, upload the
-      bundle. Check whether the account must run a closed test first (newer
+      bundle. FIRST (user, from R3): back up the upload keystore +
+      `key.properties`; replace the `[PLACEHOLDERS]` in `PRIVACY_POLICY.md`
+      (developer name, contact email, date, and the Children section: pick
+      the target audience, since an audience with under-13s brings in the
+      Families Policy and child-directed ad settings) and host it at a public
+      URL; publish a GDPR message in AdMob → Privacy & messaging (until then
+      the in-app consent flow shows nothing). Rebuild the bundle if any code
+      changed since R3 (bump `+N`). Check whether the account must run a closed test first (newer
       personal accounts: 12 testers for 14 days). Then link AdMob to the
       listing and host `app-ads.txt`, which lifts limited ad serving. See the
       "Ads go-live" chunk.
@@ -73,7 +104,7 @@ in that order. Each is still one chat. Build F1/F2/F10 so every skin is a
 catalog item with an `id` from day one, which lets F11 lock them without a
 rewrite. See the "Customization" and "Economy" chunks.
 - [ ] **F1 — Themes, part 1: theme system + board skins.** Persisted theme
-      choice (needs R3a), `AppPalette` set, Settings picker, both boards
+      choice (R3a done: add a key in `SettingsController`), `AppPalette` set, Settings picker, both boards
       reading colours from the theme (this also closes the "dark board" gap).
       Register each board theme in the cosmetic catalog (all unlocked for now).
       See the "Customization" chunk.
@@ -98,7 +129,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       first. Don't start without that.
 - [ ] **F9 — Housekeeping (small).** Bump `firebase_database` /
       `device_info_plus` for the Kotlin Gradle Plugin deprecation warning on the
-      next Flutter upgrade. (The plan/archive split is DONE, 2026-12-05: this
+      next Flutter upgrade. Optional (from R3): R8 back on with keep rules for
+      `androidx.work.**` / `androidx.room.**` / `androidx.startup.**`, then
+      re-test a release build on a device (see the R8 chunk in the archive). (The plan/archive split is DONE, 2026-12-05: this
       file went from ~1,600 lines to ~330, and finished chunks are in
       `PLAN_ARCHIVE.md`.)
 - [ ] **F10 — Themes, part 3: dice skins.** A `diceStyle` pref, with dice
@@ -127,8 +160,8 @@ before re-deriving how something works.
   `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome; the
   boards themselves are still light-painted). Home, player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`, `GameDock`),
-  results view with Rematch, Settings (`SettingsController`, **in-memory, not
-  persisted**), splash (in-app + native), How-to-play.
+  results view with Rematch, Settings (`SettingsController`, persisted via
+  `shared_preferences` since R3), splash (in-app + native), How-to-play.
 - **Game feel:** dice roll animation, step-by-step token hops, paced moves,
   star tokens and stacking on shared cells, 5s auto-roll and auto-pick on
   inactivity (countdown ring), a pause on a no-move roll, exit guard +
@@ -142,13 +175,16 @@ before re-deriving how something works.
   idle-human auto-pick.
 - **Ads:** AdMob banner (`banner_ad_slot.dart` in `ad_banner_slot.dart`) +
   one post-match interstitial (`ads_service.dart`). Release builds use real
-  unit ids, debug always uses Google test ids.
+  unit ids, debug always uses Google test ids. UMP consent runs first
+  (`ad_consent.dart`); nothing loads until `AdsService.adsReady`.
 - **Online:** Phases A–D; see the Online multiplayer chunk below.
-- **Android:** app id `com.tristech.boardgames`, adaptive launcher icon,
-  `minSdk` ≥ 23, `compileSdk` 36, **R8 disabled for release** (it stripped
+- **Android:** app id `com.tristech.boardgames`, adaptive + legacy launcher
+  icons, version `1.0.0+2`, release signed with the upload key via
+  `android/key.properties`, `minSdk` ≥ 23, `compileSdk` 36, **R8 disabled for
+  release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 150 passing, analyze clean (as of 2026-12-04).
+- **Tests:** 167 passing, analyze clean (as of 2026-12-05).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -162,8 +198,8 @@ needing state from any other chunk. Work through them in any order.
   full fill is account/store setup, NOT code — a fresh unit stays under AdMob's
   *limited ad serving* until the app is published and verified.
 - TO DO (in order):
-  1. **Bump `version`** in `pubspec.yaml` off the default `0.1.0+1`, then build a
-     signed release bundle (`flutter build appbundle`).
+  1. DONE (R3, 2026-12-05): `version` is `1.0.0+2` and the signed release
+     bundle builds (`flutter build appbundle`).
   2. **Publish on Google Play** — create the Play Console app, upload the signed
      bundle, complete the store listing + data-safety/content forms. Publication
      is the gate that lifts limited ad serving on the new unit.
@@ -413,7 +449,7 @@ before release.
       is a future enhancement, not a blocker.
 - [x] Persistence (see chunk below) — DONE: single-slot save/resume via
       `shared_preferences`, Resume card on home. Needs on-device play-through.
-- [~] App identity: splash DONE (Phase 6). Launcher icon DONE — plugin-free
+- [x] App identity: splash DONE (Phase 6). Launcher icon DONE — plugin-free
       Android adaptive icon: `res/drawable/ic_launcher_background.xml` (amber
       gradient) + `ic_launcher_foreground.xml` (five white pips) wired via
       `res/mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_round.xml`. The die
@@ -426,10 +462,8 @@ before release.
       `kotlin/com/tristech/boardgames/`), and `minSdk` is now
       `maxOf(flutter.minSdkVersion, 23)` (google_mobile_ads needs API 23+). You
       can't publish a `com.example.*` id to Play, so this unblocks release.
-      REMAINING: the legacy raster `mipmap-*dpi/ic_launcher.png` files are still
-      the default Flutter logo (only used on API < 26 — adaptive covers 26+);
-      regenerate them for full coverage. Also bump `version` (still `0.1.0+1`)
-      before release — see the "Ads go-live" chunk for the full publish checklist.
+      DONE (R3): legacy `mipmap-*dpi/ic_launcher.png` + `ic_launcher_round.png`
+      regenerated from the die mark, and `version` bumped to `1.0.0+2`.
       NOTE: a RELEASE build (R8-minified) was crashing on launch entirely until
       2026-07-19 — see "Release APK crash-on-launch" below; fixed + verified, so
       release builds are launchable again, just unminified for now.

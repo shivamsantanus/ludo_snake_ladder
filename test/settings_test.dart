@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ludo_snake_ladder/core/settings_controller.dart';
 import 'package:ludo_snake_ladder/screens/settings_screen.dart';
@@ -43,5 +44,50 @@ void main() {
     await tester.pump();
 
     expect(settings.themeMode, ThemeMode.dark);
+  });
+
+  group('persistence', () {
+    test('load() returns defaults when nothing is saved', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = await SettingsController.load();
+      expect(settings.themeMode, ThemeMode.system);
+      expect(settings.soundEnabled, isTrue);
+      expect(settings.hapticsEnabled, isTrue);
+    });
+
+    test('changes survive a reload (simulated relaunch)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final first = await SettingsController.load();
+      first.setThemeMode(ThemeMode.dark);
+      first.setSoundEnabled(false);
+      first.setHapticsEnabled(false);
+      await first.pendingSave;
+
+      final second = await SettingsController.load();
+      expect(second.themeMode, ThemeMode.dark);
+      expect(second.soundEnabled, isFalse);
+      expect(second.hapticsEnabled, isFalse);
+    });
+
+    test('an unknown saved theme falls back to system', () async {
+      SharedPreferences.setMockInitialValues({
+        SettingsController.themeModeKey: 'neon',
+        SettingsController.soundKey: false,
+      });
+      final settings = await SettingsController.load();
+      expect(settings.themeMode, ThemeMode.system);
+      expect(settings.soundEnabled, isFalse);
+      expect(settings.hapticsEnabled, isTrue);
+    });
+
+    test('the in-memory constructor never writes', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController();
+      settings.setThemeMode(ThemeMode.light);
+      await settings.pendingSave;
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(SettingsController.themeModeKey), isNull);
+    });
   });
 }

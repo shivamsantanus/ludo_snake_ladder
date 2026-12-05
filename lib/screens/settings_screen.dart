@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/ads_service.dart';
 import '../core/settings_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
@@ -50,6 +51,7 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const _PrivacySection(),
                   const SizedBox(height: 24),
                   const _Section(
                     title: 'About',
@@ -197,6 +199,55 @@ class _SwitchRow extends StatelessWidget {
           Switch(value: value, onChanged: onChanged),
         ],
       ),
+    );
+  }
+}
+
+/// "Privacy choices": reopens Google's ad-consent form. Shown only where the
+/// consent flow says the app must offer it (EEA/UK users); hidden elsewhere,
+/// on unsupported platforms, and in tests. Includes its own trailing gap.
+class _PrivacySection extends StatelessWidget {
+  const _PrivacySection();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AdsService.instance.privacyOptionsRequired,
+      builder: (context, required, _) {
+        if (!required) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: _Section(
+            title: 'Privacy',
+            child: InkWell(
+              key: const ValueKey('privacy-choices'),
+              onTap: AdsService.instance.showPrivacyOptions,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    Icon(Icons.privacy_tip_outlined,
+                        color: context.palette.inkSoft, size: 24),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Privacy choices (ads)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: context.palette.ink,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        color: context.palette.inkSoft),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

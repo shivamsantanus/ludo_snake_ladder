@@ -14,6 +14,9 @@ import 'ad_banner_slot.dart';
 /// as web/desktop/tests) it shows the same "Advertisement" placeholder — so the
 /// reserved height never changes and the layout never jumps.
 ///
+/// No request is made until [AdsService.adsReady] (consent gathered, SDK
+/// started); until then the placeholder shows.
+///
 /// Each instance owns and disposes its own [BannerAd]; a banner can't be shared
 /// across widgets, so both game screens create their own.
 class BannerAdSlot extends StatefulWidget {
@@ -46,12 +49,26 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
     // so it only fires once per widget.
     if (!_requested) {
       _requested = true;
-      _loadAd();
+      if (AdsService.instance.adsReady.value) {
+        _loadAd();
+      } else {
+        // Consent not settled (or refused) yet: load once ads are allowed.
+        AdsService.instance.adsReady.addListener(_onAdsReady);
+      }
     }
   }
 
+  void _onAdsReady() {
+    if (!AdsService.instance.adsReady.value) return;
+    AdsService.instance.adsReady.removeListener(_onAdsReady);
+    if (mounted) _loadAd();
+  }
+
   Future<void> _loadAd() async {
-    if (!AdsService.instance.isSupported) return;
+    if (!AdsService.instance.isSupported ||
+        !AdsService.instance.adsReady.value) {
+      return;
+    }
 
     final width = MediaQuery.of(context).size.width.truncate();
     final size = await AdSize.getLargeAnchoredAdaptiveBannerAdSizeWithOrientation(
@@ -98,6 +115,7 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
 
   @override
   void dispose() {
+    AdsService.instance.adsReady.removeListener(_onAdsReady);
     _retryTimer?.cancel();
     _ad?.dispose();
     super.dispose();

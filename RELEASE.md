@@ -2,10 +2,21 @@
 
 How to build an installable/shippable version of the app. Two paths:
 
-1. **Quick APK for a device** — sideload onto a phone to test *real* ads. No
-   keystore needed (uses the debug key). **Not** for the Play Store.
+1. **Quick APK for a device** — sideload onto a phone to test *real* ads.
 2. **Proper signed release** — a keystore-signed build you can publish on Google
    Play. Required for full ad revenue (lifts AdMob's "limited ad serving").
+
+**Signing (set up 2026-12-05, Roadmap R3):** `android/app/build.gradle.kts`
+signs `release` with the upload key whenever `android/key.properties` exists
+(it does on the dev machine). Without that file it falls back to the debug key
+and Gradle prints a warning. The upload keystore is
+`C:\Users\HP\boardgames-upload.jks` (alias `upload`, PKCS12, RSA 2048,
+valid 10,000 days, `CN=Board Games, O=Tristech`). Its password is only in
+`android/key.properties`.
+
+> 🔐 **Back up BOTH the `.jks` and `android/key.properties`** (password manager
+> or another drive). Neither is in git. With Play App Signing (the default), a
+> lost upload key can be reset through Play support, but that takes days.
 
 App facts (for reference):
 
@@ -25,9 +36,10 @@ App facts (for reference):
 
 ## Path 1 — Quick APK for a device (real ads, no keystore)
 
-Use this to put the app on a phone and see live ads. The `release` build type is
-currently configured to sign with the **debug key** (`build.gradle.kts`), so this
-just works with no extra setup.
+Use this to put the app on a phone and see live ads. It is signed with the
+upload key (or the debug key if `key.properties` is missing). Phones holding an
+older **debug-signed** build must uninstall it first: Android refuses an update
+signed with a different key.
 
 ```bash
 cd d:/Projects/ludo_snake_ladder
@@ -79,74 +91,35 @@ The Play Store will **not** accept a debug-signed build. You need your own
 **upload keystore**. Do this once; reuse the same keystore for every future
 update (losing it means you can't update the app — back it up).
 
-### Step 1 — Create the keystore (one time)
+### Steps 1–2 — Keystore + Gradle wiring (DONE)
+
+Already done (see "Signing" at the top). For a new machine, copy the `.jks`
+and `android/key.properties` back from the backup. To make a fresh keystore
+(only if the old one is lost, and after resetting the upload key in Play
+Console):
 
 ```bash
-keytool -genkey -v -keystore %USERPROFILE%\boardgames-upload.jks ^
-  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+keytool -genkeypair -keystore C:/Users/HP/boardgames-upload.jks -storetype PKCS12 \
+  -alias upload -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Board Games, O=Tristech"
 ```
 
-(On Git Bash use `~/boardgames-upload.jks` and a single-line command.) It asks
-for a password and a name/org — remember the password.
-
-> 🔐 **Store the `.jks` file and its passwords somewhere safe and private** (a
-> password manager). Do **not** commit it to git. If you lose it you can never
-> ship an update to the same Play listing.
-
-### Step 2 — Point the project at it
-
-Create `android/key.properties` (this file is git-ignored / must never be
-committed):
+`android/key.properties` (git-ignored, never commit it):
 
 ```properties
 storePassword=YOUR_STORE_PASSWORD
-keyPassword=YOUR_KEY_PASSWORD
+keyPassword=YOUR_STORE_PASSWORD
 keyAlias=upload
 storeFile=C:/Users/HP/boardgames-upload.jks
 ```
 
-Then edit `android/app/build.gradle.kts` to load it and use it for `release`.
-Add near the top (before the `android { }` block):
-
-```kotlin
-import java.util.Properties
-import java.io.FileInputStream
-
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-}
-```
-
-Inside `android { }`, add a `signingConfigs` block and switch `release` to use it:
-
-```kotlin
-signingConfigs {
-    create("release") {
-        keyAlias = keystoreProperties["keyAlias"] as String
-        keyPassword = keystoreProperties["keyPassword"] as String
-        storeFile = keystoreProperties["storeFile"]?.let { file(it) }
-        storePassword = keystoreProperties["storePassword"] as String
-    }
-}
-
-buildTypes {
-    release {
-        signingConfig = signingConfigs.getByName("release")
-        // isMinifyEnabled = true  // optional: shrink code
-    }
-}
-```
-
-(Remove the old `signingConfig = signingConfigs.getByName("debug")` line.)
+(PKCS12 keystores use one password for the store and the key.)
 
 ### Step 3 — Bump the version
 
 Every Play upload needs a higher version code. Edit `pubspec.yaml`:
 
 ```yaml
-version: 1.0.0+1   # format is name+buildNumber; bump the +N each upload
+version: 1.0.0+2   # current. Format is name+buildNumber; bump the +N each upload
 ```
 
 `flutter` maps `+N` → Android `versionCode` and the name → `versionName`.
@@ -168,6 +141,23 @@ build/app/outputs/bundle/release/app-release.aab
 
 Upload that `.aab` in the Play Console. (You can still build a signed APK with
 `flutter build apk --release` for direct sharing — it uses the same keystore.)
+
+### Before publishing — consent message + privacy policy
+
+- **AdMob → Privacy & messaging → GDPR**: create and publish a consent
+  message for the "Board Games" app. The app already runs Google's UMP flow
+  at launch (`lib/core/ad_consent.dart`) and only requests ads once consent
+  allows. Until a message is published, UMP shows nothing and EEA/UK users
+  get limited ads. Settings shows "Privacy choices (ads)" to users who need it.
+- **Privacy policy**: fill in the placeholders in `PRIVACY_POLICY.md`, host it
+  at a public URL, and put that URL in the Play listing and data-safety form.
+- **Play Store icon**: `store/play_icon_512.png` (512×512, generated from the
+  launcher icon).
+
+To test the consent form on a non-EEA phone, temporarily pass
+`UmpConsentPlatform(debugSettings: ConsentDebugSettings(debugGeography:
+DebugGeography.debugGeographyEea, testIdentifiers: ['<hashed id from logcat>']))`
+in `AdsService` (debug builds only, and don't commit it).
 
 ### Step 5 — Publish & finish AdMob setup (lifts limited ad serving)
 
@@ -236,7 +226,7 @@ there.) If you re-enable R8 later for a smaller Play bundle, add keep rules for
 | Test ad UI on device (test ads) | `flutter run` |
 | Installable APK, real ads (debug-signed) | `flutter build apk --release` |
 | Smaller per-architecture APKs | `flutter build apk --release --split-per-abi` |
-| Play Store bundle (needs keystore) | `flutter build appbundle --release` |
+| Play Store bundle (signed via key.properties) | `flutter build appbundle --release` |
 | Install release build on phone | `flutter install --release` |
 
 Output locations:

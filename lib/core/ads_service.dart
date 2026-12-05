@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import 'ad_consent.dart';
+
 /// Central home for AdMob configuration and one-time initialization.
 ///
 /// Exposes platform-/build-aware ad unit IDs and initializes the Mobile Ads SDK
@@ -11,32 +13,98 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 ///    match ends), managed imperatively here via [loadInterstitial] /
 ///    [maybeShowInterstitial], rate-limited by [minInterstitialGap].
 ///
-/// Ads are only supported on Android/iOS. On web, Windows, and under
-/// `flutter test` the `google_mobile_ads` plugin channel doesn't exist, so
-/// [isSupported] gates every plugin call — callers that respect it degrade to
-/// the "Advertisement" placeholder instead of throwing `MissingPluginException`.
+/// Ads are only supported on Android/iOS. On web and Windows the
+/// `google_mobile_ads` plugin channel doesn't exist, so [isSupported] gates
+/// every plugin call. Under `flutter test` the platform reports as Android, so
+/// what keeps tests off the plugin is [adsReady] staying false (nothing calls
+/// [initialize] there). Callers degrade to the "Advertisement" placeholder.
+///
+/// **Consent first:** [initialize] runs the UMP consent flow ([AdConsent])
+/// before starting the SDK, and no ad is requested until [adsReady] is true.
+/// EEA/UK users see Google's consent form once; elsewhere it's skipped.
 class AdsService {
   AdsService._();
   static final AdsService instance = AdsService._();
 
   /// Ads run only on Android/iOS devices. Guards against MissingPluginException
-  /// on web/desktop and in the widget tests that pump the game screens.
+  /// on web/desktop.
   bool get isSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  bool _initialized = false;
+  bool _initializeStarted = false;
+  bool _sdkStarted = false;
 
-  /// Initializes the Mobile Ads SDK. Safe to call unconditionally and more than
-  /// once — it no-ops on unsupported platforms and after the first call.
+  /// The consent flow. Replaceable in tests with a fake [ConsentPlatform].
+  @visibleForTesting
+  AdConsent consent = AdConsent(UmpConsentPlatform());
+
+  /// Starts the Mobile Ads SDK. Replaceable in tests, where the plugin channel
+  /// doesn't exist.
+  @visibleForTesting
+  Future<void> Function() startSdk = () => MobileAds.instance.initialize();
+
+  /// Whether starting the SDK also preloads the first interstitial. Tests
+  /// turn it off: `flutter test` reports Android as the platform, so
+  /// [isSupported] is true there, but the ad plugin channel doesn't exist.
+  @visibleForTesting
+  bool preloadOnStart = true;
+
+  /// True once consent allows ads AND the SDK has started. Banners wait on
+  /// this before loading; the interstitial checks it before every load.
+  final ValueNotifier<bool> adsReady = ValueNotifier(false);
+
+  /// Whether Settings should offer "Privacy choices" (EEA/UK users).
+  ValueListenable<bool> get privacyOptionsRequired =>
+      consent.privacyOptionsRequired;
+
+  /// Gathers consent, then starts the Mobile Ads SDK if ads are allowed.
+  /// Safe to call unconditionally and more than once: it no-ops on
+  /// unsupported platforms and after the first call. Never throws.
   Future<void> initialize() async {
-    if (!isSupported || _initialized) return;
-    _initialized = true;
-    await MobileAds.instance.initialize();
+    if (!isSupported || _initializeStarted) return;
+    _initializeStarted = true;
+    // Fast path: consent given in an earlier session lets ads start while the
+    // consent info refreshes in the background.
+    if (await consent.canRequestAds()) await _startSdkOnce();
+    if (await consent.gather()) await _startSdkOnce();
+  }
+
+  /// Opens the UMP privacy options form (Settings → Privacy choices), then
+  /// starts ads if the new choice allows them. An ad that already loaded
+  /// stays until the next launch; the SDK applies the new choice to every
+  /// later request.
+  Future<void> showPrivacyOptions() async {
+    if (!isSupported) return;
+    if (await consent.showPrivacyOptions()) await _startSdkOnce();
+  }
+
+  Future<void> _startSdkOnce() async {
+    if (_sdkStarted) return;
+    _sdkStarted = true;
+    try {
+      await startSdk();
+    } catch (e) {
+      debugPrint('AdsService: Mobile Ads SDK failed to start: $e');
+      _sdkStarted = false;
+      return;
+    }
+    adsReady.value = true;
     // Warm up the first post-match interstitial so it's ready by the time the
     // earliest match could end.
-    loadInterstitial();
+    if (preloadOnStart) loadInterstitial();
+  }
+
+  /// Restores the initial state. Tests only.
+  @visibleForTesting
+  void resetForTest() {
+    _initializeStarted = false;
+    _sdkStarted = false;
+    adsReady.value = false;
+    _interstitial = null;
+    _loadingInterstitial = false;
+    _lastInterstitialShownAt = null;
   }
 
   // --- Ad unit IDs -----------------------------------------------------------
@@ -97,9 +165,10 @@ class AdsService {
   Duration minInterstitialGap = const Duration(minutes: 2);
 
   /// Preloads an interstitial if one isn't already loaded or in flight. Safe to
-  /// call repeatedly; no-ops on unsupported platforms.
+  /// call repeatedly; no-ops on unsupported platforms and until [adsReady].
   void loadInterstitial() {
-    if (!isSupported || _interstitial != null || _loadingInterstitial) return;
+    if (!isSupported || !adsReady.value) return;
+    if (_interstitial != null || _loadingInterstitial) return;
     _loadingInterstitial = true;
     InterstitialAd.load(
       adUnitId: interstitialAdUnitId,
