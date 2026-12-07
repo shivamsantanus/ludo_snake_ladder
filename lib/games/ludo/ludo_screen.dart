@@ -91,7 +91,7 @@ class _LudoScreenState extends State<LudoScreen>
   final ValueNotifier<double?> _turnTimer = ValueNotifier(null);
 
   /// The face the die last settled on for the current roll; 0 until it lands.
-  /// Keeps "Rolled a 6!" / "Again!" from showing before the die does.
+  /// Keeps the "Again!" tag from showing before the die does.
   int _shownRoll = 0;
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
@@ -343,14 +343,16 @@ class _LudoScreenState extends State<LudoScreen>
     LudoColor.yellow: Alignment.bottomRight,
   };
 
-  /// The active card's status line.
-  String _status({required bool mine}) {
-    if (_shownRoll == 6 && game.lastRoll == 6) return 'Rolled a 6!';
+  /// The active card's status line, or null to show the home dots instead.
+  /// A 6 gets no "rolled" text: the die's gold burst + "Again!" tag already
+  /// say it, so the card goes straight to what to do next.
+  String? _status({required bool mine}) {
     if (game.currentPlayer.isBot) return 'Thinking…';
     if (game.canRoll) return mine ? 'Your roll' : 'Their roll';
     if (game.isResolving) return 'No move';
     if (game.awaitingTokenChoice) return mine ? 'Pick a token' : 'Picking…';
-    return _shownRoll == 0 ? 'Rolling…' : 'Rolled $_shownRoll';
+    if (_shownRoll == 0) return 'Rolling…';
+    return _shownRoll == 6 ? null : 'Rolled $_shownRoll';
   }
 
   Widget _buildPlay(MatchSync? sync) {

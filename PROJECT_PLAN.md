@@ -197,11 +197,37 @@ rewrite. See the "Customization" and "Economy" chunks.
       last-3 s pulse; vivid board, clean frame, pulsing colour ring on the
       active yard; Lift highlight on movable tokens; toss-and-bounce die with a
       gold burst + "Again!" on a 6; human auto-roll AND auto-pick 5 s → 10 s.
+      Tweak 2026-12-07 (user): no "Rolled a 6!" status text — the burst +
+      "Again!" already mark it; the card shows the home dots until it's
+      "Pick a token" / "Your roll" (`_status` returns null for a landed 6).
       Spec + implementation notes: "Chunk: F12 Ludo screen redesign" in
       `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next time a device build
       is made, judge the toss height (the die flies ~1 die-height above its
       card, over the board edge for bottom cards), the 10 s timeouts, and the
       red player's last-seconds pulse.
+- [ ] **F13 — Home screen redesign (design APPROVED 2026-12-07 after the
+      user watched the animated demo).** Demo:
+      `screenshots/mockups/home/home_demo_{light,dark}.{mp4,gif}`, from
+      `tool/screenshots/mockup_home_anim_test.dart` (time-driven stand-in;
+      rebuild: `flutter test` on it, then `sh tool/screenshots/make_home_demo.sh`).
+      Build in `lib/screens/home_screen.dart`:
+      (a) **Background "scattered pieces":** paper gradient plus ~32 faint
+      dice outlines / tokens / stars (4 player colours + brand brown, alpha
+      ~0.13 light / 0.16 dark) on a jittered 4×8 grid, floating slowly
+      upward and turning, wrapping at the top (the demo's 14–26 px/s is
+      faster than the real app should be; aim ~6–10 px/s). One
+      `CustomPainter` driven by a single repeating controller.
+      (b) **Opening animation, once per app launch:** logo die drops in
+      spinning (~1 s, faces flicker, squash + bounce, lands on 5), title then
+      subtitle fade/slide up, "Choose a game", then the three cards slide up
+      staggered (~150 ms apart, easeOutBack), footer + settings last. Total
+      ≈2 s. Skip it when the system "reduce motion" setting is on and when
+      coming back from a game (only the first show).
+      (c) **One card style for all three buttons:** "Play online" becomes a
+      `_GameCard` like Ludo / S&L (blue tinted tile with the globe, title,
+      subtitle "Create a room, share the code", blue play button), solid
+      surface (today's card is see-through). PREVIEW tag sits on the tile,
+      under the globe, so the title stays on one line.
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
 Background for a fresh chat. Every finished chunk, with its design notes,

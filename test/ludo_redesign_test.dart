@@ -171,7 +171,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3)); // let the turn finish
     });
 
-    testWidgets('a 6 shows "Rolled a 6!" and "Again!" only once it lands',
+    testWidgets('a 6 shows "Again!" once it lands, with no "rolled" text',
         (tester) async {
       await _open(tester, firstRoll: 6);
       await tester.tap(find.byKey(const ValueKey('dice-tap')));
@@ -181,12 +181,14 @@ void main() {
       expect(find.text('Again!'), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 450));
-      expect(_statusText(tester), 'Rolled a 6!');
+      // Landed: the burst + "Again!" mark the 6; no status text repeats it.
+      expect(_status, findsNothing);
       expect(find.text('Again!'), findsOneWidget);
 
-      // Reveal over: four yard tokens to pick from, and still a 6.
+      // Reveal over: four yard tokens to pick from.
       await tester.pump(const Duration(milliseconds: 200));
-      expect(_statusText(tester), 'Rolled a 6!');
+      expect(_statusText(tester), 'Pick a token');
+      expect(find.text('Again!'), findsOneWidget);
     });
 
     testWidgets('a bot\'s card says it is thinking', (tester) async {
