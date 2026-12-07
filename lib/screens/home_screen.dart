@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/game_storage.dart';
 import '../core/settings_controller.dart';
@@ -13,25 +16,69 @@ import 'settings_screen.dart';
 
 enum GameType { ludo, snakeAndLadder }
 
+/// Length of the opening animation, in seconds. Every step of it is placed on
+/// this timeline with [_IntroStep] (start + duration, in seconds).
+const double _introSeconds = 2.2;
+
 class HomeScreen extends StatefulWidget {
   final SettingsController settings;
 
   const HomeScreen({super.key, required this.settings});
 
+  /// The opening animation runs once per app launch. Later HomeScreens (a
+  /// rebuilt route, a hot restart of the widget) show the page at rest.
+  static bool _introPlayed = false;
+
+  /// Lets a test see the opening animation again.
+  @visibleForTesting
+  static void debugResetIntro() => _introPlayed = false;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final GameStorage _storage = GameStorage();
 
   /// The saved in-progress game, if any. Drives the Resume card.
   SavedGameEnvelope? _saved;
 
+  /// Drives the opening animation, 0 → 1 over [_introSeconds]. Sits at 1
+  /// (everything in place) when the intro is skipped.
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: (_introSeconds * 1000).round()),
+  );
+  bool _introDecided = false;
+
   @override
   void initState() {
     super.initState();
     _reloadSave();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Decided here, not in initState, because "reduce motion" lives in the
+    // MediaQuery. Only the very first home screen of a launch plays it.
+    if (_introDecided) return;
+    _introDecided = true;
+    final play =
+        !HomeScreen._introPlayed && !MediaQuery.disableAnimationsOf(context);
+    HomeScreen._introPlayed = true;
+    if (play) {
+      _intro.forward();
+    } else {
+      _intro.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
   }
 
   Future<void> _reloadSave() async {
@@ -88,9 +135,22 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// One step of the opening animation: fades in and rises [dy] px, with a
+  /// little easeOutBack overshoot.
+  Widget _step(double start, double dur, Widget child, {double dy = 18}) {
+    return _IntroStep(
+      intro: _intro,
+      start: start,
+      duration: dur,
+      dy: dy,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -100,93 +160,569 @@ class _HomeScreenState extends State<HomeScreen> {
             colors: [palette.paper, palette.paperDeep],
           ),
         ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // LayoutBuilder here sees the finite SafeArea height; feeding it
-              // as a minHeight lets the Column fill the viewport (so it can
-              // space its sections out) while still scrolling on short screens.
-              LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const _Brand(),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_saved != null) ...[
-                              _ResumeCard(
-                                saved: _saved!,
-                                onResume: _resume,
-                                onDiscard: _discardSave,
-                              ),
-                              const SizedBox(height: 24),
-                            ],
-                            Text(
-                              'Choose a game',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(color: palette.inkSoft),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _FloatingPieces(fadeIn: _intro.value < 1),
+            ),
+            SafeArea(
+              child: Stack(
+                children: [
+                  // LayoutBuilder here sees the finite SafeArea height;
+                  // feeding it as a minHeight lets the Column fill the
+                  // viewport (so it can space its sections out) while still
+                  // scrolling on short screens.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(minHeight: constraints.maxHeight),
+                          child: IntrinsicHeight(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  children: [
+                                    _LogoDie(intro: _intro),
+                                    const SizedBox(height: 10),
+                                    _step(
+                                      0.75,
+                                      0.45,
+                                      Text(
+                                        'Board Games',
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.headlineLarge,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _step(
+                                      0.9,
+                                      0.45,
+                                      Text(
+                                        'Grab a friend and roll the dice',
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.bodyMedium,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 24),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (_saved != null) ...[
+                                        _step(
+                                          1.0,
+                                          0.45,
+                                          _ResumeCard(
+                                            saved: _saved!,
+                                            onResume: _resume,
+                                            onDiscard: _discardSave,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 24),
+                                      ],
+                                      _step(
+                                        1.05,
+                                        0.4,
+                                        Text(
+                                          'Choose a game',
+                                          style: textTheme.titleMedium
+                                              ?.copyWith(color: palette.inkSoft),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      _step(
+                                        1.15,
+                                        0.55,
+                                        dy: 48,
+                                        _GameCard(
+                                          title: 'Ludo',
+                                          subtitle: 'Race all four tokens home',
+                                          accent: AppColors.primary,
+                                          motif: const _LudoMotif(),
+                                          onTap: () => _open(GameType.ludo),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      _step(
+                                        1.3,
+                                        0.55,
+                                        dy: 48,
+                                        _GameCard(
+                                          title: 'Snakes & Ladders',
+                                          subtitle: 'Climb ladders, dodge snakes',
+                                          accent: AppColors.playerGreen,
+                                          motif: const _SnakeLadderMotif(),
+                                          onTap: () =>
+                                              _open(GameType.snakeAndLadder),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      _step(
+                                        1.45,
+                                        0.55,
+                                        dy: 48,
+                                        _GameCard(
+                                          title: 'Play online',
+                                          subtitle:
+                                              'Create a room, share the code',
+                                          accent: AppColors.playerBlue,
+                                          motif: const Padding(
+                                            padding: EdgeInsets.only(bottom: 14),
+                                            child: Icon(
+                                              Icons.public_rounded,
+                                              color: AppColors.playerBlue,
+                                              size: 34,
+                                            ),
+                                          ),
+                                          tag: const _PreviewTag(),
+                                          onTap: _openOnline,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                _step(
+                                  1.7,
+                                  0.5,
+                                  Center(
+                                    child: Text(
+                                      'Pass-and-play or online · 2–4 players',
+                                      textAlign: TextAlign.center,
+                                      style: textTheme.bodyMedium
+                                          ?.copyWith(color: palette.inkSoft),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 16),
-                            _GameCard(
-                              title: 'Ludo',
-                              subtitle: 'Race all four tokens home',
-                              accent: AppColors.primary,
-                              motif: const _LudoMotif(),
-                              onTap: () => _open(GameType.ludo),
-                            ),
-                            const SizedBox(height: 16),
-                            _GameCard(
-                              title: 'Snakes & Ladders',
-                              subtitle: 'Climb ladders, dodge snakes',
-                              accent: AppColors.playerGreen,
-                              motif: const _SnakeLadderMotif(),
-                              onTap: () => _open(GameType.snakeAndLadder),
-                            ),
-                            const SizedBox(height: 16),
-                            _OnlineCard(onTap: _openOnline),
-                          ],
-                        ),
-                        Center(
-                          child: Text(
-                            'Pass-and-play or online · 2–4 players',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: palette.inkSoft),
                           ),
                         ),
-                      ],
+                      );
+                    },
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: _step(
+                      1.6,
+                      0.4,
+                      dy: 0,
+                      IconButton(
+                        onPressed: _openSettings,
+                        icon: Icon(Icons.settings_rounded,
+                            color: palette.inkSoft),
+                        tooltip: 'Settings',
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                ],
               ),
-              Positioned(
-                top: 4,
-                right: 4,
-                child: IconButton(
-                  onPressed: _openSettings,
-                  icon: Icon(Icons.settings_rounded, color: palette.inkSoft),
-                  tooltip: 'Settings',
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// One element of the opening animation: invisible until [start] seconds into
+/// the intro, then fades in and rises [dy] px into place over [duration].
+class _IntroStep extends StatelessWidget {
+  final Animation<double> intro;
+  final double start;
+  final double duration;
+  final double dy;
+  final Widget child;
+
+  const _IntroStep({
+    required this.intro,
+    required this.start,
+    required this.duration,
+    required this.dy,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: intro,
+      child: child,
+      builder: (context, child) {
+        final u = _seg(intro.value * _introSeconds, start, duration);
+        if (u >= 1) return child!;
+        final rise = Curves.easeOutBack.transform(u);
+        return Opacity(
+          opacity: Curves.easeOut.transform(u),
+          child: Transform.translate(
+            offset: Offset(0, dy * (1 - rise)),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+double _clamp01(double v) => v.clamp(0.0, 1.0).toDouble();
+
+/// 0 → 1 progress through the segment [start, start + dur] at time [t].
+double _seg(double t, double start, double dur) => _clamp01((t - start) / dur);
+
+/// The PREVIEW pill on the online card's picture tile (comes off after the
+/// two-phone online pass, roadmap R1).
+class _PreviewTag extends StatelessWidget {
+  const _PreviewTag();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF1C9),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Text(
+        'PREVIEW',
+        style: TextStyle(
+          fontSize: 8.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+          color: AppColors.primaryDeep,
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Background: faint dice, tokens and stars drifting slowly upward.
+// ---------------------------------------------------------------------------
+
+/// One background piece. Position is a fraction of the screen; [speed] is
+/// px/s upward, [spin] rad/s.
+class _Piece {
+  final double fx, fy, size, rot0, spin, speed;
+  final int kind; // 0 die, 1 token, 2 star
+  final Color color;
+
+  const _Piece(this.fx, this.fy, this.size, this.rot0, this.spin, this.speed,
+      this.kind, this.color);
+}
+
+/// ~32 pieces on a jittered 4×8 grid, the same every launch.
+final List<_Piece> _pieces = () {
+  final rng = math.Random(11);
+  const colors = [
+    AppColors.playerRed,
+    AppColors.playerGreen,
+    AppColors.playerAmber,
+    AppColors.playerBlue,
+    AppColors.primary,
+  ];
+  const cols = 4, rows = 8;
+  return [
+    for (var r = 0; r < rows; r++)
+      for (var c = 0; c < cols; c++)
+        _Piece(
+          (c + 0.5 + (rng.nextDouble() - 0.5) * 0.8) / cols,
+          (r + 0.5 + (rng.nextDouble() - 0.5) * 0.8) / rows,
+          16 + rng.nextDouble() * 18,
+          (rng.nextDouble() - 0.5) * 1.2,
+          (rng.nextDouble() - 0.5) * 0.4,
+          6 + rng.nextDouble() * 4,
+          rng.nextInt(3),
+          colors[rng.nextInt(colors.length)],
+        ),
+  ];
+}();
+
+/// The floating-pieces layer. One ticker feeds the elapsed time to a single
+/// painter (behind a RepaintBoundary, so the page above never repaints). The
+/// ticker stops by itself while a game is pushed on top (the Overlay mutes
+/// covered routes) and does not run at all with "reduce motion" on.
+class _FloatingPieces extends StatefulWidget {
+  /// Fade the pieces in over the first ~0.8 s (only with the opening
+  /// animation).
+  final bool fadeIn;
+
+  const _FloatingPieces({required this.fadeIn});
+
+  @override
+  State<_FloatingPieces> createState() => _FloatingPiecesState();
+}
+
+class _FloatingPiecesState extends State<_FloatingPieces>
+    with SingleTickerProviderStateMixin {
+  final ValueNotifier<double> _clock = ValueNotifier(0);
+  late final Ticker _ticker;
+  late final bool _fadeIn = widget.fadeIn;
+
+  /// Time already run before the ticker was last (re)started.
+  double _base = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((elapsed) {
+      _clock.value = _base + elapsed.inMicroseconds / 1e6;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still && _ticker.isActive) {
+      _ticker.stop();
+      _base = _clock.value;
+    } else if (!still && !_ticker.isActive) {
+      _base = _clock.value;
+      _ticker.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return RepaintBoundary(
+      child: CustomPaint(
+        key: const ValueKey('home-floating-pieces'),
+        painter: _FloatPainter(
+          clock: _clock,
+          dark: Theme.of(context).brightness == Brightness.dark,
+          fadeIn: _fadeIn && !still,
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatPainter extends CustomPainter {
+  final ValueNotifier<double> clock;
+  final bool dark;
+  final bool fadeIn;
+
+  _FloatPainter({required this.clock, required this.dark, required this.fadeIn})
+      : super(repaint: clock);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = clock.value;
+    final fade = fadeIn ? Curves.easeOut.transform(_seg(t, 0, 0.8)) : 1.0;
+    final alpha = (dark ? 0.16 : 0.13) * fade;
+    if (alpha <= 0) return;
+    final knockout =
+        (dark ? Colors.black : Colors.white).withValues(alpha: 0.5 * fade);
+    // Pieces leave at the top and come back in at the bottom; the 30 px
+    // margin keeps them fully off-screen while they jump.
+    final wrapH = size.height + 60;
+    final fill = Paint();
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final p in _pieces) {
+      final y = (p.fy * size.height - p.speed * t + 30) % wrapH - 30;
+      final color = p.color.withValues(alpha: alpha);
+      final s = p.size;
+      canvas.save();
+      canvas.translate(p.fx * size.width, y);
+      canvas.rotate(p.rot0 + p.spin * t);
+      switch (p.kind) {
+        case 0: // die outline with three pips
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset.zero, width: s, height: s),
+              Radius.circular(s * 0.22),
+            ),
+            outline..color = color,
+          );
+          fill.color = color;
+          for (final o in const [
+            Offset(-.25, -.25),
+            Offset(0, 0),
+            Offset(.25, .25),
+          ]) {
+            canvas.drawCircle(o * s, s * 0.08, fill);
+          }
+        case 1: // token with a star knocked out
+          canvas.drawCircle(Offset.zero, s * 0.45, fill..color = color);
+          _drawStar(canvas, s * 0.25, fill..color = knockout);
+        default:
+          _drawStar(canvas, s * 0.45, fill..color = color);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FloatPainter old) =>
+      old.dark != dark || old.fadeIn != fadeIn || old.clock != clock;
+}
+
+/// A five-point star centred on the origin.
+void _drawStar(Canvas canvas, double radius, Paint paint) {
+  final path = Path();
+  for (var i = 0; i < 10; i++) {
+    final r = i.isEven ? radius : radius * 0.42;
+    final a = -math.pi / 2 + i * math.pi / 5;
+    final x = math.cos(a) * r, y = math.sin(a) * r;
+    i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+  }
+  canvas.drawPath(path..close(), paint);
+}
+
+// ---------------------------------------------------------------------------
+// Logo die: drops in spinning (faces flicker), squashes, bounces, lands on 5.
+// ---------------------------------------------------------------------------
+class _LogoDie extends StatelessWidget {
+  final Animation<double> intro;
+
+  const _LogoDie({required this.intro});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 100,
+      height: 100,
+      child: AnimatedBuilder(
+        animation: intro,
+        builder: (context, _) => _frame(intro.value * _introSeconds),
+      ),
+    );
+  }
+
+  Widget _frame(double t) {
+    final u = _seg(t, 0.1, 1.0);
+    double y; // px; negative = above the resting spot
+    double sx = 1, sy = 1;
+    if (u < 0.5) {
+      final f = u / 0.5;
+      y = -170 * (1 - f * f); // falls under "gravity"
+    } else if (u < 0.75) {
+      final f = (u - 0.5) / 0.25;
+      y = -18 * math.sin(math.pi * f); // one bounce
+      if (f < 0.25) {
+        sy = 0.86 + 0.14 * (f / 0.25); // squash on landing
+        sx = 1.1 - 0.1 * (f / 0.25);
+      }
+    } else {
+      final f = (u - 0.75) / 0.25;
+      y = -5 * math.sin(math.pi * f); // tiny settle bounce
+    }
+    final angle = math.pow(1 - _clamp01(u / 0.75), 2) * 3 * math.pi;
+    final face = u < 0.62 ? ((u * 14).floor() % 6) + 1 : 5;
+    final opacity = _clamp01(u * 6);
+    // The ground shadow only matters while it falls; gone once it lands.
+    final shadowOpacity = opacity * 0.9 * (1 - _seg(t, 0.95, 0.3));
+    final shadowScale = 0.4 + 0.6 * (1 - (-y / 170));
+
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        if (shadowOpacity > 0)
+          Positioned(
+            bottom: 0,
+            child: Opacity(
+              opacity: shadowOpacity,
+              child: Container(
+                width: 64 * shadowScale,
+                height: 12 * shadowScale,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(40),
+                  gradient: const RadialGradient(
+                    colors: [Color(0x40000000), Color(0x00000000)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Transform.translate(
+          offset: Offset(0, y - 6),
+          child: Transform.rotate(
+            angle: angle,
+            child: Transform.scale(
+              scaleX: sx,
+              scaleY: sy,
+              child: Opacity(
+                opacity: opacity,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.primary, AppColors.primaryDeep],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: kSoftShadow,
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: CustomPaint(painter: _PipsPainter(face)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// White pips for die face [value] (1–6).
+class _PipsPainter extends CustomPainter {
+  final int value;
+
+  _PipsPainter(this.value);
+
+  static const _layouts = {
+    1: [Offset(.5, .5)],
+    2: [Offset(.12, .12), Offset(.88, .88)],
+    3: [Offset(.12, .12), Offset(.5, .5), Offset(.88, .88)],
+    4: [Offset(.12, .12), Offset(.88, .12), Offset(.12, .88), Offset(.88, .88)],
+    5: [
+      Offset(.12, .12),
+      Offset(.88, .12),
+      Offset(.5, .5),
+      Offset(.12, .88),
+      Offset(.88, .88),
+    ],
+    6: [
+      Offset(.12, .12),
+      Offset(.88, .12),
+      Offset(.12, .5),
+      Offset(.88, .5),
+      Offset(.12, .88),
+      Offset(.88, .88),
+    ],
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pip = Paint()..color = Colors.white;
+    for (final o in _layouts[value]!) {
+      canvas.drawCircle(Offset(o.dx * size.width, o.dy * size.height), 5.5, pip);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PipsPainter old) => old.value != value;
 }
 
 /// A prominent card offering to continue the saved in-progress game. Tapping
@@ -213,7 +749,10 @@ class _ResumeCard extends StatelessWidget {
       onTap: onResume,
       child: Container(
         decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.12),
+          // Tint over a solid surface, so the floating pieces don't show
+          // through.
+          color: Color.alphaBlend(
+              accent.withValues(alpha: 0.12), palette.surface),
           borderRadius: AppRadii.cardRadius,
           border: Border.all(color: accent.withValues(alpha: 0.4)),
           boxShadow: kSoftShadow,
@@ -271,159 +810,17 @@ class _ResumeCard extends StatelessWidget {
   }
 }
 
-/// Entry to online play. Deliberately lighter than the two game cards — it's
-/// a way to play them, not a third game — and tagged "Preview" while the
-/// cross-device turn sync is still being built.
-class _OnlineCard extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _OnlineCard({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    const accent = AppColors.playerBlue;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.10),
-          borderRadius: AppRadii.cardRadius,
-          border: Border.all(color: accent.withValues(alpha: 0.35)),
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-        child: Row(
-          children: [
-            const Icon(Icons.public_rounded, color: accent, size: 26),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Play online',
-                        style: AppTextStyles.title
-                            .copyWith(fontSize: 16, color: palette.ink),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.playerAmber.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          'PREVIEW',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                            color: AppColors.primaryDeep,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Create a room and share the code',
-                    style: AppTextStyles.body
-                        .copyWith(fontSize: 13, color: palette.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// App title lockup: a little stack of dice pips + wordmark.
-class _Brand extends StatelessWidget {
-  const _Brand();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppColors.primary, AppColors.primaryDeep],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: kSoftShadow,
-          ),
-          child: const _DiePips(),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Board Games',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Grab a friend and roll the dice',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ],
-    );
-  }
-}
-
-/// The classic five-pip die face, drawn as white dots.
-class _DiePips extends StatelessWidget {
-  const _DiePips();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget pip() => Container(
-          width: 11,
-          height: 11,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [pip(), pip()],
-          ),
-          Center(child: pip()),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [pip(), pip()],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A tactile, tappable card for one game.
+/// A tactile, tappable card: tinted picture tile, title + subtitle, and a
+/// round play button. All three home choices (Ludo, S&L, online) use it.
 class _GameCard extends StatefulWidget {
   final String title;
   final String subtitle;
   final Color accent;
   final Widget motif;
+
+  /// Optional pill (e.g. PREVIEW) at the bottom of the picture tile, so the
+  /// title never has to share its line with it.
+  final Widget? tag;
   final VoidCallback onTap;
 
   const _GameCard({
@@ -432,6 +829,7 @@ class _GameCard extends StatefulWidget {
     required this.accent,
     required this.motif,
     required this.onTap,
+    this.tag,
   });
 
   @override
@@ -469,7 +867,14 @@ class _GameCardState extends State<_GameCard> {
                     left: Radius.circular(AppRadii.card),
                   ),
                 ),
-                child: Center(child: widget.motif),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    widget.motif,
+                    if (widget.tag != null)
+                      Positioned(bottom: 8, child: widget.tag!),
+                  ],
+                ),
               ),
               Expanded(
                 child: Padding(

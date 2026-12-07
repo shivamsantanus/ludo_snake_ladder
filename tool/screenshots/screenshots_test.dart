@@ -301,9 +301,16 @@ void main() {
       settleMs: 500,
       build: (t, mode) async => SplashScreen(settings: _settings(mode)));
 
-  shot('02_home', build: (t, mode) async => HomeScreen(settings: _settings(mode)));
+  // Home plays a ~2.2 s opening animation on its first show; settle past it.
+  // Reset the once-per-launch flag so every shot sees the same settled page.
+  shot('02_home',
+      settleMs: 2500,
+      build: (t, mode) async {
+        HomeScreen.debugResetIntro();
+        return HomeScreen(settings: _settings(mode));
+      });
 
-  shot('03_home_resume_card', build: (t, mode) async {
+  shot('03_home_resume_card', settleMs: 2500, build: (t, mode) async {
     await _prefs({'saved_game_v1': _savedLudoJson()});
     return HomeScreen(settings: _settings(mode));
   });

@@ -205,29 +205,17 @@ rewrite. See the "Customization" and "Economy" chunks.
       is made, judge the toss height (the die flies ~1 die-height above its
       card, over the board edge for bottom cards), the 10 s timeouts, and the
       red player's last-seconds pulse.
-- [ ] **F13 — Home screen redesign (design APPROVED 2026-12-07 after the
-      user watched the animated demo).** Demo:
-      `screenshots/mockups/home/home_demo_{light,dark}.{mp4,gif}`, from
-      `tool/screenshots/mockup_home_anim_test.dart` (time-driven stand-in;
-      rebuild: `flutter test` on it, then `sh tool/screenshots/make_home_demo.sh`).
-      Build in `lib/screens/home_screen.dart`:
-      (a) **Background "scattered pieces":** paper gradient plus ~32 faint
-      dice outlines / tokens / stars (4 player colours + brand brown, alpha
-      ~0.13 light / 0.16 dark) on a jittered 4×8 grid, floating slowly
-      upward and turning, wrapping at the top (the demo's 14–26 px/s is
-      faster than the real app should be; aim ~6–10 px/s). One
-      `CustomPainter` driven by a single repeating controller.
-      (b) **Opening animation, once per app launch:** logo die drops in
-      spinning (~1 s, faces flicker, squash + bounce, lands on 5), title then
-      subtitle fade/slide up, "Choose a game", then the three cards slide up
-      staggered (~150 ms apart, easeOutBack), footer + settings last. Total
-      ≈2 s. Skip it when the system "reduce motion" setting is on and when
-      coming back from a game (only the first show).
-      (c) **One card style for all three buttons:** "Play online" becomes a
-      `_GameCard` like Ludo / S&L (blue tinted tile with the globe, title,
-      subtitle "Create a room, share the code", blue play button), solid
-      surface (today's card is see-through). PREVIEW tag sits on the tile,
-      under the globe, so the title stays on one line.
+- [x] **F13 — Home screen redesign.** DONE 2026-12-07 (182 tests, analyze
+      clean). In `lib/screens/home_screen.dart`: faint dice/tokens/stars
+      drifting up (6–10 px/s) behind the page, a once-per-launch ~2.2 s
+      opening animation (logo die drops and bounces onto 5, then title,
+      cards, footer; skipped with "reduce motion"), and "Play online" is now a
+      `_GameCard` like Ludo / S&L, with PREVIEW on its tile. Spec +
+      implementation notes: "Chunk: F13 Home screen redesign" in
+      `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, judge
+      the drift speed and the intro's feel, and check that home doesn't
+      noticeably drain the battery (it repaints every frame while open).
+
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
 Background for a fresh chat. Every finished chunk, with its design notes,
@@ -241,7 +229,8 @@ before re-deriving how something works.
   (`lib/games/snake_and_ladder/snake_ladder_game.dart`, seeded random board).
 - **Look & pages:** centralized theme `lib/theme/app_theme.dart` (`AppColors`,
   `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome; the
-  boards themselves are still light-painted). Home, player setup (Human/Bot
+  boards themselves are still light-painted). Home (floating-pieces
+  background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
   the bottom `GameDock`, Ludo has corner player cards since F12),
   results view with Rematch, Settings (`SettingsController`, persisted via
@@ -269,7 +258,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 178 passing, analyze clean (as of 2026-12-06, after F12).
+- **Tests:** 182 passing, analyze clean (as of 2026-12-07, after F13).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 

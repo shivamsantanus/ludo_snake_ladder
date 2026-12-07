@@ -1447,3 +1447,66 @@ Implementation notes:
   State, 10 s auto-roll, "Rolled a 6!"/"Again!" only after landing, bot
   "Thinking…". Screenshots 14–16 added (rolled six, timer running out, bot
   turn), matching `screenshots/mockups/final/*`.
+
+### Chunk: F13 Home screen redesign ✅ done + tested (2026-12-07)
+Approved spec (moved verbatim from the roadmap):
+
+- [ ] **F13 — Home screen redesign (design APPROVED 2026-12-07 after the
+      user watched the animated demo).** Demo:
+      `screenshots/mockups/home/home_demo_{light,dark}.{mp4,gif}`, from
+      `tool/screenshots/mockup_home_anim_test.dart` (time-driven stand-in;
+      rebuild: `flutter test` on it, then `sh tool/screenshots/make_home_demo.sh`).
+      Build in `lib/screens/home_screen.dart`:
+      (a) **Background "scattered pieces":** paper gradient plus ~32 faint
+      dice outlines / tokens / stars (4 player colours + brand brown, alpha
+      ~0.13 light / 0.16 dark) on a jittered 4×8 grid, floating slowly
+      upward and turning, wrapping at the top (the demo's 14–26 px/s is
+      faster than the real app should be; aim ~6–10 px/s). One
+      `CustomPainter` driven by a single repeating controller.
+      (b) **Opening animation, once per app launch:** logo die drops in
+      spinning (~1 s, faces flicker, squash + bounce, lands on 5), title then
+      subtitle fade/slide up, "Choose a game", then the three cards slide up
+      staggered (~150 ms apart, easeOutBack), footer + settings last. Total
+      ≈2 s. Skip it when the system "reduce motion" setting is on and when
+      coming back from a game (only the first show).
+      (c) **One card style for all three buttons:** "Play online" becomes a
+      `_GameCard` like Ludo / S&L (blue tinted tile with the globe, title,
+      subtitle "Create a room, share the code", blue play button), solid
+      surface (today's card is see-through). PREVIEW tag sits on the tile,
+      under the globe, so the title stays on one line.
+
+Implementation notes (2026-12-07):
+- All in `lib/screens/home_screen.dart`. The timeline follows the demo
+  (`tool/screenshots/mockup_home_anim_test.dart`): die 0.1–1.1 s, title 0.75,
+  subtitle 0.9, Resume card (if any) 1.0, "Choose a game" 1.05, cards 1.15 /
+  1.3 / 1.45 (+0.55 s each, easeOutBack, rise 48 px), settings 1.6, footer
+  1.7–2.2 s. One `AnimationController` (`_intro`, 2.2 s); each piece is an
+  `_IntroStep` (start/duration in seconds), which returns its child bare once
+  done, so the page at rest has no Opacity wrappers.
+- Once per launch: static `HomeScreen._introPlayed`, decided in
+  `didChangeDependencies` (it needs `MediaQuery.disableAnimationsOf`). With
+  reduce motion, or on any later HomeScreen, `_intro` jumps to 1. Coming back
+  from a game keeps the same State, so it never replays. Tests reset it with
+  `HomeScreen.debugResetIntro()`.
+- Background: `_FloatingPieces`, a `Ticker` (not a repeating controller:
+  each piece's wrap period differs, so a looping controller would jump)
+  feeding elapsed seconds through a `ValueNotifier` used as the painter's
+  `repaint`, behind a `RepaintBoundary` so the page above doesn't repaint.
+  Covered routes mute it (Overlay TickerMode), so it pauses during a game.
+  Reduce motion: ticker stopped, pieces drawn still. 32 pieces, seeded
+  `Random(11)`, jittered 4×8 grid in screen fractions; 6–10 px/s, spin
+  ±0.2 rad/s (the demo used 14–26 px/s, ±0.25); player colours from
+  `AppColors` + brand brown; alpha 0.13 light / 0.16 dark; they fade in over
+  0.8 s only when the intro plays.
+- Cards: `_OnlineCard` removed; `_GameCard` gained an optional `tag` drawn at
+  the bottom of the picture tile (`_PreviewTag`, the pale-yellow pill from the
+  demo). The Resume card's tint now sits over a solid `surface`
+  (`Color.alphaBlend`), so the floating pieces don't show through it either.
+- Gotcha: home never settles now (the background ticks forever), so
+  `pumpAndSettle` on a live HomeScreen hangs. `widget_test.dart` pumps fixed
+  durations instead; use reduce motion (`disableAnimations: true`) when a
+  test needs to settle. The screenshot harness settles home shots 2.5 s.
+- Tests: `test/home_screen_test.dart` (4): one card style + PREVIEW on the
+  tile, intro plays once then the page is at rest, reduce motion (no intro,
+  page settles), background keeps scheduling frames. Screenshots 02/03
+  regenerated and match the demo's end frame.

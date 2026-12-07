@@ -15,10 +15,12 @@ void main() {
     expect(find.text('Board Games'), findsOneWidget);
 
     // Let the entrance animation finish (900ms) and fire the delayed hand-off
-    // timer (450ms), then settle the fade transition into the home screen.
+    // timer (450ms), then run the fade into home and its opening animation.
+    // (No pumpAndSettle: home's floating background never settles.)
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 3));
 
     expect(find.text('Ludo'), findsOneWidget);
     expect(find.text('Snakes & Ladders'), findsOneWidget);
