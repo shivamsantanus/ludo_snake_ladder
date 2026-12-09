@@ -33,11 +33,14 @@ class LudoSnakeLadderApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
+        final board = settings.boardTheme;
         return MaterialApp(
           title: 'Ludo & Snakes and Ladders',
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
+          theme: AppTheme.build(Brightness.light,
+              skin: board.skinFor(Brightness.light)),
+          darkTheme: AppTheme.build(Brightness.dark,
+              skin: board.skinFor(Brightness.dark)),
           themeMode: settings.themeMode,
           home: SplashScreen(settings: settings),
         );

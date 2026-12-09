@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../theme/board_skin.dart';
 import 'ludo_game.dart';
 import 'ludo_models.dart';
 
@@ -235,6 +236,7 @@ class _LudoBoardState extends State<LudoBoard>
           }
 
           const radius = BorderRadius.all(Radius.circular(_radius));
+          final skin = context.boardSkin;
           return SizedBox(
             width: side,
             height: side,
@@ -244,15 +246,15 @@ class _LudoBoardState extends State<LudoBoard>
               clipBehavior: Clip.none,
               children: [
                 // Clean frame: soft drop shadow under the rounded board.
-                const Positioned.fill(
+                Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: radius,
                       boxShadow: [
                         BoxShadow(
-                          color: Color(0x2E3A342B),
+                          color: skin.ludoShadow,
                           blurRadius: 22,
-                          offset: Offset(0, 8),
+                          offset: const Offset(0, 8),
                         ),
                       ],
                     ),
@@ -271,6 +273,7 @@ class _LudoBoardState extends State<LudoBoard>
                       builder: (context, _) => CustomPaint(
                         size: Size(side, side),
                         painter: _BoardPainter(
+                          skin: skin,
                           activeColor: widget.activeColor,
                           pulse: Curves.easeInOut.transform(_pulse.value),
                         ),
@@ -279,13 +282,13 @@ class _LudoBoardState extends State<LudoBoard>
                   ),
                 ),
                 // Hairline edge, over the paint, under the tokens.
-                const Positioned.fill(
+                Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: radius,
                         border: Border.fromBorderSide(
-                          BorderSide(color: Color(0x22000000)),
+                          BorderSide(color: skin.ludoEdge),
                         ),
                       ),
                     ),
@@ -571,25 +574,24 @@ class _LandingRingPainter extends CustomPainter {
       old.hover != hover;
 }
 
-/// Paints the static board (everything but the tokens) in the F12 vivid look:
-/// white track with warm grid lines, solid home lanes deepening toward the
-/// centre, solid start squares with an arrow, tinted safe squares with a star,
-/// colour yards with a white inner box, and a gold-starred centre.
+/// Paints the static board (everything but the tokens) in the F12 layout:
+/// a track with grid lines, solid home lanes deepening toward the centre, solid
+/// start squares with an arrow, tinted safe squares with a star, colour yards
+/// with an inner box, and a starred centre medallion. Every colour comes from
+/// the active [BoardSkin] (classic = the F12 vivid look).
 class _BoardPainter extends CustomPainter {
+  final BoardSkin skin;
   final LudoColor? activeColor;
 
   /// 0..1, the active yard ring's breathing (thickness + halo).
   final double pulse;
 
-  _BoardPainter({this.activeColor, this.pulse = 0});
+  _BoardPainter({required this.skin, this.activeColor, this.pulse = 0});
 
   static const int grid = LudoBoard._grid;
 
-  static const Color _line = Color(0xFFDCD3C1);
-  static const Color _safeFill = Color(0xFFF1EADB);
-  static const Color _safeStar = Color(0xFFB3A68C);
-  static const Color _gold = Color(0xFFF2B705);
-  static const Color _goldRing = Color(0xFFE0B13A);
+  /// A player's colour as this skin paints it on the board.
+  Color _player(LudoColor c) => skin.tonePlayer(c.color);
 
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
   static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
@@ -611,14 +613,14 @@ class _BoardPainter extends CustomPainter {
     void fill(List<int> rc, Color color) =>
         canvas.drawRect(rect(rc), Paint()..color = color);
 
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    canvas.drawRect(Offset.zero & size, Paint()..color = skin.ludoTrack);
 
     // Home lanes: solid colour, deepening toward the centre. (The last lane
     // cell sits under the centre triangles, which paint over it.)
     for (final color in LudoColor.values) {
       final lane = LudoBoard._homeStretch[color]!;
       for (var i = 0; i < lane.length; i++) {
-        fill(lane[i], _deep(color.color, math.min(i, 4) / 4 * 0.18));
+        fill(lane[i], _deep(_player(color), math.min(i, 4) / 4 * 0.18));
       }
     }
 
@@ -626,21 +628,21 @@ class _BoardPainter extends CustomPainter {
     for (final idx in safeCells) {
       if (idx % 13 == 0) continue; // start cells handled below
       final rc = LudoBoard._sharedPath[idx];
-      fill(rc, _safeFill);
-      _drawStar(canvas, rect(rc).center, cell * 0.36, _safeStar);
+      fill(rc, skin.ludoSafeFill);
+      _drawStar(canvas, rect(rc).center, cell * 0.36, skin.ludoSafeStar);
     }
 
     // Start squares: solid colour with a white directional arrow.
     for (final color in LudoColor.values) {
       final rc = LudoBoard._sharedPath[color.startIndex];
-      fill(rc, color.color);
-      _drawArrow(
-          canvas, rect(rc).center, cell * 0.3, _startDir[color]!, Colors.white);
+      fill(rc, _player(color));
+      _drawArrow(canvas, rect(rc).center, cell * 0.3, _startDir[color]!,
+          skin.ludoArrow);
     }
 
     // Grid lines over the fills: every track and lane cell.
     final line = Paint()
-      ..color = _line
+      ..color = skin.ludoLine
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (final rc in LudoBoard._sharedPath) {
@@ -662,7 +664,7 @@ class _BoardPainter extends CustomPainter {
 
   void _paintYard(
       Canvas canvas, double cell, LudoColor color, int row0, int col0) {
-    final base = color.color;
+    final base = _player(color);
     final outer = Rect.fromLTWH(col0 * cell, row0 * cell, 6 * cell, 6 * cell);
     canvas.drawRect(
       outer,
@@ -683,7 +685,7 @@ class _BoardPainter extends CustomPainter {
       inner.shift(Offset(0, cell * 0.08)),
       Paint()..color = _deep(base, 0.4).withValues(alpha: 0.45),
     );
-    canvas.drawRRect(inner, Paint()..color = Colors.white);
+    canvas.drawRRect(inner, Paint()..color = skin.ludoYardBox);
 
     // Whose turn: a thick ring in the player's own deep colour hugging the
     // inner box, plus a light halo, both breathing gently with [pulse]. No
@@ -729,7 +731,7 @@ class _BoardPainter extends CustomPainter {
         ..lineTo(b.dx, b.dy)
         ..lineTo(c.dx, c.dy)
         ..close();
-      final base = color.color;
+      final base = _player(color);
       canvas.drawPath(
         path,
         Paint()
@@ -746,16 +748,16 @@ class _BoardPainter extends CustomPainter {
     tri(Offset(x0, y1), Offset(x1, y1), LudoColor.blue); // bottom
 
     // A white medallion with a gold rim and star at the very centre — the goal.
-    canvas.drawCircle(c, cell * 0.62, Paint()..color = Colors.white);
+    canvas.drawCircle(c, cell * 0.62, Paint()..color = skin.ludoMedallion);
     canvas.drawCircle(
       c,
       cell * 0.62,
       Paint()
-        ..color = _goldRing
+        ..color = skin.ludoMedallionRing
         ..style = PaintingStyle.stroke
         ..strokeWidth = cell * 0.08,
     );
-    _drawStar(canvas, c, cell * 0.42, _gold);
+    _drawStar(canvas, c, cell * 0.42, skin.ludoMedallionStar);
   }
 
   /// Fills a five-pointed star centred on [center] with outer radius [radius].
@@ -800,5 +802,7 @@ class _BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BoardPainter oldDelegate) =>
-      oldDelegate.pulse != pulse || oldDelegate.activeColor != activeColor;
+      oldDelegate.pulse != pulse ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.skin != skin;
 }

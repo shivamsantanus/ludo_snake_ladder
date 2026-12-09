@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/player.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/board_skin.dart';
 import 'snake_ladder_board.dart';
 
 /// The 10x10 Snakes & Ladders board: a numbered boustrophedon grid with the
@@ -113,7 +114,8 @@ class SnakeLadderBoardView extends StatelessWidget {
                 RepaintBoundary(
                   child: CustomPaint(
                     size: Size(side, side),
-                    painter: _BoardPainter(snakes, ladders),
+                    painter:
+                        _BoardPainter(snakes, ladders, context.boardSkin),
                   ),
                 ),
                 ...tokens,
@@ -260,24 +262,14 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Paints the static board: cells, ladders, snakes, numbers. Every colour
+/// comes from the active [BoardSkin].
 class _BoardPainter extends CustomPainter {
   final Map<int, int> snakes;
   final Map<int, int> ladders;
+  final BoardSkin skin;
 
-  _BoardPainter(this.snakes, this.ladders);
-
-  static const _cellLight = Color(0xFFFDFBF4);
-  static const _cellDark = Color(0xFFEFEADB);
-  static const _ladderRail = Color(0xFF8D6E63);
-  static const _ladderRung = Color(0xFFBCAAA4);
-  static const _snakeColors = [
-    Color(0xFF43A047),
-    Color(0xFF00897B),
-    Color(0xFF8E24AA),
-    Color(0xFFF4511E),
-    Color(0xFF3949AB),
-    Color(0xFFD81B60),
-  ];
+  _BoardPainter(this.snakes, this.ladders, this.skin);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -300,7 +292,7 @@ class _BoardPainter extends CustomPainter {
         _center(e.key, cell), // head (higher cell)
         _center(e.value, cell), // tail (lower cell)
         cell,
-        _snakeColors[i % _snakeColors.length],
+        skin.snlSnakes[i % skin.snlSnakes.length],
       );
     }
 
@@ -312,7 +304,7 @@ class _BoardPainter extends CustomPainter {
 
   void _paintCellBackgrounds(Canvas canvas, double cell) {
     final border = Paint()
-      ..color = Colors.grey.shade300
+      ..color = skin.snlCellLine
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (var number = 1; number <= boardSize; number++) {
@@ -321,18 +313,18 @@ class _BoardPainter extends CustomPainter {
       final row = (c.dy - 0.5).round();
       final rect = Rect.fromLTWH(col * cell, row * cell, cell, cell);
 
-      Color fill = (row + col).isEven ? _cellLight : _cellDark;
-      if (number == 1) fill = const Color(0xFFCDECCB); // START
-      if (number == boardSize) fill = const Color(0xFFFCE7A1); // FINISH
+      Color fill = (row + col).isEven ? skin.snlCellLight : skin.snlCellDark;
+      if (number == 1) fill = skin.snlStartFill;
+      if (number == boardSize) fill = skin.snlFinishFill;
       canvas.drawRect(rect, Paint()..color = fill);
       canvas.drawRect(rect, border);
 
       if (number == 1) {
         _drawText(canvas, 'START', Offset(rect.left + cell * 0.1, rect.bottom - cell * 0.3),
-            cell * 0.13, const Color(0xFF2E7D32), bold: true);
+            cell * 0.13, skin.snlStartText, bold: true);
       } else if (number == boardSize) {
         _drawText(canvas, 'FINISH', Offset(rect.left + cell * 0.08, rect.bottom - cell * 0.3),
-            cell * 0.13, const Color(0xFF9A7D00), bold: true);
+            cell * 0.13, skin.snlFinishText, bold: true);
       }
     }
   }
@@ -345,7 +337,7 @@ class _BoardPainter extends CustomPainter {
       final col = (c.dx - 0.5).round();
       final row = (c.dy - 0.5).round();
       final at = Offset(col * cell + cell * 0.08, row * cell + cell * 0.06);
-      _drawText(canvas, '$number', at, cell * 0.16, Colors.black87,
+      _drawText(canvas, '$number', at, cell * 0.16, skin.snlNumber,
           halo: true);
     }
   }
@@ -365,7 +357,7 @@ class _BoardPainter extends CustomPainter {
             foreground: Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = fontSize * 0.35
-              ..color = Colors.white.withValues(alpha: 0.9),
+              ..color = skin.snlNumberHalo,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -395,17 +387,17 @@ class _BoardPainter extends CustomPainter {
     final gap = cell * 0.24;
 
     final shadow = Paint()
-      ..color = Colors.black.withValues(alpha: 0.15)
+      ..color = skin.snlLadderShadow
       ..strokeWidth = cell * 0.07
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     final rail = Paint()
-      ..color = _ladderRail
+      ..color = skin.snlLadderRail
       ..strokeWidth = cell * 0.055
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     final rung = Paint()
-      ..color = _ladderRung
+      ..color = skin.snlLadderRung
       ..strokeWidth = cell * 0.04
       ..strokeCap = StrokeCap.round;
 
@@ -550,5 +542,6 @@ class _BoardPainter extends CustomPainter {
       // New match → new map instances → repaint. Same match reuses the same
       // maps, so the static board isn't needlessly repainted.
       !identical(oldDelegate.snakes, snakes) ||
-      !identical(oldDelegate.ladders, ladders);
+      !identical(oldDelegate.ladders, ladders) ||
+      oldDelegate.skin != skin;
 }

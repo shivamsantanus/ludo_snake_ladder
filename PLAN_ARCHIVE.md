@@ -1510,3 +1510,64 @@ Implementation notes (2026-12-07):
   tile, intro plays once then the page is at rest, reduce motion (no intro,
   page settles), background keeps scheduling frames. Screenshots 02/03
   regenerated and match the demo's end frame.
+
+### Chunk: F1 Themes part 1 — theme system + board skins ✅ done + tested (2026-12-09)
+- **How it was decided:** the board colours were first moved onto a
+  `BoardSkin` whose `classic` values copy the old painters exactly. All 58
+  `tool/screenshots` PNGs were pixel-identical before and after, so the
+  refactor changed nothing. Then six candidate skins were rendered on the
+  real game screens (`tool/screenshots/mockup_board_skins_test.dart` +
+  `make_skin_sheets.py`). The user picked: Classic switches to Classic Night in
+  dark mode (one catalog item, not a separate skin); all four extras ship
+  (Wood, Neon, Candy, Ocean); a skin reaches board + table (option "board +
+  table", not "board only" and not "full chrome").
+- **Code map:**
+  - `lib/theme/board_skin.dart`: `BoardSkin` `ThemeExtension`. Ludo fields
+    (`ludoTrack/Line/SafeFill/SafeStar/YardBox/Arrow/Medallion*/Shadow/Edge`),
+    S&L fields (`snl*`, incl. `snlSnakes` list), the table (`tableTop/Bottom`,
+    null = the app palette), `chrome` (a forced light/dark look for the game
+    screens, null = follow the app), and `playerToneTarget/Amount`.
+    `tonePlayer()` shifts the player colours on the board's FILLS only
+    (yards, lanes, start squares, centre). Tokens and the player cards keep
+    the true player colours. `lerp` swaps the whole skin at t=0.5 (no
+    blending). Statics: `classic`, `classicNight`, `wood`, `neon`, `candy`,
+    `ocean`. `context.boardSkin` falls back to classic when the theme has
+    none (bare test `MaterialApp`s).
+  - `lib/cosmetics/cosmetic_catalog.dart`: `CosmeticType` (board / token /
+    dice / highlight), `CosmeticUnlock` (free / coins / ad), `CosmeticItem {id,
+    type, name, unlock, price}`, `BoardThemeItem {skin, darkSkin, skinFor()}`,
+    `CosmeticCatalog.boards` / `all` / `board(id)` (unknown → classic) /
+    `hasBoard`. All items are free with price 0.
+  - `lib/cosmetics/board_theme_preview.dart`: `BoardThemePreview(skin:)`, a
+    mini Ludo board on the skin's table, used by the picker. F11's shop can
+    reuse it.
+  - `AppTheme.build(brightness, {skin})` (the `light` / `dark` getters remain
+    for classic). `main.dart` builds `theme` / `darkTheme` from
+    `settings.boardTheme.skinFor(...)`.
+  - `SkinChrome` (in `app_theme.dart`): when the skin's `chrome` differs from
+    the app's brightness, it wraps its child in `AppTheme.build(chrome)`. Both
+    game screens' `build` is `SkinChrome(child: Builder(builder:
+    _buildScreen))`, so everything inside sees the forced look. Dialogs pushed
+    from the screen (Leave the game?) use the app theme, not the skin's.
+  - `PaperBackground(table: true)` on both game screens uses the skin's table
+    colours.
+  - `SettingsController`: `boardThemeKey = 'settings.boardTheme'`,
+    `boardThemeId`, `boardTheme`, `setBoardThemeId` (unknown ids ignored); a
+    stale saved id loads as classic.
+  - Settings: a "Board theme" section (between Appearance and Sound), a
+    3-per-row grid of `BoardThemePreview` tiles keyed `board-theme-<id>`.
+    Each tile shows the skin for the current mode.
+- **Tests:** `test/board_theme_test.dart` (11 tests: catalog integrity +
+  fallback, Classic→Night, settings equip/ignore/persist/stale id, app theme
+  carries the skin per mode, Settings picker equips, Ludo + Neon forces dark,
+  Classic follows the app, S&L + Wood stays light in dark mode).
+  `settings_test` and `ad_consent_test` now scroll, because the new section
+  pushes Sound/Privacy below the 800x600 test viewport (the privacy "hidden"
+  test scrolls to the bottom so it can't pass just because the row is off
+  screen).
+- **Gotcha:** adding a section to Settings moves later rows off the default
+  test viewport, and `ListView` doesn't build them. Use `scrollUntilVisible`.
+- **Not done / open:** no device check yet. On Neon, the app bar, banner slot
+  and S&L dock keep the app's brown dark palette over the navy table (the user
+  accepted it; the fix would be a per-skin `AppPalette`). Token styles,
+  highlights and dice are F2/F10.

@@ -38,8 +38,11 @@ void main() {
     ));
 
     expect(find.text('Appearance'), findsOneWidget);
+    // Below the board-theme picker: scroll to it (the list builds lazily).
+    await tester.scrollUntilVisible(find.text('Sound effects'), 200);
     expect(find.text('Sound effects'), findsOneWidget);
 
+    await tester.scrollUntilVisible(find.text('Dark'), -200);
     await tester.tap(find.text('Dark'));
     await tester.pump();
 

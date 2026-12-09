@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// App-wide user preferences: theme mode plus sound/haptics toggles.
+import '../cosmetics/cosmetic_catalog.dart';
+
+/// App-wide user preferences: theme mode, the equipped board theme (a
+/// [CosmeticCatalog] id), and the sound/haptics toggles.
 ///
 /// Two ways to build one:
 ///  - [SettingsController.load] reads the saved values from
@@ -16,10 +19,12 @@ class SettingsController extends ChangeNotifier {
   static const themeModeKey = 'settings.themeMode';
   static const soundKey = 'settings.sound';
   static const hapticsKey = 'settings.haptics';
+  static const boardThemeKey = 'settings.boardTheme';
 
   ThemeMode _themeMode;
   bool _soundEnabled;
   bool _hapticsEnabled;
+  String _boardThemeId;
   final bool _persist;
 
   /// In-memory settings with the given starting values. Nothing is saved.
@@ -27,12 +32,16 @@ class SettingsController extends ChangeNotifier {
     ThemeMode themeMode = ThemeMode.system,
     bool soundEnabled = true,
     bool hapticsEnabled = true,
-  }) : this._(themeMode, soundEnabled, hapticsEnabled, persist: false);
+    String boardThemeId = CosmeticCatalog.defaultBoardId,
+  }) : this._(themeMode, soundEnabled, hapticsEnabled,
+            CosmeticCatalog.board(boardThemeId).id,
+            persist: false);
 
   SettingsController._(
     this._themeMode,
     this._soundEnabled,
-    this._hapticsEnabled, {
+    this._hapticsEnabled,
+    this._boardThemeId, {
     required bool persist,
   }) : _persist = persist;
 
@@ -42,15 +51,19 @@ class SettingsController extends ChangeNotifier {
     var themeMode = ThemeMode.system;
     var sound = true;
     var haptics = true;
+    var boardTheme = CosmeticCatalog.defaultBoardId;
     try {
       final prefs = await SharedPreferences.getInstance();
       themeMode = _themeModeFromName(prefs.getString(themeModeKey));
       sound = prefs.getBool(soundKey) ?? true;
       haptics = prefs.getBool(hapticsKey) ?? true;
+      // An unknown or removed id falls back to the default theme.
+      boardTheme = CosmeticCatalog.board(prefs.getString(boardThemeKey)).id;
     } catch (e) {
       debugPrint('SettingsController.load failed (using defaults): $e');
     }
-    return SettingsController._(themeMode, sound, haptics, persist: true);
+    return SettingsController._(themeMode, sound, haptics, boardTheme,
+        persist: true);
   }
 
   static ThemeMode _themeModeFromName(String? name) {
@@ -64,11 +77,25 @@ class SettingsController extends ChangeNotifier {
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
 
+  /// The equipped board theme's catalog id (always a known id).
+  String get boardThemeId => _boardThemeId;
+
+  /// The equipped board theme.
+  BoardThemeItem get boardTheme => CosmeticCatalog.board(_boardThemeId);
+
   void setThemeMode(ThemeMode mode) {
     if (mode == _themeMode) return;
     _themeMode = mode;
     notifyListeners();
     _save((prefs) => prefs.setString(themeModeKey, mode.name));
+  }
+
+  /// Equips the board theme [id]. Ids not in the catalog are ignored.
+  void setBoardThemeId(String id) {
+    if (id == _boardThemeId || !CosmeticCatalog.hasBoard(id)) return;
+    _boardThemeId = id;
+    notifyListeners();
+    _save((prefs) => prefs.setString(boardThemeKey, id));
   }
 
   void setSoundEnabled(bool value) {

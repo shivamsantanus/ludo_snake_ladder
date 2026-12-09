@@ -141,18 +141,33 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
 in that order. Each is still one chat. Build F1/F2/F10 so every skin is a
 catalog item with an `id` from day one, which lets F11 lock them without a
 rewrite. See the "Customization" and "Economy" chunks.
-- [ ] **F1 — Themes, part 1: theme system + board skins.** Persisted theme
-      choice (R3a done: add a key in `SettingsController`), `AppPalette` set, Settings picker, both boards
-      reading colours from the theme (this also closes the "dark board" gap).
-      Register each board theme in the cosmetic catalog (all unlocked for now).
-      See the "Customization" chunk.
+- [x] **F1 — Themes, part 1: theme system + board skins.** DONE 2026-12-09
+      (193 tests, analyze clean). Every board colour is now on a `BoardSkin`
+      (`lib/theme/board_skin.dart`, a `ThemeExtension`, read with
+      `context.boardSkin`). Five board themes in the new
+      `lib/cosmetics/cosmetic_catalog.dart`, all free: **Classic** (switches
+      to Classic Night in dark mode, which closes the dark-board gap), **Wood**,
+      **Neon**, **Candy**, **Ocean**. They were picked by the user from
+      mockups. A skin recolours the board and the game screens' table, and can
+      force the game screen light or dark (`BoardSkin.chrome` via
+      `SkinChrome`). Neon is always dark; Wood, Candy and Ocean are always
+      light. The choice is saved as an id (`settings.boardTheme`), and the
+      picker is a "Board theme" grid of mini boards in Settings. Details:
+      "Chunk: F1 Themes part 1" in `PLAN_ARCHIVE.md`. NOT yet checked on a
+      phone: next device build, look at each skin in a real game. Known rough
+      edge (the user accepted it): on Neon the app bar, ad slot and S&L dice
+      tray keep the app's brown dark colours over a navy table.
 - [ ] **F2 — Themes, part 2: token styles + highlight animations.** A
       `tokenStyle` pref. Per-theme "ready to move" highlight: Lift (current
       since F12) / dashed spinner / pulsing glow / sweeping arc / ping /
       pointer. Only Lift is in `lib/` now; the dashed painter is in git history
       before F12 and every alternate is drawn in
       `tool/screenshots/mockup_ludo_redesign_test.dart` (`_MarkPainter`).
-      Token styles go in the catalog too.
+      Token styles go in the catalog too. Since F1: add `CosmeticItem`
+      subclasses beside `BoardThemeItem` in `cosmetic_catalog.dart`, a
+      settings id key like `settings.boardTheme`, and a picker section like
+      `_BoardThemePicker` in Settings. Whether a board theme should pick a
+      default highlight is open (the user treats highlights as per-theme).
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
@@ -228,8 +243,9 @@ before re-deriving how something works.
   capture or getting a token home also grants an extra roll); Snakes & Ladders
   (`lib/games/snake_and_ladder/snake_ladder_game.dart`, seeded random board).
 - **Look & pages:** centralized theme `lib/theme/app_theme.dart` (`AppColors`,
-  `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome; the
-  boards themselves are still light-painted). Home (floating-pieces
+  `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome).
+  Board themes (F1): `BoardSkin` (`context.boardSkin`) + the cosmetic catalog
+  (`lib/cosmetics/`), picked in Settings, saved by id. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
   the bottom `GameDock`, Ludo has corner player cards since F12),
@@ -258,7 +274,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 182 passing, analyze clean (as of 2026-12-07, after F13).
+- **Tests:** 193 passing, analyze clean (as of 2026-12-09, after F1).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -312,6 +328,14 @@ needing state from any other chunk. Work through them in any order.
     get it.
   - "Ready to move" highlight per theme: dashed spinner (current) / pulsing
     glow / bobbing / sweeping arc (user's call, 2026-07).
+- **F1 DONE (2026-12-09):** the catalog exists with five free board themes;
+  see "Chunk: F1 Themes part 1" in `PLAN_ARCHIVE.md`. Two changes from the
+  sketch below: (1) there is no `previewBuilder` on `CosmeticItem`, since the
+  catalog stays plain data and `BoardThemePreview(skin:)` draws a board tile
+  from the skin itself (F2/F10 can add their own preview widgets); (2) there is
+  no `AppPalette` set: a board theme recolours the board and the game screens'
+  table, and may force those screens light or dark (`BoardSkin.chrome`), while
+  the rest of the app follows the light/dark setting.
 - **Catalog from day one (so the Economy chunk can lock items later):** a
   data-driven `lib/cosmetics/cosmetic_catalog.dart` with `CosmeticItem { id,
   type (board | token | dice | highlight), name, price, unlock (free | coins |
@@ -546,13 +570,12 @@ before release.
       yet. Test on Android emulator/real device going forward, not Chrome.
       Prefer cross-platform packages for new features (storage, haptics, etc.)
       so web/desktop stay viable later without rework.
-- [~] Dark mode: app CHROME now fully supports dark via `AppPalette`
+- [x] Dark mode: app CHROME supports dark via `AppPalette`
       (`ThemeExtension`) + `AppTheme.dark`, switchable in Settings (Phase 5).
-      REMAINING: the two game *boards* (`ludo_board.dart`,
-      `snake_ladder_board_view.dart`) are still hardcoded light-painted — they
-      render as a light board on the dark tabletop, which is acceptable but a
-      dedicated dark-board pass could deepen them. Also the in-play `TurnBanner`
-      / dice hint colours could be re-checked in dark.
+      DONE (F1, 2026-12-09): both boards paint from `BoardSkin`, and the
+      Classic theme switches to Classic Night (charcoal board) in dark mode.
+      Still worth a look on a phone: the in-play `TurnBanner` / dice hint
+      colours in dark.
 - [~] Polish/feel: sound effects + haptics on roll/move/capture/win; a settings
       screen; bot/AI opponents (online multiplayer is separately planned, see
       the "Online multiplayer" FUTURE chunk). SFX + haptics pipeline DONE for the
@@ -618,6 +641,11 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   on-device change). New standalone styles need it too, or they render as boxes.
 - Known gaps: emoji render as a box (no emoji font); ads never load, so the
   banner slot shows its placeholder.
+- Board themes (F1): `flutter test tool/screenshots/mockup_board_skins_test.dart`
+  then `python tool/screenshots/make_skin_sheets.py` renders every catalog
+  board theme on the real Ludo + S&L screens in light and dark mode, plus
+  `sheet_ludo.png` / `sheet_snakes.png`, in `screenshots/mockups/board_skins/`.
+  Use it to review a new skin before adding it.
 
 ## Conventions
 - This file is the single source of truth for what's next and what's in

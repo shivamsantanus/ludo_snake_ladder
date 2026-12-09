@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/board_skin.dart';
 
 /// A themed control panel that sits flush against the bottom of a game screen
 /// and houses the dice (or the end-of-game action). Rounded top corners, a warm
@@ -52,21 +53,33 @@ class PaperBackground extends StatelessWidget {
   /// and the player cards stand off the page.
   final bool deep;
 
-  const PaperBackground({super.key, required this.child, this.deep = false});
+  /// A game screen: use the board skin's tabletop colours when it has them.
+  final bool table;
+
+  const PaperBackground({
+    super.key,
+    required this.child,
+    this.deep = false,
+    this.table = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final skin = context.boardSkin;
+    final top = table ? skin.tableTop : null;
+    final bottom = table ? skin.tableBottom : null;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            palette.paper,
-            deep
-                ? Color.lerp(palette.paperDeep, AppColors.primary, 0.22)!
-                : palette.paperDeep,
+            top ?? palette.paper,
+            bottom ??
+                (deep
+                    ? Color.lerp(palette.paperDeep, AppColors.primary, 0.22)!
+                    : palette.paperDeep),
           ],
         ),
       ),

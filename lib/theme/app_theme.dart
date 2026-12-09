@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'board_skin.dart';
+
 /// Centralized design system for the app — "playful board-game" style.
 ///
 /// Everything visual (colours, text styles, button/card shapes) lives here so
@@ -162,15 +164,37 @@ const List<BoxShadow> kSoftShadow = [
   ),
 ];
 
+/// Gives a game screen its board skin's light/dark look ([BoardSkin.chrome]),
+/// whatever the app's own mode: Neon's screen is always dark, Wood's always
+/// light. A skin that follows the app (Classic) passes [child] through as is.
+class SkinChrome extends StatelessWidget {
+  final Widget child;
+
+  const SkinChrome({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final skin = theme.extension<BoardSkin>() ?? BoardSkin.classic;
+    final chrome = skin.chrome;
+    if (chrome == null || chrome == theme.brightness) return child;
+    return Theme(data: AppTheme.build(chrome, skin: skin), child: child);
+  }
+}
+
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get light =>
-      _build(Brightness.light, AppPalette.light);
+  static ThemeData get light => build(Brightness.light);
 
-  static ThemeData get dark => _build(Brightness.dark, AppPalette.dark);
+  static ThemeData get dark => build(Brightness.dark);
 
-  static ThemeData _build(Brightness brightness, AppPalette palette) {
+  /// The app theme for [brightness], carrying [skin] for the game boards
+  /// (read with `context.boardSkin`).
+  static ThemeData build(Brightness brightness,
+      {BoardSkin skin = BoardSkin.classic}) {
+    final palette =
+        brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
       brightness: brightness,
@@ -184,7 +208,7 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: palette.paper,
       textTheme: _textTheme(palette),
-      extensions: [palette],
+      extensions: [palette, skin],
     );
 
     return base.copyWith(

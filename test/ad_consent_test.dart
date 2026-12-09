@@ -164,6 +164,9 @@ void main() {
         (tester) async {
       AdsService.instance.consent = AdConsent(FakeConsentPlatform());
       await pumpSettings(tester);
+      // Scroll to the end (About, below where Privacy would be) so the row
+      // is really absent, not just off screen.
+      await tester.scrollUntilVisible(find.text('Board Games'), 200);
       expect(find.text('Privacy choices (ads)'), findsNothing);
     });
 
@@ -172,6 +175,7 @@ void main() {
       consent.privacyOptionsRequired.value = true;
       AdsService.instance.consent = consent;
       await pumpSettings(tester);
+      await tester.scrollUntilVisible(find.text('Privacy choices (ads)'), 200);
       expect(find.text('Privacy choices (ads)'), findsOneWidget);
     });
   });

@@ -13,6 +13,7 @@ import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
+import '../../theme/app_theme.dart' show SkinChrome;
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
@@ -187,8 +188,13 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   Player _player(String id) => widget.players.firstWhere((p) => p.id == id);
 
+  // The board skin may give this screen its own light/dark look; build below
+  // it so `context` (palette, theme) sees that look.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SkinChrome(child: Builder(builder: _buildScreen));
+
+  Widget _buildScreen(BuildContext context) {
     return PopScope(
       canPop: game.winnerId != null,
       onPopInvokedWithResult: (didPop, result) async {
@@ -201,6 +207,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       child: Scaffold(
         appBar: AppBar(title: const Text('Snakes & Ladders')),
         body: PaperBackground(
+          table: true,
           child: ListenableBuilder(
             listenable: Listenable.merge([game, if (_sync case final s?) s]),
             builder: (context, _) {

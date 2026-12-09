@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/ads_service.dart';
 import '../core/settings_controller.dart';
+import '../cosmetics/board_theme_preview.dart';
+import '../cosmetics/cosmetic_catalog.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
 
@@ -28,6 +30,14 @@ class SettingsScreen extends StatelessWidget {
                     child: _ThemeModeSelector(
                       mode: settings.themeMode,
                       onChanged: settings.setThemeMode,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _Section(
+                    title: 'Board theme',
+                    child: _BoardThemePicker(
+                      selectedId: settings.boardThemeId,
+                      onChanged: settings.setBoardThemeId,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -160,6 +170,134 @@ class _ThemeModeSelector extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The board themes from the [CosmeticCatalog] as a grid of mini boards, each
+/// shown as it looks in the current light/dark mode. Tap to equip.
+class _BoardThemePicker extends StatelessWidget {
+  final String selectedId;
+  final ValueChanged<String> onChanged;
+
+  const _BoardThemePicker({required this.selectedId, required this.onChanged});
+
+  static const double _gap = 10;
+  static const int _perRow = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
+          return Wrap(
+            spacing: _gap,
+            runSpacing: 12,
+            children: [
+              for (final item in CosmeticCatalog.boards)
+                _BoardThemeTile(
+                  key: ValueKey('board-theme-${item.id}'),
+                  name: item.name,
+                  preview: BoardThemePreview(
+                    skin: item.skinFor(brightness),
+                    size: tile - 8,
+                  ),
+                  width: tile,
+                  selected: item.id == selectedId,
+                  ink: palette.ink,
+                  inkSoft: palette.inkSoft,
+                  onTap: () => onChanged(item.id),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _BoardThemeTile extends StatelessWidget {
+  final String name;
+  final Widget preview;
+  final double width;
+  final bool selected;
+  final Color ink;
+  final Color inkSoft;
+  final VoidCallback onTap;
+
+  const _BoardThemeTile({
+    super.key,
+    required this.name,
+    required this.preview,
+    required this.width,
+    required this.selected,
+    required this.ink,
+    required this.inkSoft,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$name board theme',
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: width,
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(width * 0.17),
+                      border: Border.all(
+                        color:
+                            selected ? AppColors.primary : Colors.transparent,
+                        width: 2,
+                      ),
+                    ),
+                    child: preview,
+                  ),
+                  if (selected)
+                    Positioned(
+                      right: -4,
+                      top: -4,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        padding: const EdgeInsets.all(2),
+                        child: const Icon(Icons.check_rounded,
+                            size: 14, color: Colors.white),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                name,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? ink : inkSoft,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
