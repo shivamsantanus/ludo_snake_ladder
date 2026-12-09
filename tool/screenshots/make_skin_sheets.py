@@ -4,10 +4,13 @@ Run after `flutter test tool/screenshots/mockup_board_skins_test.dart`:
 
     python tool/screenshots/make_skin_sheets.py
 
-Writes screenshots/mockups/board_skins/sheet_{ludo,snakes}.png.
+Writes screenshots/mockups/board_skins/sheet_{ludo,snakes}.png. Pass another
+folder of `<letter>_<name>_{ludo,snakes}.png` renders to sheet those instead
+(F2's token styles: screenshots/mockups/tokens/styles).
 """
 import glob
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -58,5 +61,7 @@ def sheet(game):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1:
+        DIR = sys.argv[1]
     sheet('ludo')
     sheet('snakes')

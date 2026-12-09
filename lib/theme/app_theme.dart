@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../cosmetics/token_skin.dart';
 import 'board_skin.dart';
 
 /// Centralized design system for the app — "playful board-game" style.
@@ -178,7 +179,12 @@ class SkinChrome extends StatelessWidget {
     final skin = theme.extension<BoardSkin>() ?? BoardSkin.classic;
     final chrome = skin.chrome;
     if (chrome == null || chrome == theme.brightness) return child;
-    return Theme(data: AppTheme.build(chrome, skin: skin), child: child);
+    return Theme(
+      data: AppTheme.build(chrome,
+          skin: skin,
+          tokens: theme.extension<TokenSkin>() ?? TokenSkin.standard),
+      child: child,
+    );
   }
 }
 
@@ -190,9 +196,11 @@ class AppTheme {
   static ThemeData get dark => build(Brightness.dark);
 
   /// The app theme for [brightness], carrying [skin] for the game boards
-  /// (read with `context.boardSkin`).
+  /// (read with `context.boardSkin`) and [tokens] for their pieces (read with
+  /// `context.tokenSkin`).
   static ThemeData build(Brightness brightness,
-      {BoardSkin skin = BoardSkin.classic}) {
+      {BoardSkin skin = BoardSkin.classic,
+      TokenSkin tokens = TokenSkin.standard}) {
     final palette =
         brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
     final scheme = ColorScheme.fromSeed(
@@ -208,7 +216,7 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: palette.paper,
       textTheme: _textTheme(palette),
-      extensions: [palette, skin],
+      extensions: [palette, skin, tokens],
     );
 
     return base.copyWith(

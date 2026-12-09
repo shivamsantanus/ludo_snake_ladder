@@ -4,6 +4,7 @@ import '../core/ads_service.dart';
 import '../core/settings_controller.dart';
 import '../cosmetics/board_theme_preview.dart';
 import '../cosmetics/cosmetic_catalog.dart';
+import '../cosmetics/token_previews.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
 
@@ -39,6 +40,11 @@ class SettingsScreen extends StatelessWidget {
                       selectedId: settings.boardThemeId,
                       onChanged: settings.setBoardThemeId,
                     ),
+                  ),
+                  const SizedBox(height: 24),
+                  _Section(
+                    title: 'Tokens',
+                    child: _TokenPickers(settings: settings),
                   ),
                   const SizedBox(height: 24),
                   _Section(
@@ -200,9 +206,10 @@ class _BoardThemePicker extends StatelessWidget {
             runSpacing: 12,
             children: [
               for (final item in CosmeticCatalog.boards)
-                _BoardThemeTile(
+                _PickerTile(
                   key: ValueKey('board-theme-${item.id}'),
                   name: item.name,
+                  semanticLabel: '${item.name} board theme',
                   preview: BoardThemePreview(
                     skin: item.skinFor(brightness),
                     size: tile - 8,
@@ -221,8 +228,11 @@ class _BoardThemePicker extends StatelessWidget {
   }
 }
 
-class _BoardThemeTile extends StatelessWidget {
+/// One choice in a cosmetics picker: a [preview] over its [name], ringed and
+/// ticked when [selected].
+class _PickerTile extends StatelessWidget {
   final String name;
+  final String semanticLabel;
   final Widget preview;
   final double width;
   final bool selected;
@@ -230,9 +240,10 @@ class _BoardThemeTile extends StatelessWidget {
   final Color inkSoft;
   final VoidCallback onTap;
 
-  const _BoardThemeTile({
+  const _PickerTile({
     super.key,
     required this.name,
+    required this.semanticLabel,
     required this.preview,
     required this.width,
     required this.selected,
@@ -246,7 +257,7 @@ class _BoardThemeTile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$name board theme',
+      label: semanticLabel,
       child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
@@ -298,6 +309,122 @@ class _BoardThemeTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The token style picker and the "ready to move" highlight picker. The
+/// highlight starts on "Match theme" (each board theme has its own); picking a
+/// highlight overrides it for every theme.
+class _TokenPickers extends StatelessWidget {
+  final SettingsController settings;
+
+  const _TokenPickers({required this.settings});
+
+  static const double _gap = 10;
+  static const int _perRow = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    // The equipped board as it looks in this mode, like the board picker.
+    final skin = settings.boardTheme.skinFor(Theme.of(context).brightness);
+    final themeHighlight =
+        CosmeticCatalog.highlight(settings.boardTheme.highlightId);
+    Widget label(String text) => Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: palette.inkSoft,
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
+          _PickerTile pick({
+            required String key,
+            required String name,
+            required String semantics,
+            required Widget preview,
+            required bool selected,
+            required VoidCallback onTap,
+          }) =>
+              _PickerTile(
+                key: ValueKey(key),
+                name: name,
+                semanticLabel: semantics,
+                preview: preview,
+                width: tile,
+                selected: selected,
+                ink: palette.ink,
+                inkSoft: palette.inkSoft,
+                onTap: onTap,
+              );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              label('Style'),
+              Wrap(
+                spacing: _gap,
+                runSpacing: 12,
+                children: [
+                  for (final item in CosmeticCatalog.tokens)
+                    pick(
+                      key: 'token-style-${item.id}',
+                      name: item.name,
+                      semantics: '${item.name} token style',
+                      preview: TokenStylePreview(
+                          style: item.style, size: tile - 8, skin: skin),
+                      selected: item.id == settings.tokenStyleId,
+                      onTap: () => settings.setTokenStyleId(item.id),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              label('Ready-to-move highlight (Ludo)'),
+              Wrap(
+                spacing: _gap,
+                runSpacing: 12,
+                children: [
+                  pick(
+                    key: 'highlight-theme',
+                    name: 'Match theme',
+                    semantics:
+                        'Match the board theme (${themeHighlight.name}) highlight',
+                    preview: HighlightPreview(
+                        highlight: themeHighlight.highlight,
+                        size: tile - 8,
+                        skin: skin),
+                    selected: settings.highlightId == null,
+                    onTap: () => settings.setHighlightId(null),
+                  ),
+                  for (final item in CosmeticCatalog.highlights)
+                    pick(
+                      key: 'highlight-${item.id}',
+                      name: item.name,
+                      semantics: '${item.name} highlight',
+                      preview: HighlightPreview(
+                          highlight: item.highlight,
+                          size: tile - 8,
+                          skin: skin),
+                      selected: item.id == settings.highlightId,
+                      onTap: () => settings.setHighlightId(item.id),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
+          );
+        },
       ),
     );
   }

@@ -157,17 +157,38 @@ rewrite. See the "Customization" and "Economy" chunks.
       phone: next device build, look at each skin in a real game. Known rough
       edge (the user accepted it): on Neon the app bar, ad slot and S&L dice
       tray keep the app's brown dark colours over a navy table.
-- [ ] **F2 — Themes, part 2: token styles + highlight animations.** A
-      `tokenStyle` pref. Per-theme "ready to move" highlight: Lift (current
-      since F12) / dashed spinner / pulsing glow / sweeping arc / ping /
-      pointer. Only Lift is in `lib/` now; the dashed painter is in git history
-      before F12 and every alternate is drawn in
-      `tool/screenshots/mockup_ludo_redesign_test.dart` (`_MarkPainter`).
-      Token styles go in the catalog too. Since F1: add `CosmeticItem`
-      subclasses beside `BoardThemeItem` in `cosmetic_catalog.dart`, a
-      settings id key like `settings.boardTheme`, and a picker section like
-      `_BoardThemePicker` in Settings. Whether a board theme should pick a
-      default highlight is open (the user treats highlights as per-theme).
+- [~] **F2 — Themes, part 2: token styles + highlight animations.**
+      HIGHLIGHTS DONE 2026-12-09 (212 tests, analyze clean); TOKEN STYLES
+      WAIT ON THE USER'S PICKS. Built: all six highlights animate in `lib/`
+      (Lift, Dashed ring, Glow, Sweep, Ping, Pointer) in the shared
+      `TokenPiece` (`lib/cosmetics/token_piece.dart`), which replaced the Ludo
+      board's private `_TokenPiece`. The token look rides on the theme as a
+      `TokenSkin` extension (style + highlight, `context.tokenSkin`, also kept
+      by `SkinChrome`). Catalog: `TokenStyleItem` / `HighlightItem`; ids are
+      unique across ALL types (token "Classic" is id `glossy`). Each board
+      theme has a default highlight (Claude's pairing, user to confirm):
+      Classic → Lift, Wood → Dashed ring, Neon → Glow, Candy → Pointer,
+      Ocean → Ping; Sweep is no theme's default. Settings has a "Tokens"
+      section: a Style grid and a "Ready-to-move highlight (Ludo)" grid whose
+      first tile, "Match theme", is the default (`settings.highlight` absent);
+      picking a highlight overrides every theme. Keys `settings.tokenStyle`,
+      `settings.highlight`. On a dark track (Neon, Classic Night) the
+      highlight strokes use a light shade of the token colour, else a deep
+      one (`TokenPiece.inkFor`). Light boards are pixel-identical to before
+      (all 58 screenshots compared; only Settings changed).
+      Only ONE token style ships so far: Classic, the F12 glossy disc
+      (`TokenStyle.classic`, an abstract `TokenStyle.buildDisc(color, size,
+      board)` used by both boards). Candidates B–H (Flat, Pawn, Gem, Chip,
+      Ring, Face, Neon) are drawn ONLY in
+      `tool/screenshots/mockup_tokens_test.dart`, per the mockups-first rule.
+      NEXT (needs the user): (1) pick the token styles to ship (any of B–H);
+      (2) confirm or change the theme → highlight pairing; (3) say whether a
+      board theme should also suggest a token style (e.g. Neon → Neon). Then
+      move the picked painters from the mockup file into `lib/cosmetics/`,
+      add `TokenStyleItem`s, extend `token_style_test.dart`, and finish F2.
+      Review files: `screenshots/mockups/tokens/` (`demo_highlights.gif/.mp4`,
+      `demo_themes.gif/.mp4`, `styles_closeup.png`,
+      `styles/sheet_{ludo,snakes}.png`).
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
@@ -245,7 +266,10 @@ before re-deriving how something works.
 - **Look & pages:** centralized theme `lib/theme/app_theme.dart` (`AppColors`,
   `AppPalette` `ThemeExtension` via `context.palette`, light + dark chrome).
   Board themes (F1): `BoardSkin` (`context.boardSkin`) + the cosmetic catalog
-  (`lib/cosmetics/`), picked in Settings, saved by id. Home (floating-pieces
+  (`lib/cosmetics/`), picked in Settings, saved by id. Token look (F2):
+  `TokenSkin` (`context.tokenSkin`: token style + "ready to move"
+  highlight, six animated highlights in `TokenPiece`), also in the catalog
+  and Settings; the highlight follows the board theme unless one is picked. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
   the bottom `GameDock`, Ludo has corner player cards since F12),
@@ -274,7 +298,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 193 passing, analyze clean (as of 2026-12-09, after F1).
+- **Tests:** 212 passing, analyze clean (as of 2026-12-09, F2 highlights).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -336,6 +360,10 @@ needing state from any other chunk. Work through them in any order.
   no `AppPalette` set: a board theme recolours the board and the game screens'
   table, and may force those screens light or dark (`BoardSkin.chrome`), while
   the rest of the app follows the light/dark setting.
+- **F2 highlights DONE (2026-12-09), token styles pending picks:** see the
+  F2 Roadmap entry. Like F1, the catalog stays plain data; previews are
+  widgets (`TokenStylePreview`, `HighlightPreview` in
+  `lib/cosmetics/token_previews.dart`) that F11's shop can reuse.
 - **Catalog from day one (so the Economy chunk can lock items later):** a
   data-driven `lib/cosmetics/cosmetic_catalog.dart` with `CosmeticItem { id,
   type (board | token | dice | highlight), name, price, unlock (free | coins |
@@ -646,6 +674,14 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   board theme on the real Ludo + S&L screens in light and dark mode, plus
   `sheet_ludo.png` / `sheet_snakes.png`, in `screenshots/mockups/board_skins/`.
   Use it to review a new skin before adding it.
+- Tokens (F2): `flutter test tool/screenshots/mockup_tokens_test.dart` then
+  `sh tool/screenshots/make_token_demos.sh` renders the highlight demos
+  (animated GIF + MP4 from the real `TokenPiece` / `LudoBoard`) and the token
+  style candidates on the real screens, in `screenshots/mockups/tokens/`.
+  `make_skin_sheets.py` now takes a folder argument for other sheets.
+- Diffing renders: compare as RGB (`.convert('RGB')`). Pillow's `getbbox()`
+  on an RGBA difference image only looks at alpha, so it reports identical
+  images whatever the colours.
 
 ## Conventions
 - This file is the single source of truth for what's next and what's in

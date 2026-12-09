@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../cosmetics/token_piece.dart';
 import '../../theme/board_skin.dart';
 import 'ludo_game.dart';
 import 'ludo_models.dart';
@@ -208,7 +209,7 @@ class _LudoBoardState extends State<LudoBoard>
             final movable = widget.game.movableTokens.contains(token);
             // The disc stays the SAME size whether or not a token is movable
             // (no shrink-on-6). A movable token just reserves a margin of extra
-            // space around the disc for its landing ring (see [_TokenPiece]).
+            // space around the disc for its highlight (see [TokenPiece]).
             final boxSize = movable ? discSize * 1.34 : discSize;
             // Keyed + AnimatedPositioned so a token glides to its new cell when
             // the model moves it, instead of snapping there. The model advances
@@ -216,7 +217,7 @@ class _LudoBoardState extends State<LudoBoard>
             // this only ever animates a single hop; the duration is kept shorter
             // than that per-hop pause so each hop settles before the next
             // begins. It also animates the box grow/shrink as a token gains or
-            // loses the landing ring, or joins/leaves a safe-cell fan.
+            // loses its highlight, or joins/leaves a safe-cell fan.
             tokenWidgets.add(AnimatedPositioned(
               key: ValueKey('${token.color.name}-${token.id}'),
               duration: const Duration(milliseconds: 150),
@@ -225,8 +226,8 @@ class _LudoBoardState extends State<LudoBoard>
               top: centerY - boxSize / 2,
               width: boxSize,
               height: boxSize,
-              child: _TokenPiece(
-                token: token,
+              child: TokenPiece(
+                color: token.color.color,
                 movable: movable,
                 discSize: discSize,
                 steps: token.steps,
@@ -241,8 +242,8 @@ class _LudoBoardState extends State<LudoBoard>
             width: side,
             height: side,
             child: Stack(
-              // A lifted (movable) token on the top row may rise a little past
-              // the board's edge; let it.
+              // A movable token's highlight on the top row (a lifted disc, a
+              // pointer) may reach a little past the board's edge; let it.
               clipBehavior: Clip.none,
               children: [
                 // Clean frame: soft drop shadow under the rounded board.
@@ -302,276 +303,6 @@ class _LudoBoardState extends State<LudoBoard>
       ),
     );
   }
-}
-
-/// A single token piece: a glossy 3D-looking disc with a white rim and a white
-/// star centred in the middle (pieces are unnumbered, like real Ludo tokens).
-///
-/// A token that is **ready to move this turn** (the current player has rolled
-/// and this piece can legally play the roll) gets the **Lift** highlight: the
-/// disc rises off the board and gently bobs above a landing ring in its own
-/// colour, so the player can see at a glance which pieces they may tap. It
-/// eases up when the token becomes movable and drops back once the choice is
-/// made. (The old spinning dashed ring, and the glow / sweep / ping / pointer
-/// alternates, are kept for per-theme styles in F2; see the mockups in
-/// `tool/screenshots/mockup_ludo_redesign_test.dart`.)
-///
-/// [discSize] is the diameter of the coloured disc itself; the widget's box may
-/// be larger (the board reserves a margin for the landing ring on movable
-/// tokens), so the disc is always centred and never shrinks when a token
-/// becomes movable.
-///
-/// Every piece sits on a soft contact shadow (a radial-gradient ellipse, NOT a
-/// blurred `BoxShadow`, so it can't raster-cache and strand as a ghost) for a
-/// little depth. Each forward cell-hop (detected via a change in [steps]) also
-/// lifts the disc in a small arc while the shadow shrinks beneath it, so a move
-/// reads as the piece physically hopping from cell to cell.
-class _TokenPiece extends StatefulWidget {
-  final LudoToken token;
-  final bool movable;
-  final double discSize;
-
-  /// The token's current `steps`; a forward change triggers the hop arc.
-  final int steps;
-  final VoidCallback? onTap;
-
-  const _TokenPiece({
-    required this.token,
-    required this.movable,
-    required this.discSize,
-    required this.steps,
-    this.onTap,
-  });
-
-  @override
-  State<_TokenPiece> createState() => _TokenPieceState();
-}
-
-class _TokenPieceState extends State<_TokenPiece>
-    with TickerProviderStateMixin {
-  // The hover's slow up-and-down bob while the token is movable.
-  late final AnimationController _bob;
-  // The lift itself: eases the disc up (and the landing ring in) when the
-  // token becomes movable, and back down when it stops being one.
-  late final AnimationController _enter;
-  // A single up-and-down arc, played once per forward cell-hop.
-  late final AnimationController _hop;
-
-  @override
-  void initState() {
-    super.initState();
-    // Created eagerly (not lazily) so dispose() never triggers their first
-    // access — instantiating a controller during teardown looks up a
-    // deactivated ancestor and throws.
-    _bob = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _enter = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 320),
-    );
-    // Roughly the board's per-hop glide, so the arc peaks mid-hop and lands as
-    // the piece arrives at the next cell.
-    _hop = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
-    if (widget.movable) {
-      _bob.repeat(reverse: true);
-      _enter.value = 1; // already-movable on first build: no rise flourish
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _TokenPiece old) {
-    super.didUpdateWidget(old);
-    if (widget.movable && !old.movable) {
-      _bob.repeat(reverse: true);
-      _enter.forward(from: 0); // just became ready → it rises
-    } else if (!widget.movable && old.movable) {
-      _bob.stop();
-      _bob.value = 0;
-      _enter.value = 0; // chosen (or turn over): settle straight back down
-    }
-    // A forward hop (steps went up by one) → arc up and back down. Retreats
-    // (capture, steps decreasing) zip back fast and are left unarced.
-    if (widget.steps > old.steps) {
-      _hop.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _bob.dispose();
-    _enter.dispose();
-    _hop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final token = widget.token;
-    final discSize = widget.discSize;
-    final base = token.color.color;
-    final highlight = Color.lerp(base, Colors.white, 0.55)!;
-    final shade = Color.lerp(base, Colors.black, 0.3)!;
-
-    // The glossy disc with a white rim + a centred white star, at a fixed
-    // size. Built once and reused every animation frame.
-    final disc = SizedBox(
-      width: discSize,
-      height: discSize,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(-0.35, -0.4),
-            radius: 0.95,
-            colors: [highlight, base, shade],
-            stops: const [0.0, 0.55, 1.0],
-          ),
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: discSize * 0.06),
-          // No blurred BoxShadow here: a blurred sublayer on a widget that
-          // glides via AnimatedPositioned can get raster-cached and stranded,
-          // leaving a fuzzy grey "ghost" at the token's old cell.
-        ),
-        alignment: Alignment.center,
-        // A plain (unblurred) white star — no shadow, same ghost reason.
-        child: Icon(
-          Icons.star_rounded,
-          color: Colors.white,
-          size: discSize * 0.58,
-        ),
-      ),
-    );
-
-    return GestureDetector(
-      onTap: widget.onTap,
-      // The whole box (landing ring included) takes the tap, not just the
-      // lifted disc.
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_hop, _bob, _enter]),
-        builder: (context, child) {
-          final h = math.sin(math.pi * _hop.value); // 0 → 1 → 0 over the hop
-          final enter = Curves.easeOut.transform(_enter.value);
-          final bob = Curves.easeInOut.transform(_bob.value);
-          // Hover height, in disc sizes: ~0.28 on average, bobbing ±0.04.
-          final hover = enter * (0.24 + 0.08 * bob);
-          return Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              if (enter > 0)
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _LandingRingPainter(
-                      color: base,
-                      discSize: discSize,
-                      enter: enter,
-                      hover: hover,
-                    ),
-                  ),
-                ),
-              // Contact shadow; a hovering token leaves it to the landing
-              // ring's own shadow.
-              if (enter < 1)
-                Transform.translate(
-                  offset: Offset(0, discSize * 0.44),
-                  child: Opacity(
-                    opacity: (1 - 0.5 * h) * (1 - enter),
-                    child: Transform.scale(
-                      scaleX: 1 - 0.28 * h,
-                      scaleY: 1 - 0.5 * h,
-                      child: SizedBox(
-                        width: discSize * 0.9,
-                        height: discSize * 0.34,
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: RadialGradient(
-                              colors: [Color(0x47000000), Color(0x00000000)],
-                              stops: [0.1, 1.0],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Transform.translate(
-                offset: Offset(0, -discSize * (0.34 * h + hover)),
-                child: child,
-              ),
-            ],
-          );
-        },
-        child: disc,
-      ),
-    );
-  }
-}
-
-/// The Lift highlight's ground: an oval landing ring in the token's deep
-/// colour, with a soft shadow inside it that tightens as the disc rises.
-/// Gradient-filled, never blurred (see the ghost note on [_TokenPiece]).
-class _LandingRingPainter extends CustomPainter {
-  final Color color;
-  final double discSize;
-
-  /// 0..1: how far the highlight has eased in.
-  final double enter;
-
-  /// Current hover height, in disc sizes.
-  final double hover;
-
-  _LandingRingPainter({
-    required this.color,
-    required this.discSize,
-    required this.enter,
-    required this.hover,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ground = size.center(Offset.zero) + Offset(0, discSize * 0.275);
-    final grow = 0.85 + 0.15 * enter;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: ground,
-        width: discSize * 1.15 * grow,
-        height: discSize * 0.42 * grow,
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = discSize * 0.07
-        ..color = Color.lerp(color, Colors.black, 0.35)!
-            .withValues(alpha: 0.8 * enter),
-    );
-    // Higher hover → smaller, fainter shadow.
-    final shadow = Rect.fromCenter(
-      center: ground,
-      width: discSize * 0.78 * (1.1 - hover),
-      height: discSize * 0.26 * (1.1 - hover),
-    );
-    canvas.drawOval(
-      shadow,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Color.fromRGBO(0, 0, 0, 0.38 * enter),
-            const Color(0x00000000),
-          ],
-        ).createShader(shadow),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _LandingRingPainter old) =>
-      old.color != color ||
-      old.discSize != discSize ||
-      old.enter != enter ||
-      old.hover != hover;
 }
 
 /// Paints the static board (everything but the tokens) in the F12 layout:

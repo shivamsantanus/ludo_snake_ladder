@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/models/player.dart';
+import '../../cosmetics/token_skin.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/board_skin.dart';
 import 'snake_ladder_board.dart';
@@ -128,8 +129,8 @@ class SnakeLadderBoardView extends StatelessWidget {
   }
 }
 
-/// A player token: a glossy disc with a white star (players stay distinct by
-/// colour, matching the Ludo tokens). It sits on a soft contact shadow (a
+/// A player token, drawn in the equipped [TokenStyle] (Classic: a glossy disc
+/// with a white star, matching the Ludo tokens). It sits on a soft contact shadow (a
 /// radial-gradient ellipse — NOT a blurred `BoxShadow`, which on a moving widget
 /// gets raster-cached and stranded as a ghost) for depth, and each single-square
 /// walk step lifts it in a small arc while the shadow shrinks beneath it, so a
@@ -184,39 +185,10 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final base = widget.player.color;
     final size = widget.size;
-
-    final disc = Container(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(-0.35, -0.4),
-          radius: 0.95,
-          colors: [
-            Color.lerp(base, Colors.white, 0.5)!,
-            base,
-            Color.lerp(base, Colors.black, 0.25)!,
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ),
-        shape: BoxShape.circle,
-        // A crisp dark ring instead of a blurred drop shadow: blurred sublayers
-        // (box shadow / text shadow) on a moving widget get raster-cached and
-        // stranded, leaving a fuzzy grey "ghost" digit at the token's old cell.
-        border: Border.all(color: Colors.white, width: 2),
-      ),
-      foregroundDecoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.black.withValues(alpha: 0.25), width: 1),
-      ),
-      alignment: Alignment.center,
-      // A white star (matches the Ludo tokens) rather than the seat number.
-      child: Icon(
-        Icons.star_rounded,
-        color: Colors.white,
-        size: size * 0.6,
-      ),
-    );
+    // The equipped token style, the same one the Ludo board uses.
+    final disc = context.tokenSkin.style
+        .buildDisc(widget.player.color, size, TokenBoard.snakes);
 
     return AnimatedBuilder(
       animation: _hop,
