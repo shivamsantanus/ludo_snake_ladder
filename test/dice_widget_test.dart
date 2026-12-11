@@ -68,6 +68,48 @@ class _HolderState extends State<_Holder> {
   }
 }
 
+/// An online die: a tap only sends a request (the die goes inert, like
+/// `MatchSync` while it waits for the host); [deliver] is the room's answer,
+/// which sets the value and bumps the roll signal together.
+class _OnlineHolder extends StatefulWidget {
+  final ValueChanged<int> onSettled;
+  const _OnlineHolder({super.key, required this.onSettled});
+
+  @override
+  State<_OnlineHolder> createState() => _OnlineHolderState();
+}
+
+class _OnlineHolderState extends State<_OnlineHolder> {
+  int value = 0;
+  int signal = 0;
+  int requests = 0;
+  bool waiting = false;
+
+  void deliver(int face) => setState(() {
+        value = face;
+        signal++;
+        waiting = false;
+      });
+
+  void timeOut() => setState(() => waiting = false);
+
+  @override
+  Widget build(BuildContext context) {
+    return DiceWidget(
+      value: value,
+      rollSignal: signal,
+      rollStyle: DiceRollStyle.toss,
+      onSettled: widget.onSettled,
+      onRoll: waiting
+          ? null
+          : () => setState(() {
+                requests++;
+                waiting = true;
+              }),
+    );
+  }
+}
+
 void main() {
   // Each pip on the die face is a FractionallySizedBox, so counting them
   // gives the value currently shown.
@@ -227,6 +269,71 @@ void main() {
     await tester.pump();
     expect(pipCount(), 3);
     expect(tester.takeException(), isNull);
+  });
+
+  // R1 device pass: online, the tapped die tossed straight away, landed before
+  // the room sent the number back and showed a blank face until it did.
+  group('online (rollSignal)', () {
+    final host = GlobalKey<_OnlineHolderState>();
+    Future<void> pumpOnline(WidgetTester tester, List<int> settled) =>
+        tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: _OnlineHolder(key: host, onSettled: settled.add),
+          ),
+        ));
+
+    testWidgets('a tap shakes (never blank) until the result arrives',
+        (tester) async {
+      final settled = <int>[];
+      await pumpOnline(tester, settled);
+      expect(pipCount(), 0);
+
+      await tester.tap(dice);
+      await tester.pump();
+      expect(host.currentState!.requests, 1);
+      // A slow round trip: the die keeps showing a face the whole time.
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(pipCount(), greaterThan(0));
+      }
+      expect(settled, isEmpty);
+
+      host.currentState!.deliver(5);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 790));
+      expect(settled, isEmpty, reason: 'the toss plays after the result');
+      await tester.pumpAndSettle();
+      expect(pipCount(), 5);
+      expect(settled, [5]);
+    });
+
+    testWidgets('a request that times out stops the shake', (tester) async {
+      final settled = <int>[];
+      await pumpOnline(tester, settled);
+      await tester.tap(dice);
+      await tester.pump(const Duration(milliseconds: 300));
+      host.currentState!.timeOut();
+      await tester.pumpAndSettle();
+      expect(pipCount(), 0);
+      expect(settled, isEmpty);
+      // And it can be tapped again.
+      await tester.tap(dice);
+      await tester.pump();
+      expect(host.currentState!.requests, 2);
+      host.currentState!.deliver(2);
+      await tester.pumpAndSettle();
+      expect(settled, [2]);
+    });
+
+    testWidgets("another player's roll tosses once and lands on it",
+        (tester) async {
+      final settled = <int>[];
+      await pumpOnline(tester, settled);
+      host.currentState!.deliver(3);
+      await tester.pumpAndSettle();
+      expect(pipCount(), 3);
+      expect(settled, [3]);
+    });
   });
 
   // R2 device pass: the hint was a fixed black54 and vanished in dark mode.

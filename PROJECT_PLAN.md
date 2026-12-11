@@ -43,7 +43,24 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       its time or the stage it got stuck at. Profile APK rebuilt 23:32
       (debug-key signed, so it will NOT install over the Redmi's upload-key
       release build without an uninstall). NEXT: the Nord's network-test
-      screenshot, on Wi-Fi and on mobile data. Original brief: NEEDS USER: confirm Anonymous
+      screenshot, on Wi-Fi and on mobile data. 2026-12-11: user now OK with
+      USB debugging. Debug APK built (`BoardGames-online-debug.apk`, project
+      root, not committed, debug-key signed). Plan: attach each phone in
+      turn with `flutter attach` / `adb logcat` and read the online errors.
+      RESULT 2026-12-11: Redmi (uninstalled, debug build) + the second
+      phone (debug build) created and joined a Ludo room and played, logs
+      clean. Device-found fix: the tapping device's die tossed at once, landed
+      ~0.56 s later before the room echoed the roll back (even the host's
+      own roll goes through the log) and showed a BLANK face for the round
+      trip. `DiceWidget` now shakes in place (faces flicking) after an online
+      tap and tosses when the roll's `rollSignal` arrives; an intent timeout
+      stops the shake (3 tests in `dice_widget_test.dart`, 212 pass).
+      Left for R1: re-check on both phones with the new build, then S&L,
+      bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
+      Also seen in the log: AdMob UMP "no form(s) configured for the input
+      app ID" — USER must create the consent message in AdMob → Privacy &
+      messaging before R4.
+      Original brief: NEEDS USER: confirm Anonymous
       sign-in + Realtime Database are enabled and `firebase deploy --only
       database` was run; two Android devices (or one device + the emulator).
       Work: commit the FlutterFire output (`google-services.json` is not a
@@ -235,6 +252,25 @@ rewrite. See the "Customization" and "Economy" chunks.
       `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, judge
       the drift speed and the intro's feel, and check that home doesn't
       noticeably drain the battery (it repaints every frame while open).
+- [ ] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
+      play-through: "every animation needs to be smooth and sleek"). Animated,
+      so make a playable demo first (MP4/GIF, see the UI screenshots section)
+      and let the user pick before touching `lib/`. What's there now:
+      (1) **Die handoff on a turn change:** `ludo_screen.dart` builds one
+      `DiceWidget` with a `GlobalKey` and hands it to the active
+      `LudoPlayerCard`, so it TELEPORTS to the next card while the cards
+      re-tint (220 ms) and the row split re-flexes (260 ms). Options: the die
+      glides/arcs between cards (overlay), or shrinks out + pops in.
+      (2) **Token moves** (`ludo_board.dart` `AnimatedPositioned` 150 ms
+      easeOut per hop + `LudoGame.stepDelay` 300 ms rest) read as
+      stop-start. Options: a continuous glide along the path with a small hop
+      arc per cell. (3) **Leaving the yard** is one 150 ms straight jump from
+      the yard slot to the start cell, and (4) **reaching home** is one hop
+      into the centre: both want a proper entrance/finish (arc, squash, a
+      small burst). (5) **Capture retreat** retargets every 35 ms
+      (`captureStepDelay`) under a 150 ms glide. Keep the engine's timing in
+      step with the board (online devices replay the same delays), and
+      check `fastForward` catch-up still skips the animation.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
