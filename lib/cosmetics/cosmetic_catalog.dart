@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../theme/board_skin.dart';
+import 'dice_styles.dart';
 import 'token_skin.dart';
 import 'token_styles.dart';
 
 /// What a cosmetic item changes. A [board] theme is the whole game look
-/// (board, token design, "ready to move" animation); dice come in F10.
-enum CosmeticType { board, dice }
+/// (board, token design, "ready to move" animation, dice); the player picks
+/// only themes, so it's the only type for now.
+enum CosmeticType { board }
 
 /// How an item is unlocked. Everything is [free] until F11 adds the wallet;
 /// [coins] / [ad] are reserved for it.
@@ -43,12 +45,14 @@ class CosmeticItem {
 ///   dark mode, so one item can look right in both.
 /// * [tokenStyle]: how both boards draw the players' pieces.
 /// * [highlight]: how a Ludo token that can move this turn is marked.
+/// * [diceStyle]: how the die on both game screens looks.
 @immutable
 class BoardThemeItem extends CosmeticItem {
   final BoardSkin skin;
   final BoardSkin? darkSkin;
   final TokenStyle tokenStyle;
   final TokenHighlight highlight;
+  final DiceStyle diceStyle;
 
   const BoardThemeItem({
     required super.id,
@@ -57,6 +61,7 @@ class BoardThemeItem extends CosmeticItem {
     this.darkSkin,
     this.tokenStyle = TokenStyle.classic,
     this.highlight = TokenHighlight.lift,
+    this.diceStyle = DiceStyle.bevel,
     super.unlock,
     super.price,
   }) : super(type: CosmeticType.board);
@@ -68,6 +73,9 @@ class BoardThemeItem extends CosmeticItem {
   /// The theme's pieces: its token style and highlight.
   TokenSkin get tokenSkin =>
       TokenSkin(style: tokenStyle, highlight: highlight);
+
+  /// The theme's dice.
+  DiceSkin get diceSkin => DiceSkin(style: diceStyle);
 }
 
 /// Every cosmetic the app knows about. Data only: the Settings picker (and the
@@ -85,6 +93,7 @@ class CosmeticCatalog {
       darkSkin: BoardSkin.classicNight,
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.lift,
+      diceStyle: DiceStyle.bevel,
     ),
     BoardThemeItem(
       id: 'wood',
@@ -92,6 +101,7 @@ class CosmeticCatalog {
       skin: BoardSkin.wood,
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.dashed,
+      diceStyle: DiceStyle.stained,
     ),
     BoardThemeItem(
       id: 'neon',
@@ -99,6 +109,7 @@ class CosmeticCatalog {
       skin: BoardSkin.neon,
       tokenStyle: NeonTokenStyle(),
       highlight: TokenHighlight.glow,
+      diceStyle: DiceStyle.tubes,
     ),
     BoardThemeItem(
       id: 'candy',
@@ -106,6 +117,7 @@ class CosmeticCatalog {
       skin: BoardSkin.candy,
       tokenStyle: GemTokenStyle(),
       highlight: TokenHighlight.pointer,
+      diceStyle: DiceStyle.striped,
     ),
     BoardThemeItem(
       id: 'ocean',
@@ -113,6 +125,7 @@ class CosmeticCatalog {
       skin: BoardSkin.ocean,
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.ping,
+      diceStyle: DiceStyle.pearl,
     ),
   ];
 

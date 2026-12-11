@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cosmetics/cosmetic_catalog.dart';
+import '../cosmetics/dice_styles.dart';
 import '../cosmetics/token_skin.dart';
 
 /// App-wide user preferences: theme mode, the equipped theme (a
@@ -87,6 +88,9 @@ class SettingsController extends ChangeNotifier {
 
   /// The equipped theme's pieces (token style + highlight).
   TokenSkin get tokenSkin => boardTheme.tokenSkin;
+
+  /// The equipped theme's dice.
+  DiceSkin get diceSkin => boardTheme.diceSkin;
 
   void setThemeMode(ThemeMode mode) {
     if (mode == _themeMode) return;

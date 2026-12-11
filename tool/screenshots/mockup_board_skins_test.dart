@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
+import 'package:ludo_snake_ladder/cosmetics/dice_styles.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_skin.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
@@ -33,7 +34,7 @@ import 'package:ludo_snake_ladder/theme/board_skin.dart';
 // `chrome` looks the same in both; Classic shows Classic Night in dark.)
 // ---------------------------------------------------------------------------
 
-final _candidates = <(String, BoardSkin, TokenSkin, Brightness)>[
+final _candidates = <(String, BoardSkin, TokenSkin, DiceSkin, Brightness)>[
   for (final (i, item) in CosmeticCatalog.boards.indexed)
     for (final mode in Brightness.values)
       (
@@ -41,6 +42,7 @@ final _candidates = <(String, BoardSkin, TokenSkin, Brightness)>[
             '_${item.id}${mode == Brightness.dark ? '_dark' : ''}',
         item.skinFor(mode),
         item.tokenSkin,
+        item.diceSkin,
         mode,
       ),
 ];
@@ -131,7 +133,7 @@ void main() {
   setUpAll(_loadFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final (id, skin, tokens, chrome) in _candidates) {
+  for (final (id, skin, tokens, dice, chrome) in _candidates) {
     for (final game in ['ludo', 'snakes']) {
       testWidgets('$id $game', (tester) async {
         debugDisableShadows = false;
@@ -151,7 +153,8 @@ void main() {
             key: _captureKey,
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: AppTheme.build(chrome, skin: skin, tokens: tokens),
+              theme: AppTheme.build(chrome,
+                  skin: skin, tokens: tokens, dice: dice),
               home: screen, // the game screens apply SkinChrome themselves
             ),
           ));

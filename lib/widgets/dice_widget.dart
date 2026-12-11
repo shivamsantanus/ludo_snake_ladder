@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../cosmetics/dice_styles.dart';
 import '../theme/app_theme.dart';
+import '../theme/board_skin.dart';
 
 /// A tappable dice face, reused by every game screen.
 ///
@@ -29,8 +31,9 @@ class DiceWidget extends StatefulWidget {
   final int value;
   final VoidCallback? onRoll;
 
-  /// Colours the die face (e.g. the current player's colour). When null the
-  /// die is plain white with dark pips.
+  /// The current player's colour: the die is drawn in it, in the theme's dice
+  /// style (`context.diceSkin`), toned like the board's player fills. When
+  /// null the die is white.
   final Color? accent;
 
   /// How long the die may sit rollable-but-untouched before it rolls itself.
@@ -352,15 +355,11 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     _syncAutoRoll();
     final enabled = widget.onRoll != null && !_rolling;
     final accent = widget.accent;
-    // Coloured die: a strong accent face with legible pips (dark on light
-    // colours like amber, white on darker ones).
-    final faceColor = accent ?? Colors.white;
-    final pipColor = accent == null
-        ? Colors.black87
-        : (faceColor.computeLuminance() > 0.5 ? Colors.black87 : Colors.white);
-    final borderColor = accent == null
-        ? Colors.black26
-        : Color.lerp(accent, Colors.black, 0.2)!;
+    // The theme's die, in the player's colour as the board tones it.
+    final dieColor = accent == null
+        ? Colors.white
+        : context.boardSkin.tonePlayer(accent);
+    final diceStyle = context.diceSkin.style;
     final ringColor = accent ?? Colors.black54;
     final dieSize = widget.size;
     // The ring sits around the die with a little breathing room, so the round
@@ -434,25 +433,11 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
               scale: rollScale * idleScale * sixScale, child: child),
         );
       },
-      child: Container(
-        width: dieSize,
-        height: dieSize,
-        padding: EdgeInsets.all(dieSize * 0.15),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.lerp(faceColor, Colors.white, 0.3)!, faceColor],
-          ),
-          border: Border.all(color: borderColor, width: 1.5),
-          borderRadius: BorderRadius.circular(dieSize * 0.19),
-          boxShadow: const [
-            BoxShadow(
-                color: Colors.black26, blurRadius: 5, offset: Offset(0, 2)),
-          ],
-        ),
-        // Pips (blank when [_face] is 0 — a "roll me" state).
-        child: _DiceFace(value: _face, pipColor: pipColor),
+      // Pips are blank when [_face] is 0 — a "roll me" state.
+      child: CustomPaint(
+        key: const ValueKey('dice-face'),
+        size: Size.square(dieSize),
+        painter: DicePainter(style: diceStyle, color: dieColor, face: _face),
       ),
     );
     final tap = GestureDetector(
@@ -619,56 +604,4 @@ class _CountdownRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CountdownRingPainter old) =>
       old.progress != progress || old.color != color;
-}
-
-/// Renders a classic die face for [value] (1-6) as pips on a 3x3 grid.
-/// A [value] of 0 (no roll yet) renders a blank face.
-class _DiceFace extends StatelessWidget {
-  final int value;
-  final Color pipColor;
-
-  const _DiceFace({required this.value, this.pipColor = Colors.black87});
-
-  /// Which of the nine 3x3 slots hold a pip, per face value.
-  static const Map<int, List<int>> _pips = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final slots = _pips[value] ?? const <int>[];
-    return Column(
-      children: List.generate(3, (row) {
-        return Expanded(
-          child: Row(
-            children: List.generate(3, (col) {
-              final index = row * 3 + col;
-              final filled = slots.contains(index);
-              return Expanded(
-                child: Center(
-                  child: filled
-                      ? FractionallySizedBox(
-                          widthFactor: 0.6,
-                          heightFactor: 0.6,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: pipColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              );
-            }),
-          ),
-        );
-      }),
-    );
-  }
 }

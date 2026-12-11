@@ -1630,3 +1630,45 @@ Implementation notes (2026-12-07):
   on screen; follow it with `ensureVisible` before a tap.
 - **Not done / open:** no device check. Candy's Gem + Pointer unconfirmed.
   F10 must ask whether dice join the theme bundle.
+
+### Chunk: F10 Themes part 3 — dice skins ✅ done + tested (2026-12-11)
+- **User decisions:** dice join the theme bundle (theme = board + tokens +
+  "ready to move" highlight + dice); no dice pref, picker or catalog type.
+  The die still shows whose turn it is by taking the active player's colour.
+  Picks from `tool/screenshots/mockup_dice_skins_test.dart` (three
+  candidates per theme, A/B/C): Classic = C Bevel (also in Classic Night),
+  Wood = B Stained, Neon = C Tubes, Candy = C Striped, Ocean = B Pearl.
+  The old glossy die (Classic A) is gone from lib/; it is still drawn in
+  that mockup.
+- **Code:** `lib/cosmetics/dice_styles.dart` holds `DiceStyle` (abstract
+  `paint(canvas, size, color, face)`, face 0 = blank) with the five
+  styles as constants, `DicePainter`, `DiceSkin` (`ThemeExtension`, read
+  with `context.diceSkin`; standard = Bevel), and `DiceStylePreview` (a red
+  6 and a blue 3 on the skin's table gradient). `BoardThemeItem.diceStyle`
+  (default Bevel) plus a `diceSkin` getter; `SettingsController.diceSkin`;
+  `AppTheme.build(dice:)`, `SkinChrome` and `main.dart` carry it like
+  `TokenSkin`. `CosmeticType` is now just `board`.
+- **DiceWidget:** the die body is one `CustomPaint` (key `dice-face`) with a
+  `DicePainter` in place of the old `Container` + `_DiceFace` pip widgets.
+  Colour = `context.boardSkin.tonePlayer(accent)` (Wood browns it, Candy
+  pastels it, like the board fills); a null accent paints white. Roll
+  animation, countdown ring (still raw accent colour), 6 burst and the R1
+  online shake are untouched. Pips keep the pre-F10 layout (15% padding,
+  3x3 grid, pip 60% of a cell).
+- **Drawing notes:** each style paints its own drop shadow (`MaskFilter`
+  blur on the canvas; the die moves by `Transform`, not
+  `AnimatedPositioned`, so the token ghosting issue doesn't apply). Neon
+  Tubes' glow is widening translucent strokes, no blur. Stained's grain
+  uses a fixed seed so it doesn't shimmer between frames. Bevel's pips sit
+  4% higher to centre on the top face over the darker base.
+- **Settings:** the "<Theme> pieces" strip has a third tile, "Dice"
+  (key `theme-pieces-dice`).
+- **Tests:** new `test/dice_skin_test.dart` (catalog picks, no dice type,
+  settings follow the theme, every style paints faces 0-6 at 20-120 px, app
+  theme carries the dice in both modes, the die paints the theme's style
+  in the toned colour, bare-app fallback, Settings strip swaps). The
+  dice-widget tests read the shown face from the painter instead of
+  counting `FractionallySizedBox` pips. 219 pass, analyze clean.
+- **Review renders:** `mockup_board_skins_test.dart` now passes each
+  theme's `diceSkin`, so its real-screen sheets show the real die.
+- **Not done / open:** no device check yet.

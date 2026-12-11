@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ludo_snake_ladder/cosmetics/dice_styles.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/widgets/dice_widget.dart';
 
@@ -111,9 +112,14 @@ class _OnlineHolderState extends State<_OnlineHolder> {
 }
 
 void main() {
-  // Each pip on the die face is a FractionallySizedBox, so counting them
-  // gives the value currently shown.
-  int pipCount() => find.byType(FractionallySizedBox).evaluate().length;
+  // The die face is painted; its painter's face is the value currently shown
+  // (0 = blank), which is also its pip count.
+  int pipCount() => (find
+          .byKey(const ValueKey('dice-face'))
+          .evaluate()
+          .map((e) => (e.widget as CustomPaint).painter! as DicePainter)
+          .single)
+      .face;
   final dice = find.byKey(const ValueKey('dice-tap'));
 
   testWidgets('tapping the die rolls, is inert mid-animation, then settles',

@@ -4,6 +4,7 @@ import '../core/ads_service.dart';
 import '../core/settings_controller.dart';
 import '../cosmetics/board_theme_preview.dart';
 import '../cosmetics/cosmetic_catalog.dart';
+import '../cosmetics/dice_styles.dart';
 import '../cosmetics/token_previews.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
@@ -178,9 +179,9 @@ class _ThemeModeSelector extends StatelessWidget {
 
 /// The themes from the [CosmeticCatalog] as a grid of mini boards, each shown
 /// as it looks in the current light/dark mode. Tap to equip. Below the grid, a
-/// live strip shows the equipped theme's pieces: its token design and its
-/// "ready to move" animation (a theme sets all three; they aren't picked
-/// separately).
+/// live strip shows the equipped theme's pieces: its token design, its
+/// "ready to move" animation and its dice (a theme sets them all; they aren't
+/// picked separately).
 class _BoardThemePicker extends StatelessWidget {
   final String selectedId;
   final ValueChanged<String> onChanged;
@@ -271,6 +272,13 @@ class _BoardThemePicker extends StatelessWidget {
                       size: tile - 8,
                       skin: skin,
                     ),
+                  ),
+                  const SizedBox(width: _gap),
+                  piece(
+                    'theme-pieces-dice',
+                    'Dice',
+                    DiceStylePreview(
+                        style: equipped.diceStyle, size: tile - 8, skin: skin),
                   ),
                 ],
               ),

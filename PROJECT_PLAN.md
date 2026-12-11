@@ -215,17 +215,21 @@ rewrite. See the "Customization" and "Economy" chunks.
       re-test a release build on a device (see the R8 chunk in the archive). (The plan/archive split is DONE, 2026-12-05: this
       file went from ~1,600 lines to ~330, and finished chunks are in
       `PLAN_ARCHIVE.md`.)
-- [ ] **F10 — Themes, part 3: dice skins.** A `diceStyle` pref, with dice
-      faces and colours drawn from the chosen skin (classic white, wood,
-      neon, gold, …) in the dice widget on both game screens. Catalog entries
-      like F1/F2. ASK FIRST (since F2 the player picks only whole themes):
-      should each theme bring its own dice too, with no separate dice pick?
-      See the "Customization" chunk.
+- [x] **F10 — Themes, part 3: dice skins.** DONE 2026-12-11 (219 tests,
+      analyze clean). USER DECISION: dice join the theme bundle, so there is
+      no dice pref or picker and no `dice` cosmetic type. The die keeps the
+      active player's colour (toned like the board's player fills), drawn in
+      the theme's `DiceStyle` (`lib/cosmetics/dice_styles.dart`, a
+      `DiceSkin` `ThemeExtension` read with `context.diceSkin`). User's
+      picks from mockups: Classic = Bevel, Wood = Stained, Neon = Tubes,
+      Candy = Striped, Ocean = Pearl. Settings' "<Theme> pieces" strip now
+      has a Dice tile. Details: "Chunk: F10 Themes part 3" in
+      `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, look
+      at the die in each theme mid-roll and on a 6.
 - [ ] **F11 — Economy, part 1: coins + Customize shop + unlocks.** A
       persisted coin wallet, coins earned per match, locked/owned/equipped
-      state for every catalog item, a Customize screen (Themes, plus Dice if
-      F10 keeps them separate; since F2 a theme bundles board + tokens +
-      animation) with previews and "buy for N coins", and a coin chip on home plus
+      state for every catalog item, a Customize screen (Themes only: since
+      F2/F10 a theme bundles board + tokens + animation + dice) with previews and "buy for N coins", and a coin chip on home plus
       a "+N coins" line on the results view. No ads yet (that's F7). See the
       "Economy" chunk. NEEDS USER first: the open questions listed there.
 - [x] **F12 — Ludo screen redesign.** DONE 2026-12-06 (178 tests, analyze
@@ -289,7 +293,9 @@ before re-deriving how something works.
   (`lib/cosmetics/`), picked in Settings, saved by id. Token look (F2):
   `TokenSkin` (`context.tokenSkin`: token style + "ready to move"
   highlight, six animated highlights in `TokenPiece`), also in the catalog
-  and Settings; the highlight follows the board theme unless one is picked. Home (floating-pieces
+  and Settings; the highlight follows the board theme unless one is picked.
+  Dice look (F10): `DiceSkin` (`context.diceSkin`), one `DiceStyle` per
+  theme, painted in the player's colour by `DiceWidget`. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
   the bottom `GameDock`, Ludo has corner player cards since F12),
@@ -318,7 +324,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 209 passing, analyze clean (as of 2026-12-11, after F2).
+- **Tests:** 219 passing, analyze clean (as of 2026-12-11, after F10).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -383,10 +389,14 @@ needing state from any other chunk. Work through them in any order.
 - **F2 DONE (2026-12-11), and it changed the model (user decision):** a
   theme bundles board + token design + highlight, and players pick ONLY
   themes. So there are no token/highlight catalog items or prefs, and
-  `CosmeticType` is just `board | dice`. F10 must ask whether dice join the
-  theme bundle too or stay a separate pick. F11's shop: a Themes tab (plus
-  Dice if separate), not Board/Tokens/Effects tabs. Previews:
+  `CosmeticType` was `board | dice`. F11's shop: a Themes tab, not
+  Board/Tokens/Effects tabs. Previews:
   `TokenStylePreview`, `HighlightPreview` in `lib/cosmetics/token_previews.dart`.
+- **F10 DONE (2026-12-11):** dice joined the bundle too (user decision), so
+  `CosmeticType` is now just `board`, and a theme = board + tokens +
+  highlight + dice. Preview: `DiceStylePreview` in
+  `lib/cosmetics/dice_styles.dart`. See "Chunk: F10 Themes part 3" in
+  `PLAN_ARCHIVE.md`.
 - **Catalog from day one (so the Economy chunk can lock items later):** a
   data-driven `lib/cosmetics/cosmetic_catalog.dart` with `CosmeticItem { id,
   type (board | token | dice | highlight), name, price, unlock (free | coins |
@@ -431,8 +441,8 @@ needing state from any other chunk. Work through them in any order.
 - **UI:**
   - Coin chip on the home screen (taps through to Customize).
   - **Customize screen** (new, from home + Settings): a Themes grid (each
-    theme = board + tokens + animation since F2), plus Dice if F10 keeps
-    them a separate pick, each a grid of live previews. States: Equipped / Owned (tap to equip) / Locked (buy or watch).
+    theme = board + tokens + animation + dice since F2/F10), a grid of
+    live previews. States: Equipped / Owned (tap to equip) / Locked (buy or watch).
     Moves the F1/F2/F10 pickers out of Settings into here.
   - Results view: "+35 coins" with a count-up, plus the F7 "Watch to double"
     button.
@@ -702,6 +712,10 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   (animated GIF + MP4 from the real `TokenPiece` / `LudoBoard`) and the token
   style candidates on the real screens, in `screenshots/mockups/tokens/`.
   `make_skin_sheets.py` now takes a folder argument for other sheets.
+- Dice (F10): `flutter test tool/screenshots/mockup_dice_skins_test.dart`
+  renders the dice-skin candidates (three per theme, picked ones in lib/)
+  to `screenshots/mockups/dice_skins/<theme>.png`. The board-skins render
+  above now draws each theme's real die on the game screens too.
 - Diffing renders: compare as RGB (`.convert('RGB')`). Pillow's `getbbox()`
   on an RGBA difference image only looks at alpha, so it reports identical
   images whatever the colours.
