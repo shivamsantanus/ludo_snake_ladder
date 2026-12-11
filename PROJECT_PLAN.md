@@ -267,6 +267,19 @@ rewrite. See the "Customization" and "Economy" chunks.
       `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, judge
       the drift speed and the intro's feel, and check that home doesn't
       noticeably drain the battery (it repaints every frame while open).
+- [ ] **F15 — Theme loose ends** (user, 2026-12-11: do this first, then
+      F14, then one phone pass over F1/F2/F10/F12/F13). Mockups first for
+      anything visual (see the UI screenshots section), user picks, then
+      `lib/`. (1) **Candy's pieces:** Gem tokens + Pointer highlight were
+      Claude's call; show Candy on the real Ludo screen with the other
+      highlight options (`mockup_tokens_test.dart` draws them) and let the
+      user confirm or swap. (2) **Neon chrome:** on Neon the app bar, ad
+      slot and S&L dice tray (`GameDock`) keep the app's brown dark
+      palette over a navy table (accepted in F1, now to fix): give
+      `BoardSkin` optional chrome colours (or an `AppPalette` override)
+      so `SkinChrome` recolours them; check Classic Night is unchanged.
+      (3) **Sweep highlight:** built in `TokenPiece` but no theme uses it.
+      Ask: give it to a theme, keep it for a future theme, or delete it.
 - [ ] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
       play-through: "every animation needs to be smooth and sleek"). Animated,
       so make a playable demo first (MP4/GIF, see the UI screenshots section)
