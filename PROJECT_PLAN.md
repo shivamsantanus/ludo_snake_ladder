@@ -290,7 +290,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       **Sweep** kept unused for a future theme. Details: "Chunk: F15 Theme
       loose ends" in `PLAN_ARCHIVE.md`. Next: F14, then one phone pass over
       F1/F2/F10/F12/F13/F15.
-- [ ] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
+- [~] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
       play-through: "every animation needs to be smooth and sleek"). Animated,
       so make a playable demo first (MP4/GIF, see the UI screenshots section)
       and let the user pick before touching `lib/`. What's there now:
@@ -309,6 +309,23 @@ rewrite. See the "Customization" and "Economy" chunks.
       (`captureStepDelay`) under a 150 ms glide. Keep the engine's timing in
       step with the board (online devices replay the same delays), and
       check `fastForward` catch-up still skips the animation.
+      DEMO BUILT 2026-12-11 (no `lib/` change yet): `mockup_f14_test.dart` +
+      `make_f14_demos.sh` (see UI screenshots). Five sheets, each "Now"
+      (today's exact timings) beside options: **dice** A Glide 420 ms ·
+      B Toss (arc over the board, spin, 550 ms) · C Pop (shrink out, pop
+      in); **moves** A Glide (one eased run, 140 ms/cell) · B Hops (a hop
+      per cell, no rests, 180 ms) · C Skip (low hops, 130 ms); **enter**
+      A Leap (high arc, squash, colour ripple) · B Pop (+ sparks); **home**
+      A Leap + gold burst · B Swirl (circles the centre, ring pulse);
+      **capture** A Rewind (one smooth run back along the path, 0.75 s) ·
+      B Knock-out (spinning arc straight to the yard, 0.6 s). In enter/home/
+      capture the option columns move the mover with "Hops". NEXT: the
+      user's pick per sheet, then implement. Implementation notes: the
+      engine's `stepDelay` becomes the per-cell time with no rest; the board
+      needs its own per-token motion (not `AnimatedPositioned` retargets) so a
+      move/retreat runs as one path animation; drop the 300 ms wait between
+      the last hop and a capture; the die handoff needs an overlay above the
+      cards (the `GlobalKey` die stays, drawn in a flight layer meanwhile).
 - [ ] **F15 — Online: a player gone 2 minutes is out** (asked 2026-12-11;
       do it BEFORE R4 if possible, since it's online robustness). Decisions
       (user, 2026-12-11):
@@ -784,6 +801,12 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   chrome candidates on the real Ludo + S&L screens, in
   `screenshots/mockups/f15/`.
   `make_skin_sheets.py` now takes a folder argument for other sheets.
+- Motion (F14): `flutter test tool/screenshots/mockup_f14_test.dart` (~80 s)
+  then `sh tool/screenshots/make_f14_demos.sh` renders five 50 fps sheets
+  (dice, moves, enter, home, capture), each "Now" beside the options, as
+  `demo_<sheet>.mp4`, `demo_<sheet>_slow.mp4` (half speed) and `.gif` in
+  `screenshots/mockups/f14/`. "Now" copies lib/'s timings by hand: if those
+  change, update `_nowMove` / `_implicit`.
 - Dice (F10): `flutter test tool/screenshots/mockup_dice_skins_test.dart`
   renders the dice-skin candidates (three per theme, picked ones in lib/)
   to `screenshots/mockups/dice_skins/<theme>.png`. The board-skins render
