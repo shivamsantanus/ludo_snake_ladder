@@ -163,6 +163,8 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       "Ads go-live" chunk.
 
 ### Feature track (post-launch, any order, each one chat)
+**USER PRIORITY (2026-12-11):** finish all theme + animation work (F14 and
+the theme loose ends) BEFORE the shop (F11/F7).
 **Cosmetics + economy sequence (added 2026-12-05):** F1 → F2 → F10 → F11 → F7,
 in that order. Each is still one chat. Build F1/F2/F10 so every skin is a
 catalog item with an `id` from day one, which lets F11 lock them without a
