@@ -55,6 +55,15 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       trip. `DiceWidget` now shakes in place (faces flicking) after an online
       tap and tosses when the roll's `rollSignal` arrives; an intent timeout
       stops the shake (3 tests in `dice_widget_test.dart`, 212 pass).
+      User then dropped the shake (the card's edge timer already shows the
+      turn): the die just rests until its roll arrives (`73b7a97`).
+      Device-found fix 2: a LOCKED phone kept its connection open (so stayed
+      "present") while its frozen app couldn't auto-roll, so the die sat
+      stuck on the other screen. `MatchSync.setForeground` now marks the
+      device away on `paused`/`hidden` and present on `resumed` (Ludo + S&L
+      screens), so the host covers the turn after `proxyDelay`; a locked
+      HOST shows guests "Lost touch with the host" (no host migration, by
+      design). Test in `match_sync_test.dart`, 220 pass.
       Left for R1: re-check on both phones with the new build, then S&L,
       bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input

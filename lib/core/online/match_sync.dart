@@ -517,6 +517,20 @@ class MatchSync extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// The app went to the background (screen locked, another app opened) or
+  /// came back. A locked phone can keep its connection open for minutes while
+  /// its app is frozen, so its own auto-roll never fires and everyone waits on
+  /// a die nobody can roll (R1 device pass, 2026-12-11). So say "away" at
+  /// once: the host covers this seat's turns after [proxyDelay], and a host
+  /// going away shows guests "Lost touch with the host". Back in the
+  /// foreground → present again, and this device plays its own turns.
+  void setForeground(bool foreground) {
+    if (_disposed || _roomClosed) return;
+    backend
+        .setPresence(code, localUid, online: foreground)
+        .catchError((Object _) {});
+  }
+
   @override
   void dispose() {
     if (_disposed) return; // idempotent — a screen and a test may both call it

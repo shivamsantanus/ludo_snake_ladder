@@ -380,6 +380,37 @@ void main() {
       expect(hostGame.winnerId, isNotNull);
     });
 
+    // R1 device pass: a locked phone stayed "present" (its connection was
+    // still open) while its frozen app couldn't roll, so the die sat stuck.
+    test('a backgrounded phone is away at once and back on resume', () async {
+      final (_, guest) = joinGuest();
+      await settle();
+      expect(host.isAway('p1'), isFalse);
+
+      guest.setForeground(false); // screen locked
+      await settle();
+      expect(host.isAway('p1'), isTrue);
+      // The host plays Gus's turns instead of waiting on a frozen phone: a
+      // few rounds go by with only the host acting.
+      final at = host.appliedCount;
+      for (var i = 0; i < 40; i++) {
+        await step([host]);
+      }
+      expect(host.appliedCount, greaterThan(at + 20));
+
+      guest.setForeground(true); // unlocked
+      await settle();
+      expect(host.isAway('p1'), isFalse);
+      // Gus plays his own turns again: on his turn the host now waits.
+      for (var i = 0; i < 200 && hostGame.currentPlayer.id != 'p1'; i++) {
+        await step([host]);
+      }
+      expect(hostGame.currentPlayer.id, 'p1');
+      final waiting = host.appliedCount;
+      await step([host]);
+      expect(host.appliedCount, waiting, reason: 'Gus is back; his move');
+    });
+
     test('a seat that never showed up is only away after the grace period',
         () async {
       // Nobody joins as the guest. Pass the turn to p1.

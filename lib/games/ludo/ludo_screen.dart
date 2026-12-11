@@ -174,6 +174,9 @@ class _LudoScreenState extends State<LudoScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _persist();
+      _sync?.setForeground(false); // online: let the host cover our turns
+    } else if (state == AppLifecycleState.resumed) {
+      _sync?.setForeground(true);
     }
   }
 
