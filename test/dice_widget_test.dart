@@ -288,7 +288,7 @@ void main() {
           ),
         ));
 
-    testWidgets('a tap shakes (never blank) until the result arrives',
+    testWidgets('a tap waits, still, for the result, then tosses onto it',
         (tester) async {
       final settled = <int>[];
       await pumpOnline(tester, settled);
@@ -297,11 +297,10 @@ void main() {
       await tester.tap(dice);
       await tester.pump();
       expect(host.currentState!.requests, 1);
-      // A slow round trip: the die keeps showing a face the whole time.
-      for (var i = 0; i < 15; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(pipCount(), greaterThan(0));
-      }
+      // A slow round trip: no toss lands early, and nothing animates (the
+      // card's edge timer already says whose turn it is).
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(tester.hasRunningAnimations, isFalse);
       expect(settled, isEmpty);
 
       host.currentState!.deliver(5);
@@ -313,7 +312,7 @@ void main() {
       expect(settled, [5]);
     });
 
-    testWidgets('a request that times out stops the shake', (tester) async {
+    testWidgets('a request that times out frees the die', (tester) async {
       final settled = <int>[];
       await pumpOnline(tester, settled);
       await tester.tap(dice);

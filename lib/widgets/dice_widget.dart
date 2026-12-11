@@ -46,10 +46,10 @@ class DiceWidget extends StatefulWidget {
 
   /// Online play: bumps each time ANY device's roll is applied. A change plays
   /// the roll animation even though nobody tapped this die — so you see the
-  /// other players roll. A tap on this die only shakes it while the result
-  /// travels; its own signal then plays the toss, so the die never lands on a
-  /// face it doesn't know yet. Null (hotseat) keeps the purely tap-driven
-  /// behaviour.
+  /// other players roll. A tap on this die only sends the request; the die
+  /// rests until its own signal arrives and then plays the toss, so it never
+  /// lands on a face it doesn't know yet. Null (hotseat) keeps the purely
+  /// tap-driven behaviour.
   final int? rollSignal;
 
   /// How the die moves when it rolls. Defaults to the original wobble.
@@ -125,13 +125,12 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
 
   /// Online only: this die was tapped and the result is still on its way
   /// (every online roll goes through the room's log, even the host's own).
-  /// The die shakes in place with its faces flicking until the roll's
-  /// [DiceWidget.rollSignal] arrives, then tosses and lands on the real
-  /// number. Tossing straight away landed before the number was known and
-  /// showed a blank face for the whole round trip.
-  late final AnimationController _shake;
+  /// The die rests (inert) until the roll's [DiceWidget.rollSignal] arrives,
+  /// then tosses and lands on the real number. Tossing straight away landed
+  /// before the number was known and showed a blank face for the whole round
+  /// trip. No "waiting" animation: the player card's edge timer already shows
+  /// whose turn it is (user's call, 2026-12-11).
   bool _waiting = false;
-  int _lastShakeSwap = -1;
 
   /// Share of the toss spent in the air; the rest is the landing bounces.
   static const double _airborne = 0.7;
@@ -184,34 +183,6 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 650),
     );
     if (widget.celebrateSix && _face == 6) _six.value = 1;
-    _shake = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 140),
-    )..addListener(_onShakeTick);
-  }
-
-  /// Flicks a random face every ~90 ms while [_waiting].
-  void _onShakeTick() {
-    final ms = _shake.lastElapsedDuration?.inMilliseconds ?? 0;
-    final swap = ms ~/ 90;
-    if (swap != _lastShakeSwap) {
-      _lastShakeSwap = swap;
-      setState(() => _face = _rng.nextInt(6) + 1);
-    }
-  }
-
-  void _startWaiting() {
-    _waiting = true;
-    _rolling = true;
-    _lastShakeSwap = -1;
-    _six.value = 0;
-    _shake.repeat(reverse: true);
-  }
-
-  void _stopWaiting() {
-    _waiting = false;
-    _shake.stop();
-    _shake.value = 0;
   }
 
   Duration get _rollDuration => widget.rollStyle == DiceRollStyle.toss
@@ -231,7 +202,7 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       if (_waiting) {
         // Our own tap's result is here: toss now, landing on the real face.
         _tapPending = false;
-        _stopWaiting();
+        _waiting = false;
         _spin();
         return;
       } else if (_tapPending) {
@@ -244,12 +215,11 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
         oldWidget.onRoll == null &&
         widget.onRoll != null) {
       // Rollable again with no roll applied: the request was dropped or timed
-      // out. Stop shaking and go back to the face we had.
+      // out. Stop waiting so the die can be tapped again.
       _tapPending = false;
       if (_waiting) {
-        _stopWaiting();
-        _rolling = false;
-        setState(() => _face = widget.value);
+        _waiting = false;
+        setState(() => _rolling = false);
       }
     }
     // Reflect an external value change while at rest (e.g. a rematch resets
@@ -270,7 +240,6 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _shake.dispose();
     _six.dispose();
     _idle.dispose();
     _autoRollController.dispose();
@@ -332,8 +301,9 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     _tapPending = widget.rollSignal != null;
     _rolling = true; // block re-entry before handing control to onRoll
     if (_tapPending) {
-      // Online: the result comes back through the room; shake until it does.
-      _startWaiting();
+      // Online: the result comes back through the room; toss when it does.
+      _waiting = true;
+      _six.value = 0;
       widget.onRoll!.call();
       return;
     }
@@ -368,19 +338,8 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     final ringSize = dieSize + (widget.showTimerRing ? 18 : 14);
     final die = AnimatedBuilder(
       // Rebuilds on the roll, the idle breathing pulse and the 6 burst.
-      animation: Listenable.merge([_controller, _idle, _six, _shake]),
+      animation: Listenable.merge([_controller, _idle, _six]),
       builder: (context, child) {
-        if (_waiting) {
-          // Shaken in the hand: a quick side-to-side tilt with a small hop.
-          final s = Curves.easeInOut.transform(_shake.value) * 2 - 1; // -1..1
-          return Transform.translate(
-            offset: Offset(s * dieSize * 0.06, -dieSize * 0.05 * (1 - s * s)),
-            child: Transform.rotate(
-              angle: s * 0.3,
-              child: Transform.scale(scale: 1.06, child: child),
-            ),
-          );
-        }
         final t = _controller.value;
         // Gentle breathing while armed and idle (adds life; disabled mid-roll).
         final idleScale =
