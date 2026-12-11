@@ -305,6 +305,45 @@ rewrite. See the "Customization" and "Economy" chunks.
       shows "Rolling…" / "Rolled N" (the line flipped too fast); only steady
       prompts remain (Your/Their roll, Pick a token/Picking…, Thinking…, No
       move), home dots otherwise. Rest of the motion: in the phone pass below.
+- [ ] **F16 — Ludo: see every token + play on for places** (asked
+      2026-12-11 on the Redmi after F14; user decisions from a question
+      dialog). Board changes first as MOCKUPS (PNG, see UI screenshots) for
+      the user to approve, then code.
+      1. **Shared cells → FAN OUT.** Today tokens on one cell stack (only the
+         top one shows) unless it is a safe star with 2+ colours
+         (`ludo_board.dart` `byCell` / `fanOffset` / `fannedSize`, discs
+         0.46 cell). Decision: fan EVERY cell holding 2+ tokens, same colour
+         too (2 side by side, 3 a triangle, 4 a 2x2), each still tappable when
+         movable (its highlight box must not swallow a neighbour's tap). The
+         F14 `_TokenMover` already glides between fan slots (`_Move.glide`).
+      2. **Home → each colour's finished tokens in ITS OWN TRIANGLE** of the
+         centre (red left, green top, yellow right, blue bottom), up to 4
+         small discs in a row along the triangle, clear of the medallion. Today
+         every finished token sits on (7.5, 7.5), so only the last shows.
+         `_centerFor` needs the token's place in its colour's finish order
+         (or its id) for the slot. The F14 home leap should land on that slot
+         and the gold burst stay at the centre or move with it (mockup).
+      3. **Placements → PLAY ON.** Today the match ends when the first player
+         has 4 home (`LudoGame._moveToken` sets `winnerId`) and the rest are
+         sorted by `tokensHome` only, with no real tiebreak (`ludo_screen.dart`
+         ~390, and `List.sort` isn't stable). Decision: a player who finishes
+         gets the next place (1st, 2nd, …) and drops out of the turn order;
+         the rest keep playing until ONE is left, who is last. With 2 players
+         it still ends at the first finish. Engine: a `finishOrder` list
+         (in `toJson`/`fromJson`; old saves → empty), skip finished seats in
+         `_endTurn`, the finisher's own extra roll is dropped (turn passes),
+         `winnerId` (= 1st) set only when the match is over so `isFinished`,
+         persistence and online `MatchSync` keep working unchanged. Card: a
+         finished player's card shows its place ("1st") instead of a status.
+         Results: rank by `finishOrder`, then the unfinished by tokens home,
+         then total steps; detail "Finished" vs "N / 4 home". Decide in the
+         chat: a celebration/sound at each finish (GameEvent) or only at the
+         end. Make "seat is out of the turn order" one shared concept, since
+         the open online-forfeit item (F15 online) also needs it. Not asked
+         for S&L; ask before changing it.
+      Tests: fan positions (same-colour stack, 3 and 4 tokens), home slots
+      per colour, placements over a 3–4 player game incl. save/restore and an
+      online two-device replay (`match_sync_test`).
 - [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
