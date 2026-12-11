@@ -313,9 +313,10 @@ rewrite. See the "Customization" and "Economy" chunks.
       timer per away seat alongside `proxyDelay` covering; guest host-gone
       timer), `MatchEngine` + both engines/games (`applyForfeit`, skip
       forfeited seats in turn order, win check), `LudoPlayerCard` (Left /
-      countdown), S&L player strip, `database.rules.json` (if action
-      validation lists types — check, then `firebase deploy --only
-      database`). Tests in `match_sync_test.dart` with a short timeout.
+      countdown), S&L player strip, `database.rules.json` (CONFIRMED: lines
+      ~149 and ~162 only accept `'roll' || 'select'`, so add `'forfeit'` to
+      both, and the USER must run `firebase deploy --only database`; until
+      then a forfeit write is rejected). Tests in `match_sync_test.dart` with a short timeout.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
