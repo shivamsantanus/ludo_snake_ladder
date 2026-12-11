@@ -286,6 +286,36 @@ rewrite. See the "Customization" and "Economy" chunks.
       (`captureStepDelay`) under a 150 ms glide. Keep the engine's timing in
       step with the board (online devices replay the same delays), and
       check `fastForward` catch-up still skips the animation.
+- [ ] **F15 — Online: a player gone 2 minutes is out** (asked 2026-12-11;
+      do it BEFORE R4 if possible, since it's online robustness). Decisions
+      (user, 2026-12-11):
+      - **Guest gone ≥ 2 min** (continuous; any return resets the clock;
+        "away" = presence, incl. the `setForeground` lock/background mark
+        from `90d537f`): the HOST appends a new `MatchActionType.forfeit`
+        (playerId) to the log, so every device removes the seat at the same
+        point. 2 players → the one left WINS (normal result screen). 3–4 →
+        that seat is out: its card shows **"Left"**, its tokens vanish (an
+        empty house / yard, no dots), turn order skips it, and play goes on.
+        If only one non-forfeited seat remains, they win. Bot seats are never
+        away. Applies to Ludo AND Snakes & Ladders (S&L: piece leaves the
+        board).
+      - **Countdown:** while a seat is away, everyone sees its card say
+        "Away · 1:45" counting down, then "Left".
+      - **Removed player reopens the app:** stays out — "You were away too
+        long and left the match", back to home. Others keep playing.
+      - **Host gone ≥ 2 min:** guests can't write the log (rules: only the
+        host appends actions) and there's no host migration, so the match
+        ENDS for every guest with "The host left" and NO winner (even with 2
+        players). Guests run this clock locally from presence (existing
+        "Lost touch with the host" status → then the end screen).
+      Where: `match_action.dart` (new type + wire format, keep old clients'
+      `tryParse` rejecting unknown types safely), `match_sync.dart` (host
+      timer per away seat alongside `proxyDelay` covering; guest host-gone
+      timer), `MatchEngine` + both engines/games (`applyForfeit`, skip
+      forfeited seats in turn order, win check), `LudoPlayerCard` (Left /
+      countdown), S&L player strip, `database.rules.json` (if action
+      validation lists types — check, then `firebase deploy --only
+      database`). Tests in `match_sync_test.dart` with a short timeout.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
