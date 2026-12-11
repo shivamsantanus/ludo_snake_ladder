@@ -14,6 +14,12 @@ import 'ludo_strategy.dart';
 /// cells), and rolling a 6, landing a capture, or bringing a token all the way
 /// home grants an extra turn — a 6 always rolls again, however many come up in
 /// a row.
+///
+/// Placements (F16): a player who gets all 4 tokens home takes the next place
+/// ([finishOrder]) and drops out of the turn order; the rest play on until one
+/// is left, who comes last. [winnerId] (1st place) is set only when the match
+/// is over, so [winnerId] != null still means "finished". With 2 players the
+/// first finish ends it, as before.
 class LudoGame extends ChangeNotifier {
   final List<Player> players;
   final Map<String, LudoColor> playerColors;
@@ -25,6 +31,14 @@ class LudoGame extends ChangeNotifier {
   List<LudoToken> movableTokens = [];
   String? winnerId;
   String message = '';
+
+  /// Player ids in the order they got all 4 tokens home: 1st, 2nd, … The last
+  /// player left never finishes, so is not in here (see [ranking]).
+  final List<String> finishOrder = [];
+
+  /// Per player, token ids in the order they reached home, so each token keeps
+  /// its own slot in its colour's centre triangle (F16).
+  final Map<String, List<int>> homeOrder = {};
 
   /// True while a no-move roll is held on screen before the turn passes. Blocks
   /// a fresh roll during the pause so the die stays disabled (see [rollDice]).
@@ -100,6 +114,7 @@ class LudoGame extends ChangeNotifier {
     for (final p in players) {
       final color = playerColors[p.id]!;
       tokens[p.id] = List.generate(4, (i) => LudoToken(color: color, id: i));
+      homeOrder[p.id] = [];
     }
     message = "${currentPlayer.name}'s turn — roll the dice";
   }
@@ -109,6 +124,59 @@ class LudoGame extends ChangeNotifier {
   LudoColor get currentColor => playerColors[currentPlayer.id]!;
 
   List<LudoToken> get currentTokens => tokens[currentPlayer.id]!;
+
+  /// Whether [playerId]'s seat is out of the turn order: it has finished (has
+  /// a place). The one rule every turn pass goes through ([_endTurn]), so the
+  /// online forfeit (F15) can add its removed seats here too.
+  bool isOut(String playerId) => finishOrder.contains(playerId);
+
+  /// [playerId]'s place (1 = first) once they have finished, else null.
+  int? placeOf(String playerId) {
+    final i = finishOrder.indexOf(playerId);
+    return i < 0 ? null : i + 1;
+  }
+
+  /// Where [token] sits among its colour's finished tokens (0–3), or null if
+  /// it isn't home. Tokens restored home without an order fall back to id
+  /// order after the known ones.
+  int? homeSlot(LudoToken token) {
+    if (!token.isHome) return null;
+    final owner = playerColors.entries
+        .firstWhere((e) => e.value == token.color)
+        .key;
+    final order = homeOrder[owner] ?? const [];
+    final i = order.indexOf(token.id);
+    if (i >= 0) return i;
+    final unordered = [
+      for (final t in tokens[owner]!)
+        if (t.isHome && !order.contains(t.id)) t.id
+    ]..sort();
+    return order.length + unordered.indexOf(token.id);
+  }
+
+  /// Every player, best first: the finishers in [finishOrder], then the rest
+  /// by tokens home, then by total steps travelled (a stable sort, so seat
+  /// order breaks any tie left).
+  List<Player> get ranking {
+    final done = [
+      for (final id in finishOrder) players.firstWhere((p) => p.id == id)
+    ];
+    int steps(Player p) =>
+        tokens[p.id]!.fold(0, (sum, t) => sum + t.steps);
+    final rest = [
+      for (final p in players)
+        if (!finishOrder.contains(p.id)) p
+    ];
+    // List.sort isn't stable: sort indices with seat order as the last key.
+    final seat = {for (var i = 0; i < players.length; i++) players[i].id: i};
+    rest.sort((a, b) {
+      final home = tokensHome(b.id).compareTo(tokensHome(a.id));
+      if (home != 0) return home;
+      final s = steps(b).compareTo(steps(a));
+      return s != 0 ? s : seat[a.id]!.compareTo(seat[b.id]!);
+    });
+    return [...done, ...rest];
+  }
 
   /// True when [rollDice] would be accepted right now.
   bool get canRoll =>
@@ -256,6 +324,8 @@ class LudoGame extends ChangeNotifier {
     } else {
       for (var s = token.steps + 1; s <= targetSteps; s++) {
         token.steps = s;
+        // Its home slot is known as it leaps, so the leap lands on it.
+        if (s == totalStepsToFinish) homeOrder[currentPlayer.id]!.add(token.id);
         notifyListeners();
         await Future<void>.delayed(
             s == totalStepsToFinish ? homeLeapDelay : stepDelay);
@@ -291,9 +361,24 @@ class LudoGame extends ChangeNotifier {
     if (captured) _events.add(GameEvent.capture);
 
     if (currentTokens.every((t) => t.isHome)) {
-      winnerId = currentPlayer.id;
-      message = '${currentPlayer.name} wins!';
-      _events.add(GameEvent.win);
+      finishOrder.add(currentPlayer.id);
+      final left = players.where((p) => !isOut(p.id)).length;
+      if (left <= 1) {
+        // Only one (or nobody) left to play: the match is over.
+        winnerId = finishOrder.first;
+        final winner = players.firstWhere((p) => p.id == winnerId);
+        message = '${winner.name} wins!';
+        _events.add(GameEvent.win);
+        notifyListeners();
+        return;
+      }
+      // A place, and the rest play on. The finisher's extra roll (a 6, a
+      // capture, a token home) is dropped: the turn passes.
+      final finisher = currentPlayer.name;
+      _events.add(GameEvent.placed);
+      _endTurn(forceAdvance: true);
+      message = '$finisher finished ${_ordinal(finishOrder.length)} — '
+          "${currentPlayer.name}'s turn";
       notifyListeners();
       return;
     }
@@ -322,7 +407,14 @@ class LudoGame extends ChangeNotifier {
     // recoloured for the next player, reads as if they'd already rolled it).
     lastRoll = 0;
     if (forceAdvance) {
-      currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+      // Next seat still in the turn order ([isOut] skips finished seats).
+      for (var i = 1; i <= players.length; i++) {
+        final next = (currentPlayerIndex + i) % players.length;
+        if (!isOut(players[next].id)) {
+          currentPlayerIndex = next;
+          break;
+        }
+      }
       message = "${currentPlayer.name}'s turn — roll the dice";
     }
     notifyListeners();
@@ -344,6 +436,13 @@ class LudoGame extends ChangeNotifier {
   int tokensHome(String playerId) =>
       tokens[playerId]!.where((t) => t.isHome).length;
 
+  static String _ordinal(int n) => switch (n) {
+        1 => '1st',
+        2 => '2nd',
+        3 => '3rd',
+        _ => '${n}th',
+      };
+
   /// Restart with the same players: every token back in its yard, first player
   /// to move, no winner. Used by "Rematch" on the results screen.
   void reset() {
@@ -354,6 +453,10 @@ class LudoGame extends ChangeNotifier {
     isResolving = false;
     isAnimating = false;
     winnerId = null;
+    finishOrder.clear();
+    for (final order in homeOrder.values) {
+      order.clear();
+    }
     for (final list in tokens.values) {
       for (final t in list) {
         t.steps = 0;
@@ -373,6 +476,8 @@ class LudoGame extends ChangeNotifier {
         'lastRoll': lastRoll,
         'winnerId': winnerId,
         'message': message,
+        'finishOrder': finishOrder,
+        'homeOrder': homeOrder,
         'tokens': {
           for (final e in tokens.entries)
             e.key: e.value.map((t) => t.steps).toList(),
@@ -396,6 +501,26 @@ class LudoGame extends ChangeNotifier {
       final values = (steps as List).map((e) => e as int).toList();
       for (var i = 0; i < list.length && i < values.length; i++) {
         list[i].steps = values[i];
+      }
+    });
+    // F16 fields; an older save has neither (its finished match has only a
+    // winner, so that winner is 1st).
+    for (final id in (json['finishOrder'] as List?) ?? const []) {
+      if (id is String && game.tokens.containsKey(id)) {
+        game.finishOrder.add(id);
+      }
+    }
+    if (game.finishOrder.isEmpty && game.winnerId != null) {
+      game.finishOrder.add(game.winnerId!);
+    }
+    final homes = (json['homeOrder'] as Map?)?.cast<String, dynamic>() ?? {};
+    homes.forEach((playerId, ids) {
+      final order = game.homeOrder[playerId];
+      if (order == null || ids is! List) return;
+      for (final id in ids) {
+        if (id is int && id >= 0 && id < 4 && !order.contains(id)) {
+          order.add(id);
+        }
       }
     });
     return game;

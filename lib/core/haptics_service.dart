@@ -48,6 +48,7 @@ class HapticsService {
           case GameEvent.ladderClimb:
             await Vibration.vibrate(duration: 60);
           case GameEvent.win:
+          case GameEvent.placed:
             // Celebratory triple pulse.
             await Vibration.vibrate(pattern: [0, 130, 90, 130, 90, 220]);
         }
@@ -58,7 +59,7 @@ class HapticsService {
     }
 
     // No dedicated vibrator (or the plugin failed) — use the Flutter engine.
-    if (event == GameEvent.win) {
+    if (event == GameEvent.win || event == GameEvent.placed) {
       await HapticFeedback.vibrate();
       await Future<void>.delayed(const Duration(milliseconds: 160));
       await HapticFeedback.vibrate();

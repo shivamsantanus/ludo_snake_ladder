@@ -578,4 +578,48 @@ void main() {
       guestGame.dispose();
     });
   });
+
+  group('Ludo play on for places online (F16)', () {
+    test('3 seats: places and play-on stay identical on both devices',
+        () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo, bots: 1);
+      final hostGame = fastLudo(room);
+      final guestGame = fastLudo(room);
+      // Start every token near home on both devices so two players finish
+      // quickly: the match then runs on past the first finish.
+      for (final g in [hostGame, guestGame]) {
+        for (final list in g.tokens.values) {
+          for (final t in list) {
+            t.steps = 50;
+          }
+        }
+      }
+      final host = syncFor(backend, room, 'host', LudoMatchEngine(hostGame));
+      final guest =
+          syncFor(backend, room, 'guest', LudoMatchEngine(guestGame));
+      await settle();
+
+      var sawPlayOn = false;
+      await playOut([host, guest], () => hostGame.winnerId != null, () {
+        expect(guestGame.toJson(), hostGame.toJson());
+        if (hostGame.finishOrder.length == 1 && hostGame.winnerId == null) {
+          sawPlayOn = true;
+          // The finisher is out of the turn order on both devices.
+          expect(hostGame.currentPlayer.id, isNot(hostGame.finishOrder.first));
+        }
+      }, maxSteps: 2000);
+
+      expect(sawPlayOn, isTrue, reason: 'the match went on after 1st place');
+      expect(hostGame.finishOrder, hasLength(2));
+      expect(guestGame.finishOrder, hostGame.finishOrder);
+      expect(hostGame.winnerId, hostGame.finishOrder.first);
+      expect(guestGame.ranking.map((p) => p.id),
+          hostGame.ranking.map((p) => p.id));
+
+      host.dispose();
+      guest.dispose();
+      hostGame.dispose();
+      guestGame.dispose();
+    });
+  });
 }

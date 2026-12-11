@@ -1839,3 +1839,120 @@ Roadmap entry as planned:
   flipped Your roll → Rolling… → Rolled N within a second). `_status` in
   `ludo_screen.dart` now returns only steady prompts and null (home dots)
   while the die rolls and the token moves. `ludo_redesign_test` updated.
+
+### Chunk: F16 Ludo — see every token + play on for places ✅ done + tested (2026-12-12)
+
+Roadmap entry as it stood when the work started (verbatim):
+
+- [ ] **F16 — Ludo: see every token + play on for places** (asked
+      2026-12-11 on the Redmi after F14; user decisions from a question
+      dialog). Board changes first as MOCKUPS (PNG, see UI screenshots) for
+      the user to approve, then code.
+      1. **Shared cells → FAN OUT.** Today tokens on one cell stack (only the
+         top one shows) unless it is a safe star with 2+ colours
+         (`ludo_board.dart` `byCell` / `fanOffset` / `fannedSize`, discs
+         0.46 cell). Decision: fan EVERY cell holding 2+ tokens, same colour
+         too (2 side by side, 3 a triangle, 4 a 2x2), each still tappable when
+         movable (its highlight box must not swallow a neighbour's tap). The
+         F14 `_TokenMover` already glides between fan slots (`_Move.glide`).
+      2. **Home → each colour's finished tokens in ITS OWN TRIANGLE** of the
+         centre (red left, green top, yellow right, blue bottom), up to 4
+         small discs in a row along the triangle, clear of the medallion. Today
+         every finished token sits on (7.5, 7.5), so only the last shows.
+         `_centerFor` needs the token's place in its colour's finish order
+         (or its id) for the slot. The F14 home leap should land on that slot
+         and the gold burst stay at the centre or move with it (mockup).
+      3. **Placements → PLAY ON.** Today the match ends when the first player
+         has 4 home (`LudoGame._moveToken` sets `winnerId`) and the rest are
+         sorted by `tokensHome` only, with no real tiebreak (`ludo_screen.dart`
+         ~390, and `List.sort` isn't stable). Decision: a player who finishes
+         gets the next place (1st, 2nd, …) and drops out of the turn order;
+         the rest keep playing until ONE is left, who is last. With 2 players
+         it still ends at the first finish. Engine: a `finishOrder` list
+         (in `toJson`/`fromJson`; old saves → empty), skip finished seats in
+         `_endTurn`, the finisher's own extra roll is dropped (turn passes),
+         `winnerId` (= 1st) set only when the match is over so `isFinished`,
+         persistence and online `MatchSync` keep working unchanged. Card: a
+         finished player's card shows its place ("1st") instead of a status.
+         Results: rank by `finishOrder`, then the unfinished by tokens home,
+         then total steps; detail "Finished" vs "N / 4 home". Decide in the
+         chat: a celebration/sound at each finish (GameEvent) or only at the
+         end. Make "seat is out of the turn order" one shared concept, since
+         the open online-forfeit item (F15 online) also needs it. Not asked
+         for S&L; ask before changing it.
+      Tests: fan positions (same-colour stack, 3 and 4 tokens), home slots
+      per colour, placements over a 3–4 player game incl. save/restore and an
+      online two-device replay (`match_sync_test`).
+      MOCKUPS rendered 2026-12-11 (`tool/screenshots/mockup_f16_test.dart`,
+      demo via `make_f16_demos.sh`, output `screenshots/mockups/f16/`; real
+      LudoBoard drawn token-less with TokenPiece discs laid over it, lib/
+      untouched): fan A Small (0.46 discs, ±0.23) / B Big (0.58, overlap) /
+      C Coin stack; home A Row on the edge / B Arc round the star / C 2x2
+      block; burst at the medallion vs on the slot (animated); finished card
+      A Place pill / B Medal / C Faded + tag, plus the results screen.
+      PICKS (user, 2026-12-11): fan **A Small fan** (2 side by side, 3
+      triangle, 4 square, discs 0.46 cell, offsets ±0.23; on EVERY shared
+      cell and checked on EVERY token style/theme: `themes.png`); home **B Arc
+      round the star** (radius 1.05 cell, angles ±10.5°/±31.5°, discs 0.32,
+      slot = place in the colour's finish order, fixed slots); burst **on
+      the slot**. Finished player: a numbered award (1 gold, 2 silver, 3
+      bronze) POPS into their empty yard with a celebration (gold ring,
+      sparks, confetti; a sound) and STAYS there (the yard's slot circles are
+      not drawn for a finished colour); the card takes the **B Medal** look
+      (medal with the number in place of the avatar, "1st place", light
+      medal tint). Round 2 renders: `themes.png`, `demo_finish.gif` (award
+      looks A Medal with ribbon / B Trophy cup with number). Award: **A
+      Medal** (ribbon in the player's colour). Design APPROVED → code.
+
+**What was built (2026-12-12):**
+- **Engine** (`ludo_game.dart`): `finishOrder` (player ids, 1st first) and
+  `homeOrder` (per player, token ids in the order they got home; the id is
+  added as the token takes its last step, so the leap lands on its slot).
+  Both in `toJson`/`fromJson`; an old save without them → empty, and an old
+  FINISHED save gets `[winnerId]`. `isOut(id)` (finished) is the one rule
+  `_endTurn` uses to skip seats. `placeOf`, `homeSlot` (unordered home
+  tokens fall back to id order), `ranking` (finish order, then tokens home,
+  total steps, seat; explicit seat key since `List.sort` isn't stable).
+  A finish: add to `finishOrder`; if ≤ 1 player is left, `winnerId` =
+  `finishOrder.first` + `GameEvent.win`; else `GameEvent.placed`, the turn
+  passes (extra roll dropped) and the message reads "A finished 1st — B's
+  turn". `reset` clears both lists.
+- **Events:** `GameEvent.placed` plays `audio/win.wav` and the win haptic.
+- **Board** (`ludo_board.dart`): `_fan(n)` for every non-home cell with 2+
+  tokens (stable colour/id slot order). Home: `_homeArc` (red's offsets,
+  radius 1.05, ±10.5°/±31.5°) turned per colour by `_turn`, discs 0.32.
+  `_TokenMover` lerps the disc size along a move (`_fromDisc`, `_discAt`),
+  so a token shrinks as it leaps home or fans out. Fanned tokens pass
+  `tapRadius` (0.55 × disc) to `TokenPiece`, which wraps its detector in
+  `_CircleHit` (hits only inside that circle). Finished colours:
+  `_BoardPainter.finished` skips their yard slots; `_YardMedal` shows
+  `PlaceMedal` with a ribbon, 3 cells, in the yard box. A NEW finish (the
+  board compares `finishOrder.length` with `_finishedSeen`, which starts at
+  the restored count) runs `_award` (1.9 s): 0.24 of it waits for the home
+  burst, then an easeOutBack pop, and `_CelebratePainter` (gold glow +
+  ring, 14 star sparks, 30 seeded confetti pieces) over the tokens. No pop
+  with reduce motion or zero `homeLeapDelay` (fast-forward catch-up).
+- **Medal** (`ludo_medal.dart`): `PlaceMedal` (metal by place, number,
+  optional ribbon) + `ordinal`. Card (`ludo_player_card.dart`): `place` →
+  medal instead of the avatar, "1st place", medal-tinted fill and border.
+  Screen: passes `placeOf`, results use `ranking`, detail "Finished" vs
+  "N / 4 home".
+- **Tests:** new `ludo_placements_test.dart` (7: 3-player play-on + events,
+  2 players end at once, home order, ranking ties, save/restore, old save,
+  reset), `ludo_card_place_test.dart` (2), `ludo_board_test.dart` (old
+  "same colour stacks" replaced: side-by-side pair, triangle + square, each
+  fanned token takes its own tap, home arc per colour and order, yard medal,
+  medal pop timing + no pop on restore), `match_sync_test.dart` (3 seats
+  online: play-on identical on both devices, finisher skipped). 250 pass.
+- **Mockups / checks:** `mockup_f16_test.dart` + `make_f16_demos.sh` (fan,
+  home, burst, placements, themes, finish demo) and "real classic/neon"
+  renders of the shipped screens from lib/.
+- **Gotchas:** awaiting `StreamSubscription.cancel()` inside `testWidgets`
+  hung the test (fake clock): use `unawaited`. Starting an
+  `AnimationController` during the board's build is fine here because only
+  the board's own descendants listen to it.
+- **Not done / open:** when the LAST place is decided the results screen
+  replaces the board at once (as a win always did), so that finisher's
+  medal pop isn't seen; the results view is the celebration. No device
+  check yet (in the roadmap's phone pass).
+

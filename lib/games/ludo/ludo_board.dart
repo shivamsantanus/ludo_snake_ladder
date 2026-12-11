@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../cosmetics/token_piece.dart';
 import '../../theme/board_skin.dart';
 import 'ludo_game.dart';
+import 'ludo_medal.dart';
 import 'ludo_models.dart';
 
 /// A classic cross-shaped Ludo board on a 15x15 grid.
@@ -13,7 +15,13 @@ import 'ludo_models.dart';
 /// * [LudoToken.isInYard] -> one of four slots in the color's corner yard,
 /// * [LudoToken.sharedIndex] -> a cell on the 52-cell shared loop,
 /// * [LudoToken.homeStretchIndex] -> the color's private run-in lane,
-/// * [LudoToken.isHome] -> the central home triangle.
+/// * [LudoToken.isHome] -> its slot on an arc in its colour's centre
+///   triangle, in the order its colour's tokens got home (F16).
+///
+/// Tokens sharing a cell fan out so every one shows (F16): 2 side by side, 3
+/// in a triangle, 4 in a square, smaller discs. A finished colour's yard
+/// shows its place medal instead of empty slots; the medal pops in with a
+/// celebration when the colour finishes.
 ///
 /// The shared-path coordinate list is arranged so that indices 0/13/26/39
 /// (the values of [LudoColorX.startIndex]) fall on each color's start cell,
@@ -89,7 +97,7 @@ class LudoBoard extends StatefulWidget {
 }
 
 class _LudoBoardState extends State<LudoBoard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Breathes the active yard's colour ring (thickness + outer halo). Slow and
   /// gentle: it marks the turn, it shouldn't flash.
   late final AnimationController _pulse = AnimationController(
@@ -99,6 +107,19 @@ class _LudoBoardState extends State<LudoBoard>
 
   /// Corner radius of the board's clean frame.
   static const double _radius = 14;
+
+  /// The medal pop + celebration for a colour that just finished (F16).
+  late final AnimationController _award = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1900),
+  )..value = 1;
+
+  /// The colour whose medal is popping in; null when none is.
+  LudoColor? _awardColor;
+
+  /// How many players had finished at the last build, to spot a new finish.
+  /// Starts at the restored count, so a restored game doesn't celebrate.
+  late int _finishedSeen = widget.game.finishOrder.length;
 
   @override
   void initState() {
@@ -120,12 +141,60 @@ class _LudoBoardState extends State<LudoBoard>
   @override
   void dispose() {
     _pulse.dispose();
+    _award.dispose();
     super.dispose();
+  }
+
+  /// Red's four home slots as offsets (cells) from the board centre: an arc
+  /// round the medallion inside red's (left) triangle. Other colours turn
+  /// these to their side ([_turn]).
+  static final List<Offset> _homeArc = [
+    for (final deg in const [-31.5, -10.5, 10.5, 31.5])
+      Offset(-math.cos(deg * math.pi / 180), math.sin(deg * math.pi / 180)) *
+          1.05,
+  ];
+
+  /// Diameter (cells) of a finished token on its home arc.
+  static const double _homeDisc = 0.32;
+
+  /// Turns an offset from red's side (left) of the centre to [c]'s side.
+  static Offset _turn(LudoColor c, Offset o) => switch (c) {
+        LudoColor.red => o,
+        LudoColor.green => Offset(-o.dy, o.dx), // top
+        LudoColor.yellow => Offset(-o.dx, -o.dy), // right
+        LudoColor.blue => Offset(o.dy, -o.dx), // bottom
+      };
+
+  /// Offsets (cells) from a cell's centre for [n] tokens sharing it, and
+  /// their disc size: 2 side by side, 3 a triangle, 4 a square; more (rare:
+  /// a crowded star) a ring of smaller discs.
+  static (List<Offset>, double) _fan(int n) {
+    const s = 0.23;
+    return switch (n) {
+      2 => (const [Offset(-s, 0), Offset(s, 0)], 0.46),
+      3 => (const [Offset(0, -0.22), Offset(-s, 0.18), Offset(s, 0.18)], 0.46),
+      4 => (
+          const [Offset(-s, -s), Offset(s, -s), Offset(-s, s), Offset(s, s)],
+          0.46
+        ),
+      _ => (
+          [
+            for (var i = 0; i < n; i++)
+              Offset(math.cos(2 * math.pi * i / n - math.pi / 2),
+                      math.sin(2 * math.pi * i / n - math.pi / 2)) *
+                  0.3
+          ],
+          0.34
+        ),
+    };
   }
 
   /// Center (in grid-cell units) a token currently occupies.
   Offset _centerFor(LudoToken token) {
-    if (token.isHome) return const Offset(7.5, 7.5);
+    if (token.isHome) {
+      final slot = (widget.game.homeSlot(token) ?? 0).clamp(0, 3);
+      return const Offset(7.5, 7.5) + _turn(token.color, _homeArc[slot]);
+    }
     final hs = token.homeStretchIndex;
     if (hs != null) {
       final rc = LudoBoard._homeStretch[token.color]![hs];
@@ -163,40 +232,36 @@ class _LudoBoardState extends State<LudoBoard>
           final side = math.min(constraints.maxWidth, constraints.maxHeight);
           final cell = side / LudoBoard._grid;
 
-          // Exception to plain stacking: on a SAFE shared cell (a star, where
-          // pieces can't capture) tokens of DIFFERENT colours legitimately rest
-          // together — stacking would hide a player's piece under another's, so
-          // there we fan them out (each colour visible). Everywhere else a
-          // shared cell is transient or single-colour, so it just stacks.
+          // Every cell holding 2+ tokens fans them out (F16), same colour
+          // too, so no token hides under another. Home tokens have their own
+          // slots, so they never share.
           final byCell = <String, List<LudoToken>>{};
           for (final t in ordered) {
+            if (t.isHome) continue;
             final c = _centerFor(t);
             byCell.putIfAbsent('${c.dx},${c.dy}', () => []).add(t);
           }
           final fanOffset = <LudoToken, Offset>{};
           final fannedSize = <LudoToken, double>{};
           byCell.forEach((_, group) {
-            final si = group.first.sharedIndex;
-            final onSafeCell = si != null && safeCells.contains(si);
-            final colours = group.map((t) => t.color).toSet();
-            if (onSafeCell && colours.length > 1) {
-              // Stable slot order (colour, then id) so fan positions don't jump
-              // when the z-order re-sorts on a turn change.
-              final slots = [...group]..sort((a, b) {
-                  final c = a.color.index.compareTo(b.color.index);
-                  return c != 0 ? c : a.id.compareTo(b.id);
-                });
-              for (var i = 0; i < slots.length; i++) {
-                final angle = (2 * math.pi * i) / slots.length - math.pi / 2;
-                fanOffset[slots[i]] =
-                    Offset(math.cos(angle), math.sin(angle)) * (cell * 0.26);
-                fannedSize[slots[i]] = cell * 0.46;
-              }
+            if (group.length < 2) return;
+            // Stable slot order (colour, then id) so fan positions don't jump
+            // when the z-order re-sorts on a turn change.
+            final slots = [...group]..sort((a, b) {
+                final c = a.color.index.compareTo(b.color.index);
+                return c != 0 ? c : a.id.compareTo(b.id);
+              });
+            final (offsets, disc) = _fan(slots.length);
+            for (var i = 0; i < slots.length; i++) {
+              fanOffset[slots[i]] = offsets[i] * cell;
+              fannedSize[slots[i]] = cell * disc;
             }
           });
+          for (final t in ordered) {
+            if (t.isHome) fannedSize[t] = cell * _homeDisc;
+          }
 
-          // Default: a token nearly fills its cell; tokens sharing a (non-safe)
-          // cell simply stack, top one covering the rest.
+          // Default: a token alone nearly fills its cell.
           const defaultDisc = 0.72;
           final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
           final game = widget.game;
@@ -211,6 +276,9 @@ class _LudoBoardState extends State<LudoBoard>
             // (no shrink-on-6). A movable token just reserves a margin of extra
             // space around the disc for its highlight (see [TokenPiece]).
             final boxSize = movable ? discSize * 1.34 : discSize;
+            // A fanned token's highlight margin overlaps its neighbours, so
+            // only its disc (plus a hair) takes a tap there.
+            final fanned = fanOffset.containsKey(token);
             // Keyed so each token keeps its own motion: the model advances
             // `steps` one cell at a time (see LudoGame._moveToken), and
             // [_TokenMover] animates each change over the engine's matching
@@ -226,9 +294,30 @@ class _LudoBoardState extends State<LudoBoard>
               moving: game.isAnimating,
               timing: still ? _MoveTiming.instant : _MoveTiming.of(game),
               movable: movable,
+              tapRadius: fanned ? discSize * 0.55 : null,
               onTap: movable ? () => widget.onTokenTap(token) : null,
             ));
           }
+
+          // Finished colours: a place medal in the yard (F16). A new finish
+          // pops its medal in with a celebration (after the home leap's
+          // burst); a restored game shows them at rest.
+          final finished = game.finishOrder;
+          if (finished.length > _finishedSeen) {
+            _awardColor = game.playerColors[finished.last];
+            // No pop when motion is off or the engine snaps (fast-forward of
+            // an online catch-up): the medal just appears.
+            if (still || game.homeLeapDelay == Duration.zero) {
+              _award.value = 1;
+            } else {
+              _award.forward(from: 0);
+            }
+          }
+          _finishedSeen = finished.length;
+          final medals = <LudoColor, int>{
+            for (var i = 0; i < finished.length; i++)
+              game.playerColors[finished[i]]!: i + 1,
+          };
 
           const radius = BorderRadius.all(Radius.circular(_radius));
           final skin = context.boardSkin;
@@ -271,6 +360,7 @@ class _LudoBoardState extends State<LudoBoard>
                           skin: skin,
                           activeColor: widget.activeColor,
                           pulse: Curves.easeInOut.transform(_pulse.value),
+                          finished: medals.keys.toSet(),
                         ),
                       ),
                     ),
@@ -289,7 +379,31 @@ class _LudoBoardState extends State<LudoBoard>
                     ),
                   ),
                 ),
+                for (final e in medals.entries)
+                  _YardMedal(
+                    key: ValueKey('ludo-medal-${e.key.name}'),
+                    color: e.key,
+                    place: e.value,
+                    cell: cell,
+                    award: e.key == _awardColor ? _award : null,
+                  ),
                 ...tokenWidgets,
+                // The celebration's sparks and confetti fly over the tokens.
+                if (_awardColor case final c? when medals.containsKey(c))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedBuilder(
+                        animation: _award,
+                        builder: (context, _) => CustomPaint(
+                          painter: _CelebratePainter(
+                            at: _YardMedal.centerOf(c),
+                            p: _YardMedal.celebration(_award.value),
+                            cell: cell,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           );
@@ -360,6 +474,10 @@ class _TokenMover extends StatefulWidget {
   final bool movable;
   final VoidCallback? onTap;
 
+  /// Limits the tap to a circle of this radius round the disc (a fanned
+  /// token); null = its whole box.
+  final double? tapRadius;
+
   const _TokenMover({
     super.key,
     required this.color,
@@ -372,6 +490,7 @@ class _TokenMover extends StatefulWidget {
     required this.timing,
     required this.movable,
     this.onTap,
+    this.tapRadius,
   });
 
   @override
@@ -402,6 +521,10 @@ class _TokenMoverState extends State<_TokenMover>
 
   late Offset _from = widget.center;
   late Offset _to = widget.center;
+
+  /// Disc size (pixels) at the start of the current motion: a token fanning
+  /// out, or leaping onto its smaller home slot, resizes along the way.
+  late double _fromDisc = widget.discSize;
   _Move _kind = _Move.glide;
   _Move _landKind = _Move.glide;
   Offset _landAt = Offset.zero;
@@ -420,10 +543,15 @@ class _TokenMoverState extends State<_TokenMover>
   @override
   void didUpdateWidget(covariant _TokenMover old) {
     super.didUpdateWidget(old);
-    if (widget.steps == old.steps && widget.center == old.center) return;
+    if (widget.steps == old.steps &&
+        widget.center == old.center &&
+        widget.discSize == old.discSize) {
+      return;
+    }
     final kind = _classify(old.steps, widget.steps);
     final duration = widget.timing.of(kind);
     final here = _centerAt(_move.value);
+    _fromDisc = _discAt(_move.value, old.discSize);
     _carryLift = _pose().lift;
     _from = here;
     _to = widget.center;
@@ -484,7 +612,12 @@ class _TokenMoverState extends State<_TokenMover>
 
   /// Where the token is (in cells) at motion progress [u].
   Offset _centerAt(double u) {
-    final t = switch (_kind) {
+    return Offset.lerp(_from, _to, _progress(u))!;
+  }
+
+  /// How far along its path the token is at motion progress [u].
+  double _progress(double u) {
+    return switch (_kind) {
       _Move.glide => Curves.easeOut.transform(u),
       _Move.hop => u,
       _Move.enter || _Move.home => Curves.easeInOutSine.transform(u),
@@ -492,8 +625,12 @@ class _TokenMoverState extends State<_TokenMover>
           ? 0.0
           : Curves.easeInOutSine.transform((u - _knockJolt) / (1 - _knockJolt)),
     };
-    return Offset.lerp(_from, _to, t)!;
   }
+
+  /// The disc size (pixels) at motion progress [u], from [_fromDisc] to
+  /// [to] (the widget's).
+  double _discAt(double u, [double? to]) =>
+      _fromDisc + ((to ?? widget.discSize) - _fromDisc) * _progress(u);
 
   TokenPose _pose() {
     final u = _move.value;
@@ -552,7 +689,8 @@ class _TokenMoverState extends State<_TokenMover>
         final cell = widget.cell;
         final here = _centerAt(_move.value);
         final c = here * cell;
-        final box = widget.boxSize;
+        final disc = _discAt(_move.value);
+        final box = widget.boxSize * disc / widget.discSize;
         final fx = _MoveFx(
           color: widget.color,
           cell: cell,
@@ -579,9 +717,10 @@ class _TokenMoverState extends State<_TokenMover>
                 child: TokenPiece(
                   color: widget.color,
                   movable: widget.movable,
-                  discSize: widget.discSize,
+                  discSize: disc,
                   pose: _pose(),
                   onTap: widget.onTap,
+                  tapRadius: widget.tapRadius,
                 ),
               ),
               Positioned.fill(
@@ -738,7 +877,15 @@ class _BoardPainter extends CustomPainter {
   /// 0..1, the active yard ring's breathing (thickness + halo).
   final double pulse;
 
-  _BoardPainter({required this.skin, this.activeColor, this.pulse = 0});
+  /// Colours that have finished: their yards show a medal, not slots.
+  final Set<LudoColor> finished;
+
+  _BoardPainter({
+    required this.skin,
+    this.activeColor,
+    this.pulse = 0,
+    this.finished = const {},
+  });
 
   static const int grid = LudoBoard._grid;
 
@@ -859,7 +1006,9 @@ class _BoardPainter extends CustomPainter {
       );
     }
 
-    // Empty token slots, filled discs so occupied/empty read clearly.
+    // Empty token slots, filled discs so occupied/empty read clearly. A
+    // finished colour's yard holds its medal instead (see [_YardMedal]).
+    if (finished.contains(color)) return;
     final slotFill = Paint()..color = base.withValues(alpha: 0.14);
     final slotRing = Paint()
       ..color = base.withValues(alpha: 0.55)
@@ -956,5 +1105,177 @@ class _BoardPainter extends CustomPainter {
   bool shouldRepaint(covariant _BoardPainter oldDelegate) =>
       oldDelegate.pulse != pulse ||
       oldDelegate.activeColor != activeColor ||
-      oldDelegate.skin != skin;
+      oldDelegate.skin != skin ||
+      !setEquals(oldDelegate.finished, finished);
+}
+
+/// A finished colour's place medal, centred in its yard's inner box (F16).
+/// While [award] runs it pops in (after a beat for the home leap's burst);
+/// otherwise it rests there for the rest of the match.
+class _YardMedal extends StatelessWidget {
+  final LudoColor color;
+  final int place;
+  final double cell;
+  final Animation<double>? award;
+
+  const _YardMedal({
+    super.key,
+    required this.color,
+    required this.place,
+    required this.cell,
+    this.award,
+  });
+
+  /// The yard's inner-box centre (cells).
+  static Offset centerOf(LudoColor c) => switch (c) {
+        LudoColor.red => const Offset(3, 3),
+        LudoColor.green => const Offset(12, 3),
+        LudoColor.yellow => const Offset(12, 12),
+        LudoColor.blue => const Offset(3, 12),
+      };
+
+  /// Share of [award]'s run before the pop: the home leap's burst plays
+  /// first (about 0.45 s of 1.9 s).
+  static const double _delay = 0.24;
+
+  /// The pop's scale at [award] value [v].
+  static double pop(double v) {
+    final u = ((v - _delay) / 0.27).clamp(0.0, 1.0);
+    return Curves.easeOutBack.transform(u);
+  }
+
+  /// The celebration's progress (0 → 1) at [award] value [v]; it starts
+  /// with the pop and runs to the end.
+  static double celebration(double v) =>
+      v >= 1 ? 1 : ((v - _delay) / (1 - _delay)).clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final size = cell * 3;
+    final c = centerOf(color) * cell;
+    final medal = PlaceMedal(
+      place: place,
+      size: size,
+      ribbon: context.boardSkin.tonePlayer(color.color),
+    );
+    final a = award;
+    return Positioned(
+      left: c.dx - size / 2,
+      top: c.dy - size / 2,
+      width: size,
+      height: size,
+      child: IgnorePointer(
+        child: a == null
+            ? medal
+            : AnimatedBuilder(
+                animation: a,
+                builder: (context, child) =>
+                    Transform.scale(scale: pop(a.value), child: child),
+                child: medal,
+              ),
+      ),
+    );
+  }
+}
+
+/// The finish celebration round a yard medal (F16): a gold glow and ring
+/// behind, star sparks, and confetti that bursts up and falls. [p] runs
+/// 0 → 1; [at] is in cells. Solid fills and gradients only, no blur (see
+/// [TokenPiece]).
+class _CelebratePainter extends CustomPainter {
+  final Offset at;
+  final double p;
+  final double cell;
+  _CelebratePainter({required this.at, required this.p, required this.cell});
+
+  static const Color _gold = Color(0xFFFFC83D);
+  static const List<Color> _confetti = [
+    Color(0xFFE53935),
+    Color(0xFF43A047),
+    Color(0xFFFBC02D),
+    Color(0xFF1E88E5),
+    _gold,
+    Colors.white,
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (p <= 0 || p >= 1) return;
+    final c = at * cell;
+    // Glow and ring.
+    final g = math.sin(math.pi * math.min(1, p * 1.6));
+    final r = 3.0 * cell;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          _gold.withValues(alpha: 0.6 * g),
+          _gold.withValues(alpha: 0),
+        ]).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    final q = math.min(1.0, p / 0.45);
+    if (q < 1) {
+      final e = Curves.easeOut.transform(q);
+      canvas.drawCircle(
+        c,
+        (1.0 + 2.4 * e) * cell,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.22 * cell * (1 - 0.5 * q)
+          ..color = _gold.withValues(alpha: (1 - q) * 0.9),
+      );
+      // Star sparks.
+      final ee = Curves.easeOutCubic.transform(q);
+      for (var i = 0; i < 14; i++) {
+        final a = 2 * math.pi * i / 14 - math.pi / 2;
+        final rr = (0.8 + 2.4 * ee) * (i.isEven ? 1 : 0.78) * cell;
+        final pt = c + Offset(math.cos(a), math.sin(a)) * rr;
+        final s = 0.2 * cell * (1 - 0.4 * q);
+        final path = Path();
+        for (var k = 0; k < 8; k++) {
+          final kr = k.isEven ? s * 1.6 : s * 0.56;
+          final ang = -math.pi / 2 + k * math.pi / 4;
+          final pp = pt + Offset(math.cos(ang) * kr, math.sin(ang) * kr);
+          k == 0 ? path.moveTo(pp.dx, pp.dy) : path.lineTo(pp.dx, pp.dy);
+        }
+        canvas.drawPath(
+          path..close(),
+          Paint()
+            ..color = (i.isEven ? _gold : Colors.white)
+                .withValues(alpha: (1.6 * (1 - q)).clamp(0.0, 1.0)),
+        );
+      }
+    }
+    // Confetti: up and out, then gravity. A fixed seed: the same burst
+    // every time, and no flicker between frames.
+    final rnd = math.Random(7);
+    final t = p * 1.45; // seconds
+    for (var i = 0; i < 30; i++) {
+      final a = -math.pi / 2 + (rnd.nextDouble() - 0.5) * 2.4;
+      final v = (4.5 + rnd.nextDouble() * 4) * cell;
+      final spin = (rnd.nextDouble() - 0.5) * 16;
+      final pos = c +
+          Offset(math.cos(a), math.sin(a)) * (v * t) +
+          Offset(0, 7 * cell * t * t);
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(spin * t);
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: 0.32 * cell,
+          height: 0.16 * cell * (0.4 + 0.6 * math.cos(spin * t).abs()),
+        ),
+        Paint()
+          ..color = _confetti[i % _confetti.length]
+              .withValues(alpha: (2.5 * (1 - p)).clamp(0.0, 1.0)),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CelebratePainter old) =>
+      old.p != p || old.at != at || old.cell != cell;
 }

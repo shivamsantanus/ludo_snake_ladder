@@ -29,6 +29,8 @@ class AudioService {
     GameEvent.snakeBite: 'audio/snake.wav',
     GameEvent.ladderClimb: 'audio/ladder.wav',
     GameEvent.win: 'audio/win.wav',
+    // A place mid-match: the same fanfare as a win (the medal celebration).
+    GameEvent.placed: 'audio/win.wav',
   };
 
   static const int _poolSize = 4;

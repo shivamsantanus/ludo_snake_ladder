@@ -29,7 +29,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:ludo_snake_ladder/core/dice.dart';
 import 'package:ludo_snake_ladder/core/models/player.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_piece.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
@@ -326,9 +328,6 @@ class _MockBoard extends StatelessWidget {
   final _Home home;
   final LudoColor? active;
 
-  /// Extra painter over the tokens (the burst demo).
-  final CustomPainter? overlay;
-
   /// Tokens left out (the burst demo draws its own moving one).
   final Set<_Tok> hide;
 
@@ -338,7 +337,6 @@ class _MockBoard extends StatelessWidget {
     this.fan = _Fan.today,
     this.home = _Home.today,
     this.active = LudoColor.red,
-    this.overlay,
     this.hide = const {},
   });
 
@@ -362,9 +360,6 @@ class _MockBoard extends StatelessWidget {
             activeColor: active),
         for (final t in ordered)
           if (!hide.contains(t)) _piece(t, places[t]!, cell),
-        if (overlay != null)
-          Positioned.fill(
-              child: IgnorePointer(child: CustomPaint(painter: overlay))),
       ]),
     );
   }
@@ -1699,4 +1694,103 @@ void main() {
       debugDisableShadows = true;
     }
   });
+
+  // After coding: the REAL screens from lib/ (no mock overlay), to check the
+  // shipped look. Red 1st, yellow 2nd, green to move with fanned tokens; then
+  // blue's last token rolling home mid-celebration.
+  for (final (id, b, name) in [
+    ('classic', Brightness.light, 'classic'),
+    ('neon', Brightness.light, 'neon'),
+  ]) {
+    testWidgets('real $name', (tester) async {
+      debugDisableShadows = false;
+      try {
+        _surface(tester, const Size(2 * 390 + 40, 800 + 140));
+        final key = GlobalKey();
+        LudoGame playOn({required bool blueToFinish}) {
+          final g = LudoGame(_players4,
+              dice: Dice(seed: _seedFor(blueToFinish ? 1 : 3)));
+          for (final p in ['p0', 'p2']) {
+            for (final t in g.tokens[p]!) {
+              t.steps = 57;
+            }
+          }
+          g.finishOrder.addAll(['p0', 'p2']);
+          g.homeOrder['p0']!.addAll([1, 3, 0, 2]);
+          g.homeOrder['p2']!.addAll([0, 1, 2, 3]);
+          final green = g.tokens['p1']!;
+          green[0].steps = 57;
+          g.homeOrder['p1']!.add(0);
+          green[1].steps = 20;
+          green[2].steps = 20;
+          green[3].steps = 20;
+          final blue = g.tokens['p3']!;
+          if (blueToFinish) {
+            for (final t in blue.take(3)) {
+              t.steps = 57;
+            }
+            g.homeOrder['p3']!.addAll([0, 1, 2]);
+            blue[3].steps = 56;
+            g.currentPlayerIndex = 3;
+          } else {
+            blue[0].steps = 57;
+            g.homeOrder['p3']!.add(0);
+            blue[1].steps = 8;
+            g.currentPlayerIndex = 1;
+          }
+          return g;
+        }
+
+        await tester.pumpWidget(_app(
+          key,
+          Theme(
+            data: _themeFor(id, b),
+            child: _Sheet('F16 · real screens ($name)', [
+              _Panel('Play on', 'red 1st, yellow 2nd · green to move',
+                  const Size(360, 800),
+                  LudoScreen(
+                      players: _players4,
+                      existingGame: playOn(blueToFinish: false)),
+                  width: 370),
+              _Panel('Blue finishes', 'last of 3 left: match ends after',
+                  const Size(360, 800),
+                  LudoScreen(
+                      players: [
+                        for (final p in _players4)
+                          Player(id: p.id, name: p.name, color: p.color),
+                      ],
+                      existingGame: playOn(blueToFinish: true)),
+                  width: 370),
+            ], columns: 2),
+          ),
+        ));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.runAsync(() => _snap(key, '$_out/real_${name}_a.png'));
+        // Roll on every screen: green's 3, blue's 1 (home → 3rd place).
+        final dice = find.byKey(const ValueKey('dice-tap'));
+        for (var i = 0; i < dice.evaluate().length; i++) {
+          tester.widget<GestureDetector>(dice.at(i)).onTap!();
+        }
+        await tester.pump();
+        // Reveal (950 ms) + home leap (360 ms) + into the celebration.
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.runAsync(() => _snap(key, '$_out/real_${name}_b.png'));
+        print('real $name → $_out/real_${name}_a/b.png');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 15));
+      } finally {
+        debugDisableShadows = true;
+      }
+    });
+  }
+}
+
+int _seedFor(int face) {
+  for (var s = 0; s < 100000; s++) {
+    if (Dice(seed: s).roll() == face) return s;
+  }
+  throw StateError('no seed rolls a $face first');
 }

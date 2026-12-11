@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/board_skin.dart';
 import 'token_skin.dart';
@@ -31,6 +32,11 @@ class TokenPiece extends StatefulWidget {
   /// it sits on its cell.
   final TokenPose pose;
   final VoidCallback? onTap;
+
+  /// Limits the tap to a circle of this radius round the box's centre (the
+  /// board's fanned tokens, F16, whose highlight margins overlap their
+  /// neighbours' discs). Null = the whole box takes the tap.
+  final double? tapRadius;
   final TokenStyle? style;
   final TokenHighlight? highlight;
   final BoardSkin? skin;
@@ -42,6 +48,7 @@ class TokenPiece extends StatefulWidget {
     this.movable = false,
     this.pose = TokenPose.rest,
     this.onTap,
+    this.tapRadius,
     this.style,
     this.highlight,
     this.skin,
@@ -179,10 +186,11 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
     // Shadow fade: fully shrunk from half a disc of height up.
     final h = (pose.lift / 0.5).clamp(0.0, 1.0);
 
-    return GestureDetector(
+    final tapRadius = widget.tapRadius;
+    final piece = GestureDetector(
       onTap: widget.onTap,
       // The whole box (highlight margin included) takes the tap, not just the
-      // disc.
+      // disc — unless [tapRadius] limits it.
       behavior: HitTestBehavior.opaque,
       child: AnimatedBuilder(
         animation: Listenable.merge([_loop, _enter]),
@@ -222,6 +230,9 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
         child: disc,
       ),
     );
+    return tapRadius == null
+        ? piece
+        : _CircleHit(radius: tapRadius, child: piece);
   }
 
   /// The disc in the board's [TokenPose]: shaken sideways, scaled (a squash
@@ -492,4 +503,31 @@ class _HighlightPainter extends CustomPainter {
       old.t != t ||
       old.enter != enter ||
       old.behind != behind;
+}
+
+/// Takes hits only within [radius] of its box's centre (see
+/// [TokenPiece.tapRadius]).
+class _CircleHit extends SingleChildRenderObjectWidget {
+  final double radius;
+  const _CircleHit({required this.radius, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCircleHit(radius);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCircleHit renderObject) {
+    renderObject.radius = radius;
+  }
+}
+
+class _RenderCircleHit extends RenderProxyBox {
+  _RenderCircleHit(this.radius);
+  double radius;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if ((position - size.center(Offset.zero)).distance > radius) return false;
+    return super.hitTest(result, position: position);
+  }
 }

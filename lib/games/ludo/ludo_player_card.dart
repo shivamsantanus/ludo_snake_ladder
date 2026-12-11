@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'ludo_medal.dart';
 
 /// One corner card on the Ludo screen (F12): the seat's avatar, name and
 /// "tokens home" dots. The card of the player whose turn it is widens (the
@@ -14,6 +15,10 @@ import '../../theme/app_theme.dart';
 /// a faint track with a solid stroke that runs down clockwise from top-centre,
 /// orange under half, red under a quarter, and pulsing over the last seconds
 /// so it stays visible even on the red player's red card.
+///
+/// A player who has finished (F16, [place] set) shows a numbered medal in
+/// place of the avatar and "1st place" under the name, on a card lightly
+/// tinted in the medal's colour.
 class LudoPlayerCard extends StatelessWidget {
   /// Fixed card height; the screen sizes the board around it.
   static const double height = 68;
@@ -53,6 +58,10 @@ class LudoPlayerCard extends StatelessWidget {
   /// The full length of the running timer, for the last-seconds pulse.
   final Duration timerTotal;
 
+  /// This player's place (1 = first) once they have finished; null while
+  /// they are still playing.
+  final int? place;
+
   const LudoPlayerCard({
     super.key,
     required this.name,
@@ -66,6 +75,7 @@ class LudoPlayerCard extends StatelessWidget {
     this.die,
     this.timer,
     this.timerTotal = const Duration(seconds: 10),
+    this.place,
   });
 
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
@@ -77,7 +87,12 @@ class LudoPlayerCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = color;
 
-    final avatar = Container(
+    final place = this.place;
+    final medal = place == null ? null : PlaceMedal.metal(place);
+    final avatar = place != null
+        ? PlaceMedal(
+            key: const ValueKey('ludo-card-medal'), place: place, size: 38)
+        : Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
@@ -124,7 +139,23 @@ class LudoPlayerCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          if (active && line != null)
+          if (place != null)
+            Text(
+              '${PlaceMedal.ordinal(place)} place',
+              key: const ValueKey('ludo-card-place'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: textAlign,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: dark
+                    ? _light(medal!, 0.2)
+                    : Color.lerp(medal, Colors.black, 0.35),
+              ),
+            )
+          else if (active && line != null)
             Text(
               line,
               key: const ValueKey('ludo-card-status'),
@@ -179,10 +210,18 @@ class LudoPlayerCard extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: active ? Color.lerp(palette.surface, c, 0.14) : palette.surface,
+        color: active
+            ? Color.lerp(palette.surface, c, 0.14)
+            : medal != null
+                ? Color.lerp(palette.surface, medal, 0.12)
+                : palette.surface,
         borderRadius: BorderRadius.circular(_radius),
         // The active card's border is painted by [_CardEdgePainter].
-        border: active ? null : Border.all(color: palette.surfaceLine),
+        border: active
+            ? null
+            : medal != null
+                ? Border.all(color: medal, width: 1.5)
+                : Border.all(color: palette.surfaceLine),
         boxShadow: [
           BoxShadow(
             color: active ? c.withValues(alpha: 0.35) : const Color(0x143A342B),
@@ -192,7 +231,7 @@ class LudoPlayerCard extends StatelessWidget {
         ],
       ),
       child: Opacity(
-        opacity: active ? 1 : 0.85,
+        opacity: active || place != null ? 1 : 0.85,
         child: Row(
           children: dieOnRight ? children : children.reversed.toList(),
         ),

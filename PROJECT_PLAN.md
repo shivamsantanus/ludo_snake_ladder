@@ -305,66 +305,23 @@ rewrite. See the "Customization" and "Economy" chunks.
       shows "Rolling…" / "Rolled N" (the line flipped too fast); only steady
       prompts remain (Your/Their roll, Pick a token/Picking…, Thinking…, No
       move), home dots otherwise. Rest of the motion: in the phone pass below.
-- [ ] **F16 — Ludo: see every token + play on for places** (asked
-      2026-12-11 on the Redmi after F14; user decisions from a question
-      dialog). Board changes first as MOCKUPS (PNG, see UI screenshots) for
-      the user to approve, then code.
-      1. **Shared cells → FAN OUT.** Today tokens on one cell stack (only the
-         top one shows) unless it is a safe star with 2+ colours
-         (`ludo_board.dart` `byCell` / `fanOffset` / `fannedSize`, discs
-         0.46 cell). Decision: fan EVERY cell holding 2+ tokens, same colour
-         too (2 side by side, 3 a triangle, 4 a 2x2), each still tappable when
-         movable (its highlight box must not swallow a neighbour's tap). The
-         F14 `_TokenMover` already glides between fan slots (`_Move.glide`).
-      2. **Home → each colour's finished tokens in ITS OWN TRIANGLE** of the
-         centre (red left, green top, yellow right, blue bottom), up to 4
-         small discs in a row along the triangle, clear of the medallion. Today
-         every finished token sits on (7.5, 7.5), so only the last shows.
-         `_centerFor` needs the token's place in its colour's finish order
-         (or its id) for the slot. The F14 home leap should land on that slot
-         and the gold burst stay at the centre or move with it (mockup).
-      3. **Placements → PLAY ON.** Today the match ends when the first player
-         has 4 home (`LudoGame._moveToken` sets `winnerId`) and the rest are
-         sorted by `tokensHome` only, with no real tiebreak (`ludo_screen.dart`
-         ~390, and `List.sort` isn't stable). Decision: a player who finishes
-         gets the next place (1st, 2nd, …) and drops out of the turn order;
-         the rest keep playing until ONE is left, who is last. With 2 players
-         it still ends at the first finish. Engine: a `finishOrder` list
-         (in `toJson`/`fromJson`; old saves → empty), skip finished seats in
-         `_endTurn`, the finisher's own extra roll is dropped (turn passes),
-         `winnerId` (= 1st) set only when the match is over so `isFinished`,
-         persistence and online `MatchSync` keep working unchanged. Card: a
-         finished player's card shows its place ("1st") instead of a status.
-         Results: rank by `finishOrder`, then the unfinished by tokens home,
-         then total steps; detail "Finished" vs "N / 4 home". Decide in the
-         chat: a celebration/sound at each finish (GameEvent) or only at the
-         end. Make "seat is out of the turn order" one shared concept, since
-         the open online-forfeit item (F15 online) also needs it. Not asked
-         for S&L; ask before changing it.
-      Tests: fan positions (same-colour stack, 3 and 4 tokens), home slots
-      per colour, placements over a 3–4 player game incl. save/restore and an
-      online two-device replay (`match_sync_test`).
-      MOCKUPS rendered 2026-12-11 (`tool/screenshots/mockup_f16_test.dart`,
-      demo via `make_f16_demos.sh`, output `screenshots/mockups/f16/`; real
-      LudoBoard drawn token-less with TokenPiece discs laid over it, lib/
-      untouched): fan A Small (0.46 discs, ±0.23) / B Big (0.58, overlap) /
-      C Coin stack; home A Row on the edge / B Arc round the star / C 2x2
-      block; burst at the medallion vs on the slot (animated); finished card
-      A Place pill / B Medal / C Faded + tag, plus the results screen.
-      PICKS (user, 2026-12-11): fan **A Small fan** (2 side by side, 3
-      triangle, 4 square, discs 0.46 cell, offsets ±0.23; on EVERY shared
-      cell and checked on EVERY token style/theme: `themes.png`); home **B Arc
-      round the star** (radius 1.05 cell, angles ±10.5°/±31.5°, discs 0.32,
-      slot = place in the colour's finish order, fixed slots); burst **on
-      the slot**. Finished player: a numbered award (1 gold, 2 silver, 3
-      bronze) POPS into their empty yard with a celebration (gold ring,
-      sparks, confetti; a sound) and STAYS there (the yard's slot circles are
-      not drawn for a finished colour); the card takes the **B Medal** look
-      (medal with the number in place of the avatar, "1st place", light
-      medal tint). Round 2 renders: `themes.png`, `demo_finish.gif` (award
-      looks A Medal with ribbon / B Trophy cup with number). Award: **A
-      Medal** (ribbon in the player's colour). Design APPROVED → code.
-- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15** (next device build): look
+- [x] **F16 — Ludo: see every token + play on for places.** DONE
+      2026-12-12 (250 tests, analyze clean). User's picks from the mockups
+      (`mockup_f16_test.dart`): every cell with 2+ tokens **fans out** (2 side
+      by side, 3 a triangle, 4 a square, 0.46-cell discs; a fanned token's
+      tap is its disc only), on every theme; finished tokens sit on an **arc
+      round the medallion** in their colour's triangle, in the order they got
+      home (`LudoGame.homeOrder`), the home leap's burst on that slot.
+      **Play on:** a finisher takes the next place (`finishOrder`), drops out
+      of the turn order (`isOut`, the one rule `_endTurn` uses: F15's forfeit
+      should join it) and loses its extra roll; the rest play on until one is
+      left; 2 players end at the first finish as before. A **numbered medal**
+      (gold/silver/bronze, ribbon in the player's colour) pops into the
+      finisher's empty yard with a celebration (`GameEvent.placed`: win sound
+      + haptics) and stays; their card shows the medal and "1st place".
+      Results rank by finish order, then tokens home, steps, seat. Details:
+      "Chunk: F16" in `PLAN_ARCHIVE.md`. Not changed: S&L (not asked).
+- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
@@ -394,7 +351,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       `tryParse` rejecting unknown types safely), `match_sync.dart` (host
       timer per away seat alongside `proxyDelay` covering; guest host-gone
       timer), `MatchEngine` + both engines/games (`applyForfeit`, skip
-      forfeited seats in turn order, win check), `LudoPlayerCard` (Left /
+      forfeited seats in turn order, win check; in Ludo add forfeited
+      seats to `LudoGame.isOut`, which F16's play-on turn order already
+      skips), `LudoPlayerCard` (Left /
       countdown), S&L player strip, `database.rules.json` (CONFIRMED: lines
       ~149 and ~162 only accept `'roll' || 'select'`, so add `'forfeit'` to
       both, and the USER must run `firebase deploy --only database`; until
@@ -431,8 +390,8 @@ before re-deriving how something works.
   step-by-step token hops (Ludo since F14: a skipping 130 ms hop per cell,
   a leap out of the yard, a leap + gold burst into home, a spinning
   knock-out back to the yard on a capture, and the die popping between
-  cards), paced moves, star tokens and stacking on shared
-  cells, auto-roll and auto-pick on inactivity (S&L: 5 s, ring round the die;
+  cards), paced moves, star tokens fanned out on shared cells and on an
+  arc in their home triangle (F16), auto-roll and auto-pick on inactivity (S&L: 5 s, ring round the die;
   Ludo: 10 s, run down round the active player card's edge), a pause on a
   no-move roll, exit guard + immersive full-screen.
 - **SFX + haptics** on capture/snake/ladder/win (`audio_service.dart`,

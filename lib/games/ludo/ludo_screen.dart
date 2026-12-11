@@ -388,8 +388,8 @@ class _LudoScreenState extends State<LudoScreen>
                     onBack: () => Navigator.of(context).pop());
               }
               if (game.winnerId != null) {
-                final ranked = [...widget.players]..sort((a, b) =>
-                    game.tokensHome(b.id).compareTo(game.tokensHome(a.id)));
+                // Finish order, then the rest by tokens home and steps (F16).
+                final ranked = game.ranking;
                 final winner =
                     widget.players.firstWhere((p) => p.id == game.winnerId);
                 return GameResultView(
@@ -401,7 +401,9 @@ class _LudoScreenState extends State<LudoScreen>
                         rank: i + 1,
                         name: ranked[i].name,
                         color: game.playerColors[ranked[i].id]!.color,
-                        detail: '${game.tokensHome(ranked[i].id)} / 4 home',
+                        detail: game.isOut(ranked[i].id)
+                            ? 'Finished'
+                            : '${game.tokensHome(ranked[i].id)} / 4 home',
                         isWinner: ranked[i].id == game.winnerId,
                       ),
                   ],
@@ -484,6 +486,7 @@ class _LudoScreenState extends State<LudoScreen>
         active: active,
         dieOnRight: _corner[color]!.x < 0,
         tokensHome: game.tokensHome(player.id),
+        place: game.placeOf(player.id),
         status: active ? _status(mine: mine) : null,
         showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
         die: active
