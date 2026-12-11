@@ -6,7 +6,7 @@
 # (half speed, 2x) and demo_<sheet>.gif (25 fps, loops).
 set -e
 base=screenshots/mockups/f14
-for name in dice moves enter home capture; do
+for name in dice moves enter home capture real; do
   dir=$base/anim/$name
   out=$base/demo_$name
   ffmpeg -y -loglevel error -stream_loop 2 -framerate 50 -i "$dir/f_%03d.png" \

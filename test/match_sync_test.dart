@@ -58,7 +58,9 @@ class _FlakyBackend extends MemoryOnlineBackend {
 LudoGame fastLudo(Room room) => LudoGame(room.players)
   ..rollRevealDelay = Duration.zero
   ..stepDelay = Duration.zero
-  ..captureStepDelay = Duration.zero
+  ..enterDelay = Duration.zero
+  ..homeLeapDelay = Duration.zero
+  ..captureDelay = Duration.zero
   ..noMoveLinger = Duration.zero;
 
 SnakeLadderGame fastSnl(Room room) =>
@@ -364,7 +366,7 @@ void main() {
       expect(back.canRoll, isFalse);
       // Dozens of moves to replay. With fast-forward each hop is a zero-length
       // delay, so this finishes in a few thousand event-loop turns; at normal
-      // pacing (300ms a hop) it could not.
+      // pacing (130ms a hop) it could not.
       for (var i = 0; i < 5000 && back.isCatchingUp; i++) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -375,7 +377,8 @@ void main() {
       expect(reborn.toJson(), hostGame.toJson());
       // Caught up silently, then pacing restored for live play.
       expect(back.rollSignal, 0);
-      expect(reborn.stepDelay, const Duration(milliseconds: 300));
+      expect(reborn.stepDelay, const Duration(milliseconds: 130));
+      expect(reborn.captureDelay, const Duration(milliseconds: 720));
     });
 
     test('the host plays an away player\'s turns so the match never stalls',

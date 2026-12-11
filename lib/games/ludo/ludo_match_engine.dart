@@ -36,21 +36,28 @@ class LudoMatchEngine implements MatchEngine {
       _paced = [
         game.rollRevealDelay,
         game.stepDelay,
-        game.captureStepDelay,
+        game.enterDelay,
+        game.homeLeapDelay,
+        game.captureDelay,
         game.noMoveLinger,
       ];
+      // Zero delays also make the board snap instead of animate.
       game
         ..rollRevealDelay = Duration.zero
         ..stepDelay = Duration.zero
-        ..captureStepDelay = Duration.zero
+        ..enterDelay = Duration.zero
+        ..homeLeapDelay = Duration.zero
+        ..captureDelay = Duration.zero
         ..noMoveLinger = Duration.zero;
     } else if (!on && _paced != null) {
       final p = _paced!;
       game
         ..rollRevealDelay = p[0]
         ..stepDelay = p[1]
-        ..captureStepDelay = p[2]
-        ..noMoveLinger = p[3];
+        ..enterDelay = p[2]
+        ..homeLeapDelay = p[3]
+        ..captureDelay = p[4]
+        ..noMoveLinger = p[5];
       _paced = null;
     }
   }

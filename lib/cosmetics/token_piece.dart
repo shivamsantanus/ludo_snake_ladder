@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import '../theme/board_skin.dart';
 import 'token_skin.dart';
 
-/// A Ludo token with its motion: a hop arc on every forward step, a soft
-/// contact shadow, and the equipped "ready to move" [TokenHighlight] while
-/// [movable]. The disc itself comes from the equipped [TokenStyle].
+/// A Ludo token: the disc from the equipped [TokenStyle], a soft contact
+/// shadow, the equipped "ready to move" [TokenHighlight] while [movable], and
+/// the [pose] the board's motion gives it this frame (F14: hop height, leap
+/// scale, landing squash, knock-out spin and shake).
 ///
 /// [discSize] is the diameter of the disc. The widget's box may be larger (the
 /// board reserves a margin round a movable token for its highlight); the disc
@@ -19,15 +20,16 @@ import 'token_skin.dart';
 /// shade on a dark one (Neon, Classic Night), so they stay visible.
 ///
 /// Everything here is solid strokes and gradient fills, never a blur: a
-/// blurred sublayer on a widget that glides via `AnimatedPositioned` can get
+/// blurred sublayer on a widget that glides across the board can get
 /// raster-cached and stranded as a ghost at the token's old cell.
 class TokenPiece extends StatefulWidget {
   final Color color;
   final double discSize;
   final bool movable;
 
-  /// The token's progress; a forward change triggers the hop arc.
-  final int steps;
+  /// Where the board's motion holds the disc right now; [TokenPose.rest] when
+  /// it sits on its cell.
+  final TokenPose pose;
   final VoidCallback? onTap;
   final TokenStyle? style;
   final TokenHighlight? highlight;
@@ -38,7 +40,7 @@ class TokenPiece extends StatefulWidget {
     required this.color,
     required this.discSize,
     this.movable = false,
-    this.steps = 0,
+    this.pose = TokenPose.rest,
     this.onTap,
     this.style,
     this.highlight,
@@ -55,14 +57,47 @@ class TokenPiece extends StatefulWidget {
   State<TokenPiece> createState() => _TokenPieceState();
 }
 
+/// How the board's motion holds a token this frame (F14), on top of where it
+/// stands: [lift] in disc sizes above its cell, [scale], [squash] (0..1, a
+/// landing's wider-flatter squash), [turn] in radians and a sideways [shake]
+/// in disc sizes.
+@immutable
+class TokenPose {
+  final double lift;
+  final double scale;
+  final double squash;
+  final double turn;
+  final double shake;
+
+  const TokenPose({
+    this.lift = 0,
+    this.scale = 1,
+    this.squash = 0,
+    this.turn = 0,
+    this.shake = 0,
+  });
+
+  static const TokenPose rest = TokenPose();
+
+  @override
+  bool operator ==(Object other) =>
+      other is TokenPose &&
+      other.lift == lift &&
+      other.scale == scale &&
+      other.squash == squash &&
+      other.turn == turn &&
+      other.shake == shake;
+
+  @override
+  int get hashCode => Object.hash(lift, scale, squash, turn, shake);
+}
+
 class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
   // The highlight's loop while the token is movable (Lift's bob, the dashed
   // ring's spin, the glow's breath, ...).
   late final AnimationController _loop;
   // Eases the highlight in when the token becomes movable.
   late final AnimationController _enter;
-  // A single up-and-down arc, played once per forward cell-hop.
-  late final AnimationController _hop;
 
   TokenHighlight? _running;
 
@@ -76,12 +111,6 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
     _enter = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
-    );
-    // Roughly the board's per-hop glide, so the arc peaks mid-hop and lands as
-    // the piece arrives at the next cell.
-    _hop = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
     );
     if (widget.movable) {
       _enter.value = 1; // already movable on first build: no flourish
@@ -107,11 +136,6 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
       _enter.value = 0; // chosen (or turn over): settle straight back
     }
     _syncLoop();
-    // A forward hop (steps went up by one) arcs up and back down. Retreats
-    // (capture, steps decreasing) zip back fast and are left unarced.
-    if (widget.steps > old.steps) {
-      _hop.forward(from: 0);
-    }
   }
 
   /// Runs the highlight's loop while movable, restarting it if the equipped
@@ -139,7 +163,6 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
   void dispose() {
     _loop.dispose();
     _enter.dispose();
-    _hop.dispose();
     super.dispose();
   }
 
@@ -151,7 +174,10 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
     final color = widget.color;
     final ink = TokenPiece.inkFor(
         color, (widget.skin ?? context.boardSkin).ludoTrack);
-    final disc = style.buildDisc(color, discSize, TokenBoard.ludo);
+    final pose = widget.pose;
+    final disc = _posed(style.buildDisc(color, discSize, TokenBoard.ludo));
+    // Shadow fade: fully shrunk from half a disc of height up.
+    final h = (pose.lift / 0.5).clamp(0.0, 1.0);
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -159,13 +185,12 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
       // disc.
       behavior: HitTestBehavior.opaque,
       child: AnimatedBuilder(
-        animation: Listenable.merge([_hop, _loop, _enter]),
+        animation: Listenable.merge([_loop, _enter]),
         builder: (context, child) {
-          final h = math.sin(math.pi * _hop.value); // 0 → 1 → 0 over the hop
           final enter =
               widget.movable ? Curves.easeOut.transform(_enter.value) : 0.0;
           if (highlight == TokenHighlight.lift) {
-            return _lift(child!, h, enter, ink);
+            return _lift(child!, h, pose.lift, enter, ink);
           }
           final t = _loop.value;
           return Stack(
@@ -181,7 +206,7 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
                 ),
               _contactShadow(discSize, h, 1),
               Transform.translate(
-                offset: Offset(0, -discSize * 0.34 * h),
+                offset: Offset(0, -discSize * pose.lift),
                 child: child,
               ),
               if (enter > 0)
@@ -199,8 +224,25 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
     );
   }
 
+  /// The disc in the board's [TokenPose]: shaken sideways, scaled (a squash
+  /// widens and flattens it from the bottom) and turned.
+  Widget _posed(Widget disc) {
+    final p = widget.pose;
+    if (p == TokenPose.rest) return disc;
+    return Transform.translate(
+      offset: Offset(p.shake * widget.discSize, 0),
+      child: Transform.scale(
+        alignment: Alignment.bottomCenter,
+        scaleX: p.scale * (1 + 0.22 * p.squash),
+        scaleY: p.scale * (1 - 0.26 * p.squash),
+        child:
+            p.turn == 0 ? disc : Transform.rotate(angle: p.turn, child: disc),
+      ),
+    );
+  }
+
   /// Lift: the disc rises and bobs above a landing ring in its own colour.
-  Widget _lift(Widget disc, double h, double enter, Color ink) {
+  Widget _lift(Widget disc, double h, double lift, double enter, Color ink) {
     final discSize = widget.discSize;
     final bob = Curves.easeInOut.transform(_loop.value);
     // Hover height, in disc sizes: ~0.28 on average, bobbing ±0.04.
@@ -224,7 +266,7 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
         // shadow.
         if (enter < 1) _contactShadow(discSize, h, 1 - enter),
         Transform.translate(
-          offset: Offset(0, -discSize * (0.34 * h + hover)),
+          offset: Offset(0, -discSize * (lift + hover)),
           child: disc,
         ),
       ],
@@ -232,7 +274,7 @@ class _TokenPieceState extends State<TokenPiece> with TickerProviderStateMixin {
   }
 
   /// A soft radial-gradient ellipse under the disc that shrinks and fades as
-  /// the disc lifts in a hop.
+  /// the disc lifts ([h]: 0 on the ground, 1 high up).
   static Widget _contactShadow(double discSize, double h, double fade) {
     return Transform.translate(
       offset: Offset(0, discSize * 0.44),

@@ -58,6 +58,7 @@ void main() {
     final game = LudoGame(_players, dice: Dice(seed: _seedForFirstRoll(6)))
       ..rollRevealDelay = Duration.zero
       ..stepDelay = Duration.zero
+      ..enterDelay = Duration.zero
       ..autoMoveAfter = const Duration(milliseconds: 40);
     game.tokens['a']![0].steps = 5; // one token out → a 6 gives a real choice
 

@@ -14,7 +14,9 @@ import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
+import '../../cosmetics/dice_styles.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
+import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
@@ -45,7 +47,9 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// top-right, blue bottom-left, yellow bottom-right). The card of the player
 /// whose turn it is widens and holds the one shared die, which moves between
 /// cards with a [GlobalKey] so its roll and auto-roll state survive the move.
-/// Its idle timer runs round that card's edge.
+/// On a turn change it pops across (F14): a copy shrinks out of the old card,
+/// then the die pops into the new one. Its idle timer runs round that card's
+/// edge.
 class LudoScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -73,7 +77,7 @@ class LudoScreen extends StatefulWidget {
 }
 
 class _LudoScreenState extends State<LudoScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   late final LudoGame game;
 
   /// The one die. It reparents into whichever card is active, keeping its
@@ -88,6 +92,17 @@ class _LudoScreenState extends State<LudoScreen>
   /// duration.
   late final AnimationController _pickTimer;
   bool _pickRunning = false;
+
+  /// The die's handoff on a turn change (F14 "Pop"): over the first
+  /// [_popOutShare] a blank copy shrinks out of [_handoffFrom]'s card, then
+  /// the real die pops into the new card with a small overshoot. Rests at 1.
+  late final AnimationController _handoff;
+  LudoColor? _handoffFrom;
+  late LudoColor _lastColor;
+  static const double _popOutShare = 0.3; // 130 ms of 430 ms
+
+  /// The system's "remove animations" setting; the die then just moves.
+  bool _reduceMotion = false;
 
   /// What the active card's edge shows: the roll countdown or the pick one.
   final ValueNotifier<double?> _turnTimer = ValueNotifier(null);
@@ -121,6 +136,10 @@ class _LudoScreenState extends State<LudoScreen>
       );
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
     }
+    _lastColor = game.currentColor;
+    _handoff = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 430))
+      ..value = 1;
     _pickTimer = AnimationController(vsync: this, duration: game.autoMoveAfter)
       ..addListener(_updateTurnTimer);
     _rollCountdown.addListener(_updateTurnTimer);
@@ -159,6 +178,7 @@ class _LudoScreenState extends State<LudoScreen>
   /// moment a winner is decided (it shows full-screen over the results view).
   void _onGameChanged() {
     if (game.lastRoll == 0) _shownRoll = 0; // a new roll is coming
+    _watchHandoff();
     _syncPickTimer();
     _persist();
     if (game.winnerId != null) {
@@ -169,6 +189,55 @@ class _LudoScreenState extends State<LudoScreen>
     } else {
       _matchEndAdShown = false; // rematch/reset re-arms it
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  /// Starts the die's pop across when the turn has moved to another colour.
+  /// A rejoining device's catch-up and "reduce motion" just move it.
+  void _watchHandoff() {
+    final now = game.currentColor;
+    if (now == _lastColor) return;
+    final from = _lastColor;
+    _lastColor = now;
+    final still = (_sync?.isCatchingUp ?? false) || _reduceMotion;
+    if (still) {
+      _handoff.value = 1;
+      return;
+    }
+    _handoffFrom = from;
+    _handoff.forward(from: 0);
+  }
+
+  /// The die's scale in the new card during a handoff.
+  double get _popIn {
+    final v = _handoff.value;
+    if (v >= 1) return 1;
+    if (v < _popOutShare) return 0;
+    return Curves.easeOutBack
+        .transform((v - _popOutShare) / (1 - _popOutShare));
+  }
+
+  /// The blank die shrinking out of [color]'s card, or null when that card
+  /// isn't the one the die just left.
+  Widget? _ghostDie(LudoColor color) {
+    final v = _handoff.value;
+    if (color != _handoffFrom || v >= _popOutShare) return null;
+    return Transform.scale(
+      scale: 1 - Curves.easeIn.transform(v / _popOutShare),
+      child: CustomPaint(
+        size: const Size.square(LudoPlayerCard.dieSize),
+        painter: DicePainter(
+          style: context.diceSkin.style,
+          color: context.boardSkin.tonePlayer(color.color),
+          face: 0,
+        ),
+      ),
+    );
   }
 
   @override
@@ -259,6 +328,7 @@ class _LudoScreenState extends State<LudoScreen>
     game.removeListener(_onGameChanged);
     _sync?.removeListener(_syncPickTimer);
     _pickTimer.dispose();
+    _handoff.dispose();
     _rollCountdown.dispose();
     _turnTimer.dispose();
     _audioSub.cancel();
@@ -415,7 +485,13 @@ class _LudoScreenState extends State<LudoScreen>
         tokensHome: game.tokensHome(player.id),
         status: active ? _status(mine: mine) : null,
         showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
-        die: active ? die : null,
+        die: active
+            ? Transform.scale(
+                key: const ValueKey('ludo-die-pop'),
+                scale: _popIn,
+                child: die,
+              )
+            : _ghostDie(color),
         timer: timed ? _turnTimer : null,
         timerTotal:
             game.awaitingTokenChoice ? game.autoMoveAfter : _humanAutoRollDelay,
@@ -454,11 +530,15 @@ class _LudoScreenState extends State<LudoScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _CardRow(
-                          left: card(LudoColor.red),
-                          right: card(LudoColor.green),
-                          leftFlex: flex(LudoColor.red),
-                          rightFlex: flex(LudoColor.green),
+                        // Rebuilt through the die's handoff (pop out, pop in).
+                        AnimatedBuilder(
+                          animation: _handoff,
+                          builder: (context, _) => _CardRow(
+                            left: card(LudoColor.red),
+                            right: card(LudoColor.green),
+                            leftFlex: flex(LudoColor.red),
+                            rightFlex: flex(LudoColor.green),
+                          ),
                         ),
                         const SizedBox(height: gap),
                         SizedBox.square(
@@ -470,11 +550,14 @@ class _LudoScreenState extends State<LudoScreen>
                           ),
                         ),
                         const SizedBox(height: gap),
-                        _CardRow(
-                          left: card(LudoColor.blue),
-                          right: card(LudoColor.yellow),
-                          leftFlex: flex(LudoColor.blue),
-                          rightFlex: flex(LudoColor.yellow),
+                        AnimatedBuilder(
+                          animation: _handoff,
+                          builder: (context, _) => _CardRow(
+                            left: card(LudoColor.blue),
+                            right: card(LudoColor.yellow),
+                            leftFlex: flex(LudoColor.blue),
+                            rightFlex: flex(LudoColor.yellow),
+                          ),
                         ),
                       ],
                     ),

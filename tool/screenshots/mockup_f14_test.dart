@@ -12,6 +12,9 @@
 //   3. enter   leaving the yard on a 6           (Now · Leap · Pop)
 //   4. home    the last hops into the centre     (Now · Leap + burst · Swirl)
 //   5. capture the captured token's retreat      (Now · Rewind · Knock-out)
+//   6. real    the REAL LudoScreen after F14 (picks 1C 2C 3A 4A 5B, now in lib/),
+//              playing a scripted turn: capture → leave the yard → home →
+//              a plain move that passes the die to green.
 // In 3-5 the option columns move the mover with sheet 2's "Hops" so only the
 // special moment differs.
 //
@@ -36,6 +39,7 @@ import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_player_card.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/theme/board_skin.dart';
 
@@ -1186,6 +1190,76 @@ void main() {
       }
       print('dice: $frames frames → ${dir.path}');
       await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDisableShadows = true;
+    }
+  });
+
+  // 6. The real screen, driven through the engine (forced rolls, so the die
+  //    shows the face without its toss).
+  testWidgets('real frames', (tester) async {
+    debugDisableShadows = false;
+    try {
+      const phone = Size(360, 800);
+      _surface(tester, phone);
+      final key = GlobalKey();
+      final game = _board({
+        'p0': [25, 0, 52, 0],
+        'p1': [15, 0, 0, 0],
+        'p2': [0, 0, 0, 0],
+        'p3': [0, 0, 0, 0],
+      })
+        ..autoMoveAfter = const Duration(seconds: 30);
+      await tester.pumpWidget(RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: _theme,
+          home: LudoScreen(players: _players4, existingGame: game),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // (roll, token to pick or null). Each waits until the game is ready,
+      // then a short beat.
+      final script = <(int, int?)>[
+        (3, 0), // red 25 → 28 captures green
+        (6, 1), // a 6: leap token 1 out of the yard
+        (5, 2), // token 2 from 52 into the centre
+        (2, 0), // a plain move; the turn passes to green
+      ];
+      var next = 0;
+      int? pick;
+      double readySince = -1;
+      final dir = _framesDir('real');
+      const seconds = 10.5;
+      final frames = (seconds * _fps).round();
+      for (var i = 0; i < frames; i++) {
+        final t = i / _fps;
+        final ready = pick != null ? game.awaitingTokenChoice : game.canRoll;
+        if (next < script.length || pick != null) {
+          if (!ready) {
+            readySince = -1;
+          } else if (readySince < 0) {
+            readySince = t;
+          } else if (t - readySince >= 0.35) {
+            if (pick != null) {
+              game.selectToken(game.movableTokenById(pick)!);
+              pick = null;
+            } else {
+              final (roll, choose) = script[next++];
+              game.rollDice(forceRoll: roll);
+              pick = choose;
+            }
+            readySince = -1;
+          }
+        }
+        await tester.pump(Duration(microseconds: (1e6 / _fps).round()));
+        await tester.runAsync(() => _snap(key, _frame(dir, i), ratio: 2));
+      }
+      print('real: $frames frames → ${dir.path}');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 31));
     } finally {
       debugDisableShadows = true;
     }

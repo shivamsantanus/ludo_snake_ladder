@@ -1727,3 +1727,110 @@ Roadmap entry as planned:
   render violet too (kept only as a record).
 - **Not done / open:** no device check yet (part of the phone pass after
   F14).
+
+
+### Chunk: F14 Ludo motion polish ✅ done + tested (2026-12-11)
+- **Ask + brief (verbatim from the roadmap):**
+- [~] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
+      play-through: "every animation needs to be smooth and sleek"). Animated,
+      so make a playable demo first (MP4/GIF, see the UI screenshots section)
+      and let the user pick before touching `lib/`. What's there now:
+      (1) **Die handoff on a turn change:** `ludo_screen.dart` builds one
+      `DiceWidget` with a `GlobalKey` and hands it to the active
+      `LudoPlayerCard`, so it TELEPORTS to the next card while the cards
+      re-tint (220 ms) and the row split re-flexes (260 ms). Options: the die
+      glides/arcs between cards (overlay), or shrinks out + pops in.
+      (2) **Token moves** (`ludo_board.dart` `AnimatedPositioned` 150 ms
+      easeOut per hop + `LudoGame.stepDelay` 300 ms rest) read as
+      stop-start. Options: a continuous glide along the path with a small hop
+      arc per cell. (3) **Leaving the yard** is one 150 ms straight jump from
+      the yard slot to the start cell, and (4) **reaching home** is one hop
+      into the centre: both want a proper entrance/finish (arc, squash, a
+      small burst). (5) **Capture retreat** retargets every 35 ms
+      (`captureStepDelay`) under a 150 ms glide. Keep the engine's timing in
+      step with the board (online devices replay the same delays), and
+      check `fastForward` catch-up still skips the animation.
+      DEMO BUILT 2026-12-11 (no `lib/` change yet): `mockup_f14_test.dart` +
+      `make_f14_demos.sh` (see UI screenshots). Five sheets, each "Now"
+      (today's exact timings) beside options: **dice** A Glide 420 ms ·
+      B Toss (arc over the board, spin, 550 ms) · C Pop (shrink out, pop
+      in); **moves** A Glide (one eased run, 140 ms/cell) · B Hops (a hop
+      per cell, no rests, 180 ms) · C Skip (low hops, 130 ms); **enter**
+      A Leap (high arc, squash, colour ripple) · B Pop (+ sparks); **home**
+      A Leap + gold burst · B Swirl (circles the centre, ring pulse);
+      **capture** A Rewind (one smooth run back along the path, 0.75 s) ·
+      B Knock-out (spinning arc straight to the yard, 0.6 s). In enter/home/
+      capture the option columns move the mover with "Hops". NEXT: the
+      user's pick per sheet, then implement. Implementation notes: the
+      engine's `stepDelay` becomes the per-cell time with no rest; the board
+      needs its own per-token motion (not `AnimatedPositioned` retargets) so a
+      move/retreat runs as one path animation; drop the 300 ms wait between
+      the last hop and a capture; the die handoff needs an overlay above the
+      cards (the `GlobalKey` die stays, drawn in a flight layer meanwhile).
+- **Demo:** `tool/screenshots/mockup_f14_test.dart` + `make_f14_demos.sh`.
+  Five 50 fps sheets on the real board/cards/die painter/token style, each a
+  "Now" column copying the pre-F14 timings (`_nowMove`: 150 ms easeOut glide
+  + 200 ms sin arc of 0.34 disc every 300 ms; `_implicit` emulates
+  `AnimatedPositioned` retargets for the old 35 ms capture retreat) beside
+  2–3 options. Frames are a time-driven overlay over a `LudoBoard` whose
+  moving tokens are removed from `game.tokens` (the overlay draws them).
+  The die sheet reads the card die-slot positions per frame via GlobalKeys
+  (pump → read → pump(Duration.zero) → snap). Since F14 it also renders
+  `real`: the actual `LudoScreen` driven by `rollDice(forceRoll:)` /
+  `selectToken`.
+- **User picks (2026-12-11): 1C 2C 3A 4A 5B**: die **Pop**, moves **Skip**,
+  yard **Leap**, home **Leap + burst**, capture **Knock-out**. Rejected:
+  die Glide/Toss, moves Glide/Hops, yard Pop, home Swirl, capture Rewind.
+- **Engine (`ludo_game.dart`):** `stepDelay` 300 → **130 ms**, no rest (the
+  board's hop lasts exactly that). New `enterDelay` **450 ms** (the yard
+  leap; the engine now notifies and waits after `steps = 1`). The cell into
+  the centre waits `homeLeapDelay` **360 ms** instead of `stepDelay`.
+  `captureStepDelay` (35 ms a cell) and `_sendTokenToYard` are gone: captured
+  tokens go to `steps = 0` at once and the engine waits `captureDelay`
+  **720 ms** (120 ms jolt + 600 ms flight). The capture now lands right as
+  the capturer's last hop ends (that hop's `stepDelay` IS its animation).
+  `LudoMatchEngine.fastForward` zeroes and restores all six delays.
+- **Board (`ludo_board.dart`):** `AnimatedPositioned` replaced by a keyed
+  `_TokenMover` per token (positions in CELLS, so a board resize never reads
+  as a move). On a change of `steps` while `game.isAnimating` it classifies
+  the motion: +1 from 0 = **enter**, +1 into 57 = **home**, other +1 =
+  **hop**, >0 → 0 = **knock**; anything else (reset, restore, safe-cell fan)
+  = a 150 ms easeOut **glide**. Each runs over the engine's matching delay
+  (`_MoveTiming.of(game)`), so zero delays (fast-forward) and "reduce
+  motion" (`_MoveTiming.instant`) snap with no effects. A new motion starts
+  from wherever the token is drawn; a hop cut short carries its height
+  (`_carryLift`) so the disc never dips between cells. Landing: a 220 ms
+  squash (hop 0.28, leap/knock 0.45, home 0.4) and effects painted by
+  `_MoveFxPainter` (no blur): enter = colour ripple; home = gold glow + ring
+  + 10 star sparks (600 ms); knock = grey puff at the hit cell + a ring at
+  the yard slot. Pose values: hop lift 0.18 disc; enter lift 1.5, scale
+  +0.25; home lift 0.9, scale +0.2; knock jolt shake 0.25 + squash 0.7,
+  flight lift 2.4, scale +0.3, one full turn (easeOut).
+- **TokenPiece:** lost its own `steps`-triggered 200 ms hop. It now takes a
+  `TokenPose pose` (lift, scale, squash, turn, shake) from the board and
+  draws the disc in it; the contact shadow shrinks with lift (full at half
+  a disc). Lift highlight hovers on top of the pose's lift.
+- **Die (`ludo_screen.dart`):** `_handoff` controller (430 ms) starts in the
+  game listener when `currentColor` changes (not during catch-up or with
+  "reduce motion", cached in `didChangeDependencies`). Over the first 30 %
+  the old card shows a blank `DicePainter` copy in its old colour shrinking
+  (easeIn); then the real (GlobalKey) die, wrapped in
+  `Transform.scale(key: 'ludo-die-pop')`, pops in with easeOutBack. The card
+  rows are rebuilt through an `AnimatedBuilder` on `_handoff`. The card
+  re-tint (220 ms) and row split (260 ms) run alongside unchanged.
+- **Tests:** new `test/ludo_motion_test.dart` (10): default delays, leaving
+  the yard waits for the leap, the home cell waits for the home leap, a
+  capture knocks the token home at once then waits, fast-forward zeroes and
+  restores, board leap arc, knock-out jolt then spinning flight, zero
+  delays snap, reduce motion snaps, die pops out/in. Updated:
+  `match_sync_test` (new delay names, 130 ms), `leave_dialog_hold_test`
+  (zeroes `enterDelay`). 235 pass, analyze clean.
+- **Gotchas:** in a widget test, the frame that starts an animation is its
+  t = 0, so `pump(); pump(d)` and not one `pump(d)`. `Transform.scale`
+  leaves z at 1, so `getMaxScaleOnAxis()` is always ≥ 1: read `entry(0, 0)`.
+  `find.ancestor(...).first` is the OUTERMOST match (tree order), not the
+  nearest. Don't run `dart format lib`: it reformats untouched files and
+  the hand-aligned board coordinate tables.
+- **Not done / open:** a knocked-out token in flight is drawn in the board's
+  z-order (under the current player's tokens), so it can pass under one;
+  fine so far. No device check yet (the phone pass in the roadmap).

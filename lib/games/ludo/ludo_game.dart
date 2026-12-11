@@ -41,19 +41,27 @@ class LudoGame extends ChangeNotifier {
   /// can zero it out.
   Duration rollRevealDelay = const Duration(milliseconds: 950);
 
-  /// Pause between each single-cell hop of a move, so a roll of e.g. 4 plays
-  /// as four clearly separate hops along the path instead of the token's
-  /// position jumping (or sliding continuously) from its old cell to its new
-  /// one. Kept comfortably longer than the board's ~150ms per-hop glide so each
-  /// step lands and rests before the next begins — otherwise consecutive hops
-  /// blur into one fast slide you can't follow. Mutable so tests can zero it.
-  Duration stepDelay = const Duration(milliseconds: 300);
+  /// Time per cell of a move. The board plays each cell as one low hop that
+  /// lasts exactly this long, with no rest between hops, so a roll of 4 reads
+  /// as one quick skipping run (F14 "Skip"). The board reads this value, so
+  /// engine and animation stay in step (online devices replay the same
+  /// delays). Mutable so tests can zero it out.
+  Duration stepDelay = const Duration(milliseconds: 130);
 
-  /// Pause between each single-cell hop of a captured token's retreat to its
-  /// yard. Quicker than [stepDelay]: a capture can send a token back as many
-  /// as ~50 cells, and retreating at the same pace as a normal move would
-  /// take far too long. Mutable so tests can zero it out.
-  Duration captureStepDelay = const Duration(milliseconds: 35);
+  /// How long a token's leap out of the yard onto its start cell takes (F14
+  /// "Leap"): the board plays a high arc over this time, and the turn waits
+  /// for it. Mutable so tests can zero it out.
+  Duration enterDelay = const Duration(milliseconds: 450);
+
+  /// How long the last hop into the centre takes: a bigger leap than a normal
+  /// cell, ending in a gold burst (F14). Replaces [stepDelay] for that cell.
+  /// Mutable so tests can zero it out.
+  Duration homeLeapDelay = const Duration(milliseconds: 360);
+
+  /// How long a captured token's knock-out takes: a short jolt on its cell,
+  /// then one spinning arc straight back to its yard slot (F14). The board
+  /// plays it over this time. Mutable so tests can zero it out.
+  Duration captureDelay = const Duration(milliseconds: 720);
 
   /// How long to hold on the settled die (and the "no valid move" message)
   /// before the turn silently passes to the next player. Without it
@@ -232,8 +240,8 @@ class LudoGame extends ChangeNotifier {
 
   /// Moves [token] toward its landing square one cell at a time (so a roll of
   /// e.g. 4 plays as four visible hops instead of the token teleporting
-  /// straight to its new cell), then sends any captured token back the same
-  /// way it came.
+  /// straight to its new cell), then knocks any captured token back to its
+  /// yard. Each wait matches the board's animation of that step.
   Future<void> _moveToken(LudoToken token) async {
     final wasInYard = token.isInYard;
     final targetSteps = wasInYard ? 1 : token.steps + lastRoll;
@@ -243,11 +251,14 @@ class LudoGame extends ChangeNotifier {
 
     if (wasInYard) {
       token.steps = 1;
+      notifyListeners();
+      await Future<void>.delayed(enterDelay);
     } else {
       for (var s = token.steps + 1; s <= targetSteps; s++) {
         token.steps = s;
         notifyListeners();
-        await Future<void>.delayed(stepDelay);
+        await Future<void>.delayed(
+            s == totalStepsToFinish ? homeLeapDelay : stepDelay);
       }
     }
 
@@ -267,7 +278,12 @@ class LudoGame extends ChangeNotifier {
     }
 
     if (capturedTokens.isNotEmpty) {
-      await Future.wait(capturedTokens.map(_sendTokenToYard));
+      // Knocked straight back to the yard in one go; the board flies it there.
+      for (final other in capturedTokens) {
+        other.steps = 0;
+      }
+      notifyListeners();
+      await Future<void>.delayed(captureDelay);
     }
 
     isAnimating = false;
@@ -296,16 +312,6 @@ class LudoGame extends ChangeNotifier {
     }
 
     _endTurn(forceAdvance: lastRoll != 6 && !captured && !reachedHome);
-  }
-
-  /// Retreats a captured token back to its yard one cell at a time, back
-  /// along the same path it travelled, instead of teleporting it home.
-  Future<void> _sendTokenToYard(LudoToken other) async {
-    for (var s = other.steps - 1; s >= 0; s--) {
-      other.steps = s;
-      notifyListeners();
-      if (s > 0) await Future<void>.delayed(captureStepDelay);
-    }
   }
 
   void _endTurn({required bool forceAdvance}) {

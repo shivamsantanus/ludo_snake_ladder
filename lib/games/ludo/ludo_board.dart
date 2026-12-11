@@ -198,12 +198,12 @@ class _LudoBoardState extends State<LudoBoard>
           // Default: a token nearly fills its cell; tokens sharing a (non-safe)
           // cell simply stack, top one covering the rest.
           const defaultDisc = 0.72;
+          final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+          final game = widget.game;
           final tokenWidgets = <Widget>[];
           for (final token in ordered) {
-            final c = _centerFor(token);
             final off = fanOffset[token] ?? Offset.zero;
-            final centerX = c.dx * cell + off.dx;
-            final centerY = c.dy * cell + off.dy;
+            final center = _centerFor(token) + off / cell; // in cells
             final discSize = fannedSize[token] ?? cell * defaultDisc;
 
             final movable = widget.game.movableTokens.contains(token);
@@ -211,28 +211,22 @@ class _LudoBoardState extends State<LudoBoard>
             // (no shrink-on-6). A movable token just reserves a margin of extra
             // space around the disc for its highlight (see [TokenPiece]).
             final boxSize = movable ? discSize * 1.34 : discSize;
-            // Keyed + AnimatedPositioned so a token glides to its new cell when
-            // the model moves it, instead of snapping there. The model advances
-            // `steps` one cell at a time per move (see LudoGame._moveToken), so
-            // this only ever animates a single hop; the duration is kept shorter
-            // than that per-hop pause so each hop settles before the next
-            // begins. It also animates the box grow/shrink as a token gains or
-            // loses its highlight, or joins/leaves a safe-cell fan.
-            tokenWidgets.add(AnimatedPositioned(
+            // Keyed so each token keeps its own motion: the model advances
+            // `steps` one cell at a time (see LudoGame._moveToken), and
+            // [_TokenMover] animates each change over the engine's matching
+            // delay — a hop, the yard leap, the home leap or a knock-out.
+            tokenWidgets.add(_TokenMover(
               key: ValueKey('${token.color.name}-${token.id}'),
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeOut,
-              left: centerX - boxSize / 2,
-              top: centerY - boxSize / 2,
-              width: boxSize,
-              height: boxSize,
-              child: TokenPiece(
-                color: token.color.color,
-                movable: movable,
-                discSize: discSize,
-                steps: token.steps,
-                onTap: movable ? () => widget.onTokenTap(token) : null,
-              ),
+              color: token.color.color,
+              center: center,
+              cell: cell,
+              boxSize: boxSize,
+              discSize: discSize,
+              steps: token.steps,
+              moving: game.isAnimating,
+              timing: still ? _MoveTiming.instant : _MoveTiming.of(game),
+              movable: movable,
+              onTap: movable ? () => widget.onTokenTap(token) : null,
             ));
           }
 
@@ -303,6 +297,433 @@ class _LudoBoardState extends State<LudoBoard>
       ),
     );
   }
+}
+
+/// How long each kind of token motion lasts: the engine's own delays, so the
+/// board's animation and the engine's waits line up exactly.
+class _MoveTiming {
+  final Duration hop, enter, home, knock, glide;
+  const _MoveTiming(this.hop, this.enter, this.home, this.knock, this.glide);
+
+  factory _MoveTiming.of(LudoGame g) => _MoveTiming(g.stepDelay, g.enterDelay,
+      g.homeLeapDelay, g.captureDelay, const Duration(milliseconds: 150));
+
+  /// "Reduce motion": every change snaps.
+  static const instant = _MoveTiming(Duration.zero, Duration.zero,
+      Duration.zero, Duration.zero, Duration.zero);
+
+  Duration of(_Move m) => switch (m) {
+        _Move.hop => hop,
+        _Move.enter => enter,
+        _Move.home => home,
+        _Move.knock => knock,
+        _Move.glide => glide,
+      };
+}
+
+/// The kinds of token motion (F14, picked from the motion demo).
+enum _Move {
+  /// Anything that isn't a move: a safe-cell fan forming, a restore, a reset.
+  /// A short easeOut slide, no arc.
+  glide,
+
+  /// One cell of a move ("Skip"): a low hop at constant speed, no rest.
+  hop,
+
+  /// Leaving the yard ("Leap"): a high arc onto the start cell, a squash and a
+  /// ripple in the token's colour.
+  enter,
+
+  /// The last hop into the centre ("Leap + burst"): a bigger leap, then a
+  /// gold glow, ring and star sparks.
+  home,
+
+  /// Captured ("Knock-out"): a jolt on its cell, then one spinning arc
+  /// straight back to its yard slot, with a puff where it was hit.
+  knock,
+}
+
+/// One token on the board, animating every change of cell itself. Positions
+/// are in cells, so a board resize never reads as a move.
+class _TokenMover extends StatefulWidget {
+  final Color color;
+  final Offset center;
+  final double cell;
+  final double boxSize;
+  final double discSize;
+  final int steps;
+
+  /// True while the engine is playing a move: only then is a change of
+  /// `steps` a hop, leap or knock-out (a reset or a restore just glides).
+  final bool moving;
+  final _MoveTiming timing;
+  final bool movable;
+  final VoidCallback? onTap;
+
+  const _TokenMover({
+    super.key,
+    required this.color,
+    required this.center,
+    required this.cell,
+    required this.boxSize,
+    required this.discSize,
+    required this.steps,
+    required this.moving,
+    required this.timing,
+    required this.movable,
+    this.onTap,
+  });
+
+  @override
+  State<_TokenMover> createState() => _TokenMoverState();
+}
+
+class _TokenMoverState extends State<_TokenMover>
+    with TickerProviderStateMixin {
+  /// The current motion, 0 → 1 over its duration.
+  late final AnimationController _move = AnimationController(vsync: this)
+    ..value = 1
+    ..addStatusListener(_onMoveStatus);
+
+  /// The landing squash after a hop, leap or knock-out.
+  late final AnimationController _settle = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220))
+    ..value = 1;
+
+  /// The landing effect (ripple, gold burst, ring) for [_landKind].
+  late final AnimationController _land = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 600))
+    ..value = 1;
+
+  /// The puff where a knocked-out token was hit.
+  late final AnimationController _puff = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 450))
+    ..value = 1;
+
+  late Offset _from = widget.center;
+  late Offset _to = widget.center;
+  _Move _kind = _Move.glide;
+  _Move _landKind = _Move.glide;
+  Offset _landAt = Offset.zero;
+  Offset _hitAt = Offset.zero;
+
+  /// Height left over from a hop cut short by the next one, faded out over
+  /// the new hop so the disc never drops a few pixels between cells.
+  double _carryLift = 0;
+
+  /// Set while a change snaps, so it plays no landing.
+  bool _snapping = false;
+
+  static const double _hopLift = 0.18;
+  static const double _knockJolt = 120 / 720; // share of the knock-out
+
+  @override
+  void didUpdateWidget(covariant _TokenMover old) {
+    super.didUpdateWidget(old);
+    if (widget.steps == old.steps && widget.center == old.center) return;
+    final kind = _classify(old.steps, widget.steps);
+    final duration = widget.timing.of(kind);
+    final here = _centerAt(_move.value);
+    _carryLift = _pose().lift;
+    _from = here;
+    _to = widget.center;
+    _kind = kind;
+    _settle.value = 1;
+    if (duration == Duration.zero) {
+      _snapping = true;
+      _move.value = 1;
+      _snapping = false;
+      _carryLift = 0;
+      return;
+    }
+    _move
+      ..duration = duration
+      ..forward(from: 0);
+    if (kind == _Move.knock) {
+      _hitAt = here;
+      _puff.forward(from: 0);
+    }
+  }
+
+  _Move _classify(int from, int to) {
+    if (!widget.moving) return _Move.glide;
+    if (to == from + 1) {
+      if (from == 0) return _Move.enter;
+      return to == totalStepsToFinish ? _Move.home : _Move.hop;
+    }
+    if (to == 0 && from > 0) return _Move.knock;
+    return _Move.glide;
+  }
+
+  void _onMoveStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _snapping) return;
+    if (_kind == _Move.glide) return;
+    _settle.forward(from: 0);
+    if (_kind != _Move.hop) {
+      _landKind = _kind;
+      _landAt = _to;
+      _land.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    _settle.dispose();
+    _land.dispose();
+    _puff.dispose();
+    super.dispose();
+  }
+
+  static double _arc(double u) => 4 * u * (1 - u); // 0 → 1 → 0
+  static double _bump(double u) => math.sin(math.pi * u); // 0 → 1 → 0
+
+  /// A landing squash: 0 → peak → 0 as [v] runs 0 → 1.
+  static double _squash(double v) =>
+      v <= 0 || v >= 1 ? 0 : math.sin(math.pi * v) * (1 - v) * 1.6;
+
+  /// Where the token is (in cells) at motion progress [u].
+  Offset _centerAt(double u) {
+    final t = switch (_kind) {
+      _Move.glide => Curves.easeOut.transform(u),
+      _Move.hop => u,
+      _Move.enter || _Move.home => Curves.easeInOutSine.transform(u),
+      _Move.knock => u < _knockJolt
+          ? 0.0
+          : Curves.easeInOutSine.transform((u - _knockJolt) / (1 - _knockJolt)),
+    };
+    return Offset.lerp(_from, _to, t)!;
+  }
+
+  TokenPose _pose() {
+    final u = _move.value;
+    final carry = _carryLift * (1 - u);
+    final settle = _squash(_settle.value);
+    if (u >= 1) {
+      // Landed: only the squash is left (a full spin ends where it began).
+      if (settle == 0) return TokenPose.rest;
+      return TokenPose(
+          squash: settle *
+              switch (_kind) {
+                _Move.hop => 0.28,
+                _Move.enter || _Move.knock => 0.45,
+                _Move.home => 0.4,
+                _Move.glide => 0.0,
+              });
+    }
+    switch (_kind) {
+      case _Move.glide:
+        return carry == 0 ? TokenPose.rest : TokenPose(lift: carry);
+      case _Move.hop:
+        return TokenPose(
+            lift: _hopLift * _arc(u) + carry, squash: 0.28 * settle);
+      case _Move.enter:
+        return TokenPose(
+            lift: 1.5 * _arc(u) + carry,
+            scale: 1 + 0.25 * _bump(u),
+            squash: 0.45 * settle);
+      case _Move.home:
+        return TokenPose(
+            lift: 0.9 * _arc(u) + carry,
+            scale: 1 + 0.2 * _bump(u),
+            squash: 0.4 * settle);
+      case _Move.knock:
+        if (u < _knockJolt) {
+          final v = u / _knockJolt;
+          return TokenPose(
+              lift: carry,
+              shake: math.sin(v * math.pi * 3) * (1 - v) * 0.25,
+              squash: _bump(v) * 0.7);
+        }
+        final w = (u - _knockJolt) / (1 - _knockJolt);
+        return TokenPose(
+            lift: 2.4 * _arc(w),
+            scale: 1 + 0.3 * _bump(w),
+            turn: 2 * math.pi * Curves.easeOut.transform(w),
+            squash: 0.45 * settle);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([_move, _settle, _land, _puff]),
+      builder: (context, _) {
+        final cell = widget.cell;
+        final here = _centerAt(_move.value);
+        final c = here * cell;
+        final box = widget.boxSize;
+        final fx = _MoveFx(
+          color: widget.color,
+          cell: cell,
+          landKind: _landKind,
+          land: _land.value,
+          landAt: (_landAt - here) * cell,
+          puff: _puff.value,
+          hitAt: (_hitAt - here) * cell,
+        );
+        return Positioned(
+          left: c.dx - box / 2,
+          top: c.dy - box / 2,
+          width: box,
+          height: box,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _MoveFxPainter(fx, front: false)),
+                ),
+              ),
+              Positioned.fill(
+                child: TokenPiece(
+                  color: widget.color,
+                  movable: widget.movable,
+                  discSize: widget.discSize,
+                  pose: _pose(),
+                  onTap: widget.onTap,
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _MoveFxPainter(fx, front: true)),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// What a [_TokenMover] paints round its token this frame. Offsets are in
+/// pixels from the token's centre.
+class _MoveFx {
+  final Color color;
+  final double cell;
+  final _Move landKind;
+  final double land;
+  final Offset landAt;
+  final double puff;
+  final Offset hitAt;
+  const _MoveFx({
+    required this.color,
+    required this.cell,
+    required this.landKind,
+    required this.land,
+    required this.landAt,
+    required this.puff,
+    required this.hitAt,
+  });
+}
+
+/// The motion effects: behind the disc the ripple, rings and glow; in front
+/// the sparks and the puff. Solid fills and gradients only, no blur (see
+/// [TokenPiece]).
+class _MoveFxPainter extends CustomPainter {
+  final _MoveFx fx;
+  final bool front;
+  _MoveFxPainter(this.fx, {required this.front});
+
+  static const Color _gold = Color(0xFFFFC83D);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mid = size.center(Offset.zero);
+    // The landing effect, timed in seconds of the 600 ms controller.
+    final s = fx.land * 0.6;
+    final at = mid + fx.landAt;
+    if (fx.land < 1) {
+      switch (fx.landKind) {
+        case _Move.enter:
+          if (!front) _ring(canvas, at, fx.color, 0.3, 1.3, s / 0.5, 0.14);
+        case _Move.home:
+          final p = s / 0.6;
+          if (front) {
+            _sparks(canvas, at, p, 10, 1.9, 0.13, const [_gold, Colors.white],
+                stars: true);
+          } else {
+            _glow(canvas, at, _gold, 1.6, 0.7 * math.sin(math.pi * p));
+            _ring(canvas, at, _gold, 0.5, 1.9, p, 0.16);
+          }
+        case _Move.knock:
+          if (!front) _ring(canvas, at, fx.color, 0.3, 1.0, s / 0.4, 0.12);
+        case _Move.hop:
+        case _Move.glide:
+          break;
+      }
+    }
+    if (front && fx.puff < 1) {
+      _sparks(canvas, mid + fx.hitAt, fx.puff, 7, 1.0, 0.16,
+          const [Color(0xFFB0B0B0), Colors.white]);
+    }
+  }
+
+  void _ring(Canvas canvas, Offset c, Color color, double r0, double r1,
+      double p, double width) {
+    if (p <= 0 || p >= 1) return;
+    final cell = fx.cell;
+    final e = Curves.easeOut.transform(p);
+    canvas.drawCircle(
+      c,
+      (r0 + (r1 - r0) * e) * cell,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * cell * (1 - 0.5 * p)
+        ..color = color.withValues(alpha: (1 - p) * 0.9),
+    );
+  }
+
+  void _glow(Canvas canvas, Offset c, Color color, double r, double alpha) {
+    if (alpha <= 0) return;
+    final radius = r * fx.cell;
+    canvas.drawCircle(
+      c,
+      radius,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          color.withValues(alpha: alpha),
+          color.withValues(alpha: 0),
+        ]).createShader(Rect.fromCircle(center: c, radius: radius)),
+    );
+  }
+
+  void _sparks(Canvas canvas, Offset c, double p, int count, double r1,
+      double dot, List<Color> colors,
+      {bool stars = false}) {
+    if (p <= 0 || p >= 1) return;
+    final cell = fx.cell;
+    final e = Curves.easeOutCubic.transform(p);
+    for (var i = 0; i < count; i++) {
+      final a = 2 * math.pi * i / count - math.pi / 2;
+      final r = (0.35 + (r1 - 0.35) * e) * (i.isEven ? 1 : 0.8) * cell;
+      final pt = c + Offset(math.cos(a), math.sin(a)) * r;
+      final paint = Paint()
+        ..color = colors[i % colors.length]
+            .withValues(alpha: (1.6 * (1 - p)).clamp(0.0, 1.0));
+      final size = dot * cell * (1 - 0.4 * p);
+      if (stars) {
+        final path = Path();
+        for (var k = 0; k < 8; k++) {
+          final rr = k.isEven ? size * 1.6 : size * 0.56;
+          final ang = -math.pi / 2 + k * math.pi / 4;
+          final q = pt + Offset(math.cos(ang) * rr, math.sin(ang) * rr);
+          if (k == 0) {
+            path.moveTo(q.dx, q.dy);
+          } else {
+            path.lineTo(q.dx, q.dy);
+          }
+        }
+        canvas.drawPath(path..close(), paint);
+      } else {
+        canvas.drawCircle(pt, size, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MoveFxPainter old) => true;
 }
 
 /// Paints the static board (everything but the tokens) in the F12 layout:
