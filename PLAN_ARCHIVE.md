@@ -1571,3 +1571,62 @@ Implementation notes (2026-12-07):
   and S&L dock keep the app's brown dark palette over the navy table (the user
   accepted it; the fix would be a per-skin `AppPalette`). Token styles,
   highlights and dice are F2/F10.
+
+### Chunk: F2 Themes part 2 — token styles + highlight animations ✅ done + tested (2026-12-11)
+- **How it was decided:** six "ready to move" highlights (from the F12
+  mockups) were built first, with Settings pickers for a token style and a
+  highlight. Eight token-style candidates (A Classic, B Flat, C Pawn, D Gem,
+  E Chip, F Ring, G Face, H Neon) were rendered on the real screens
+  (`tool/screenshots/mockup_tokens_test.dart`). The user picked A, D, H, and
+  then DECIDED: a theme is one bundle (board design + token design + token
+  animation) and the player selects only the theme, never the parts. So the
+  separate pickers and prefs were removed before shipping.
+- **Bundles:** Classic = Classic tokens + Lift; Wood = Classic + Dashed ring;
+  Neon = Neon tokens + Glow; Candy = Gem + Pointer; Ocean = Classic + Ping.
+  User-confirmed: the token picks, Wood + Dashed, Ocean + Ping, Neon tokens +
+  Glow. Candy's pairing is Claude's call. Sweep is built but unused.
+- **Code map:**
+  - `lib/cosmetics/token_skin.dart`: `TokenBoard { ludo, snakes }`; abstract
+    `TokenStyle.buildDisc(color, size, board)` with `TokenStyle.classic` (the
+    F12 glossy disc; the Ludo and S&L variants are kept exactly);
+    `TokenHighlight` enum (lift, dashed, glow, sweep, ping, pointer; each
+    with its loop `period` and `reverse`); `TokenSkin` `ThemeExtension`
+    (style + highlight), read with `context.tokenSkin` (standard = classic +
+    lift when absent).
+  - `lib/cosmetics/token_styles.dart`: `PaintedTokenStyle` (a painter-backed
+    style), `GemTokenStyle`, `NeonTokenStyle`.
+  - `lib/cosmetics/token_piece.dart`: `TokenPiece`, the animated Ludo token
+    (hop arc, contact shadow, the highlight; it replaced `_TokenPiece` in
+    `ludo_board.dart`). Lift keeps the F12 widget tree exactly; the other
+    highlights are `_HighlightPainter` (behind or in front of the disc).
+    `TokenPiece.inkFor(color, track)`: highlight strokes are a deep shade on
+    light tracks, a light one on dark tracks (Neon, Classic Night). Optional
+    `style` / `highlight` / `skin` overrides are for previews.
+  - `lib/cosmetics/token_previews.dart`: `TokenStylePreview`,
+    `HighlightPreview` (live), on a 3x3 patch of a skin's track.
+  - Catalog: `BoardThemeItem` gained `tokenStyle`, `highlight` and a
+    `tokenSkin` getter. `CosmeticType` is now `board | dice`.
+  - `SettingsController.tokenSkin` = the equipped theme's; no new prefs.
+    `main.dart` passes it to `AppTheme.build(..., tokens:)`; `SkinChrome`
+    keeps it when it forces a light/dark look.
+  - Snakes & Ladders draws its disc with the equipped style too (no
+    highlight there: S&L has no token choice).
+  - Settings: the section is now "Game theme"; under the grid a "<Theme>
+    pieces" strip shows the tokens and the looping animation
+    (`theme-pieces-tokens` / `theme-pieces-highlight` keys).
+- **Verification:** all 58 `tool/screenshots` renders compared as RGB with
+  the pre-F2 commit: every game screen pixel-identical, only Settings
+  changed. `mockup_board_skins_test.dart` now renders each theme's tokens too.
+- **Tests:** `test/token_style_test.dart` (bundles, settings → token skin, no
+  extra prefs saved, app theme in both modes, SkinChrome keeps the pieces,
+  Gem/Neon on both boards, Settings strip swaps with the theme, ink on light
+  vs dark tracks, every highlight on the board + tap still works, highlight
+  off when nothing is movable, swapping the highlight mid-turn).
+  `settings_test` now drags to the very top before tapping "Dark" (the
+  longer page left it under the transparent app bar).
+- **Gotchas:** Pillow's `getbbox()` on an RGBA difference image only reads
+  alpha, so it calls any two opaque images identical; compare as RGB.
+  `scrollUntilVisible` stops once a widget is BUILT (cache extent), not
+  on screen; follow it with `ensureVisible` before a tap.
+- **Not done / open:** no device check. Candy's Gem + Pointer unconfirmed.
+  F10 must ask whether dice join the theme bundle.

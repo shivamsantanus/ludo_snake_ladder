@@ -35,16 +35,11 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   _Section(
-                    title: 'Board theme',
+                    title: 'Game theme',
                     child: _BoardThemePicker(
                       selectedId: settings.boardThemeId,
                       onChanged: settings.setBoardThemeId,
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  _Section(
-                    title: 'Tokens',
-                    child: _TokenPickers(settings: settings),
                   ),
                   const SizedBox(height: 24),
                   _Section(
@@ -181,8 +176,11 @@ class _ThemeModeSelector extends StatelessWidget {
   }
 }
 
-/// The board themes from the [CosmeticCatalog] as a grid of mini boards, each
-/// shown as it looks in the current light/dark mode. Tap to equip.
+/// The themes from the [CosmeticCatalog] as a grid of mini boards, each shown
+/// as it looks in the current light/dark mode. Tap to equip. Below the grid, a
+/// live strip shows the equipped theme's pieces: its token design and its
+/// "ready to move" animation (a theme sets all three; they aren't picked
+/// separately).
 class _BoardThemePicker extends StatelessWidget {
   final String selectedId;
   final ValueChanged<String> onChanged;
@@ -201,7 +199,24 @@ class _BoardThemePicker extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
-          return Wrap(
+          final equipped = CosmeticCatalog.board(selectedId);
+          final skin = equipped.skinFor(brightness);
+          Widget piece(String key, String label, Widget preview) => Column(
+                key: ValueKey(key),
+                children: [
+                  preview,
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.inkSoft,
+                    ),
+                  ),
+                ],
+              );
+          final grid = Wrap(
             spacing: _gap,
             runSpacing: 12,
             children: [
@@ -220,6 +235,45 @@ class _BoardThemePicker extends StatelessWidget {
                   inkSoft: palette.inkSoft,
                   onTap: () => onChanged(item.id),
                 ),
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              grid,
+              const SizedBox(height: 14),
+              Divider(height: 1, color: palette.surfaceLine),
+              const SizedBox(height: 12),
+              Text(
+                '${equipped.name} pieces',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: palette.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  piece(
+                    'theme-pieces-tokens',
+                    'Tokens',
+                    TokenStylePreview(
+                        style: equipped.tokenStyle, size: tile - 8, skin: skin),
+                  ),
+                  const SizedBox(width: _gap),
+                  piece(
+                    'theme-pieces-highlight',
+                    'Ready to move',
+                    HighlightPreview(
+                      highlight: equipped.highlight,
+                      style: equipped.tokenStyle,
+                      size: tile - 8,
+                      skin: skin,
+                    ),
+                  ),
+                ],
+              ),
             ],
           );
         },
@@ -309,122 +363,6 @@ class _PickerTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The token style picker and the "ready to move" highlight picker. The
-/// highlight starts on "Match theme" (each board theme has its own); picking a
-/// highlight overrides it for every theme.
-class _TokenPickers extends StatelessWidget {
-  final SettingsController settings;
-
-  const _TokenPickers({required this.settings});
-
-  static const double _gap = 10;
-  static const int _perRow = 3;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    // The equipped board as it looks in this mode, like the board picker.
-    final skin = settings.boardTheme.skinFor(Theme.of(context).brightness);
-    final themeHighlight =
-        CosmeticCatalog.highlight(settings.boardTheme.highlightId);
-    Widget label(String text) => Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 8),
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: palette.inkSoft,
-            ),
-          ),
-        );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
-          _PickerTile pick({
-            required String key,
-            required String name,
-            required String semantics,
-            required Widget preview,
-            required bool selected,
-            required VoidCallback onTap,
-          }) =>
-              _PickerTile(
-                key: ValueKey(key),
-                name: name,
-                semanticLabel: semantics,
-                preview: preview,
-                width: tile,
-                selected: selected,
-                ink: palette.ink,
-                inkSoft: palette.inkSoft,
-                onTap: onTap,
-              );
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              label('Style'),
-              Wrap(
-                spacing: _gap,
-                runSpacing: 12,
-                children: [
-                  for (final item in CosmeticCatalog.tokens)
-                    pick(
-                      key: 'token-style-${item.id}',
-                      name: item.name,
-                      semantics: '${item.name} token style',
-                      preview: TokenStylePreview(
-                          style: item.style, size: tile - 8, skin: skin),
-                      selected: item.id == settings.tokenStyleId,
-                      onTap: () => settings.setTokenStyleId(item.id),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              label('Ready-to-move highlight (Ludo)'),
-              Wrap(
-                spacing: _gap,
-                runSpacing: 12,
-                children: [
-                  pick(
-                    key: 'highlight-theme',
-                    name: 'Match theme',
-                    semantics:
-                        'Match the board theme (${themeHighlight.name}) highlight',
-                    preview: HighlightPreview(
-                        highlight: themeHighlight.highlight,
-                        size: tile - 8,
-                        skin: skin),
-                    selected: settings.highlightId == null,
-                    onTap: () => settings.setHighlightId(null),
-                  ),
-                  for (final item in CosmeticCatalog.highlights)
-                    pick(
-                      key: 'highlight-${item.id}',
-                      name: item.name,
-                      semantics: '${item.name} highlight',
-                      preview: HighlightPreview(
-                          highlight: item.highlight,
-                          size: tile - 8,
-                          skin: skin),
-                      selected: item.id == settings.highlightId,
-                      onTap: () => settings.setHighlightId(item.id),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-            ],
-          );
-        },
       ),
     );
   }

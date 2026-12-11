@@ -6,19 +6,22 @@ import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/core/settings_controller.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_piece.dart';
+import 'package:ludo_snake_ladder/cosmetics/token_previews.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_skin.dart';
+import 'package:ludo_snake_ladder/cosmetics/token_styles.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
+import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board_view.dart';
 import 'package:ludo_snake_ladder/main.dart';
 import 'package:ludo_snake_ladder/screens/settings_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/theme/board_skin.dart';
 
-// F2 — token styles + "ready to move" highlights: the catalog, the persisted
-// choices (highlight follows the board theme until one is picked), the
-// Settings pickers, and the Ludo board drawing the equipped highlight.
+// F2 — a theme bundles board + token design + "ready to move" highlight: the
+// catalog bundles, the app theme carrying them, Settings' pieces strip, and
+// the boards drawing the equipped token style and highlight.
 
 const _players = [
   Player(id: 'a', name: 'Asha', color: Colors.red),
@@ -51,114 +54,50 @@ LudoGame _gameWithMovableToken() {
 
 void main() {
   group('catalog', () {
-    test('token styles and highlights are typed, unique and free', () {
-      for (final t in CosmeticCatalog.tokens) {
-        expect(t.type, CosmeticType.token);
-      }
-      for (final h in CosmeticCatalog.highlights) {
-        expect(h.type, CosmeticType.highlight);
-      }
-      expect(CosmeticCatalog.highlights.map((h) => h.highlight).toSet(),
-          TokenHighlight.values.toSet(),
-          reason: 'every highlight the board can draw is in the catalog');
-      final ids = CosmeticCatalog.all.map((i) => i.id).toList();
-      expect(ids.toSet().length, ids.length,
-          reason: 'ids are unique across every type (F11 owns one set)');
-      for (final item in CosmeticCatalog.all) {
-        expect(item.unlock, CosmeticUnlock.free);
-      }
-    });
+    test('every theme bundles a token design and a highlight', () {
+      final classic = CosmeticCatalog.board('classic');
+      expect(classic.tokenStyle, TokenStyle.classic);
+      expect(classic.highlight, TokenHighlight.lift);
 
-    test('every board theme names a real highlight; Classic keeps Lift', () {
+      final neon = CosmeticCatalog.board('neon');
+      expect(neon.tokenStyle, isA<NeonTokenStyle>());
+      expect(neon.highlight, TokenHighlight.glow);
+
+      expect(CosmeticCatalog.board('wood').highlight, TokenHighlight.dashed);
+      expect(CosmeticCatalog.board('ocean').highlight, TokenHighlight.ping);
+      expect(CosmeticCatalog.board('candy').tokenStyle, isA<GemTokenStyle>());
+
       for (final b in CosmeticCatalog.boards) {
-        expect(CosmeticCatalog.hasHighlight(b.highlightId), isTrue,
-            reason: b.id);
+        expect(b.tokenSkin,
+            TokenSkin(style: b.tokenStyle, highlight: b.highlight));
       }
-      expect(CosmeticCatalog.board('classic').highlightId, 'lift');
-    });
-
-    test('unknown ids fall back to the defaults', () {
-      expect(CosmeticCatalog.token('nope').id, CosmeticCatalog.defaultTokenId);
-      expect(CosmeticCatalog.highlight(null).id, 'lift');
-      expect(CosmeticCatalog.hasToken('nope'), isFalse);
-      expect(CosmeticCatalog.hasHighlight('ping'), isTrue);
     });
   });
 
-  group('settings', () {
-    test('the highlight follows the board theme until one is picked', () {
-      final settings = SettingsController();
-      expect(settings.highlightId, isNull);
-      expect(settings.highlight.id, 'lift');
+  test('the equipped theme sets the pieces; nothing else is saved', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsController.load();
+    expect(settings.tokenSkin, CosmeticCatalog.board('classic').tokenSkin);
 
-      settings.setBoardThemeId('neon');
-      expect(settings.highlight.id, CosmeticCatalog.board('neon').highlightId);
-
-      settings.setHighlightId('sweep');
-      expect(settings.highlight.id, 'sweep');
-      settings.setBoardThemeId('ocean'); // a picked one overrides every theme
-      expect(settings.highlight.id, 'sweep');
-      expect(settings.tokenSkin.highlight, TokenHighlight.sweep);
-
-      settings.setHighlightId(null); // back to "Match theme"
-      expect(settings.highlight.id, CosmeticCatalog.board('ocean').highlightId);
-    });
-
-    test('unknown ids are ignored; equal ones do not notify', () {
-      final settings = SettingsController();
-      var notified = 0;
-      settings.addListener(() => notified++);
-      settings.setHighlightId('no-such-highlight');
-      settings.setTokenStyleId('no-such-style');
-      settings.setTokenStyleId(CosmeticCatalog.defaultTokenId);
-      settings.setHighlightId(null);
-      expect(notified, 0);
-      expect(settings.tokenStyleId, CosmeticCatalog.defaultTokenId);
-      expect(settings.highlightId, isNull);
-    });
-
-    test('choices survive a reload, and "Match theme" clears the key',
-        () async {
-      SharedPreferences.setMockInitialValues({});
-      final first = await SettingsController.load();
-      first.setHighlightId('ping');
-      first.setTokenStyleId(CosmeticCatalog.defaultTokenId);
-      await first.pendingSave;
-      expect((await SettingsController.load()).highlightId, 'ping');
-
-      first.setHighlightId(null);
-      await first.pendingSave;
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.containsKey(SettingsController.highlightKey), isFalse);
-      expect((await SettingsController.load()).highlightId, isNull);
-    });
-
-    test('saved ids that no longer exist load as the defaults', () async {
-      SharedPreferences.setMockInitialValues({
-        SettingsController.tokenStyleKey: 'retired-style',
-        SettingsController.highlightKey: 'retired-highlight',
-      });
-      final settings = await SettingsController.load();
-      expect(settings.tokenStyleId, CosmeticCatalog.defaultTokenId);
-      expect(settings.highlightId, isNull);
-    });
+    settings.setBoardThemeId('neon');
+    expect(settings.tokenSkin, CosmeticCatalog.board('neon').tokenSkin);
+    await settings.pendingSave;
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys(), {SettingsController.boardThemeKey});
   });
 
-  testWidgets('the app theme carries the token look in both modes',
+  testWidgets('the app theme carries the theme\'s pieces in both modes',
       (tester) async {
     final settings = SettingsController(boardThemeId: 'neon');
     await tester.pumpWidget(LudoSnakeLadderApp(settings: settings));
     MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
-    final neonOwn =
-        CosmeticCatalog.highlight(CosmeticCatalog.board('neon').highlightId);
-    expect(app().theme!.extension<TokenSkin>()!.highlight, neonOwn.highlight);
-    expect(
-        app().darkTheme!.extension<TokenSkin>()!.highlight, neonOwn.highlight);
+    final neon = CosmeticCatalog.board('neon').tokenSkin;
+    expect(app().theme!.extension<TokenSkin>(), neon);
+    expect(app().darkTheme!.extension<TokenSkin>(), neon);
 
-    settings.setHighlightId('pointer');
+    settings.setBoardThemeId('ocean');
     await tester.pump();
-    expect(app().theme!.extension<TokenSkin>()!.highlight,
-        TokenHighlight.pointer);
+    expect(app().theme!.extension<TokenSkin>()!.highlight, TokenHighlight.ping);
 
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(seconds: 3));
@@ -171,49 +110,74 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.build(Brightness.light,
           skin: BoardSkin.neon,
-          tokens: const TokenSkin(highlight: TokenHighlight.ping)),
+          tokens: CosmeticCatalog.board('neon').tokenSkin),
       home: LudoScreen(players: _players, existingGame: LudoGame(_players)),
     ));
     await tester.pump();
     final theme = Theme.of(tester.element(find.byType(LudoBoard)));
     expect(theme.brightness, Brightness.dark); // SkinChrome rebuilt the theme
-    expect(theme.extension<TokenSkin>()!.highlight, TokenHighlight.ping);
+    expect(theme.extension<TokenSkin>(), CosmeticCatalog.board('neon').tokenSkin);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Settings lists the token pickers and equips a tapped highlight',
+  for (final style in [const GemTokenStyle(), const NeonTokenStyle()]) {
+    testWidgets('both boards draw ${style.runtimeType} pieces', (tester) async {
+      final skin = TokenSkin(style: style, highlight: TokenHighlight.glow);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.build(Brightness.light, tokens: skin),
+        home: Scaffold(
+          body: Column(children: [
+            Expanded(
+              child: LudoBoard(
+                  game: _gameWithMovableToken(), onTokenTap: (_) {}),
+            ),
+            const Expanded(
+              child: SnakeLadderBoardView(
+                positions: {'a': 12, 'b': 12},
+                players: _players,
+                snakes: {},
+                ladders: {},
+              ),
+            ),
+          ]),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      // The classic star icon is gone: the style paints its own pieces.
+      expect(find.byIcon(Icons.star_rounded), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Settings shows the equipped theme\'s pieces and swaps them',
       (tester) async {
     final settings = SettingsController();
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light,
       home: SettingsScreen(settings: settings),
     ));
-
     final list = find.byType(Scrollable).first;
-    final ping = find.byKey(const ValueKey('highlight-ping'));
-    await tester.scrollUntilVisible(ping, 200, scrollable: list);
-    expect(find.text('Tokens'), findsOneWidget);
-    for (final t in CosmeticCatalog.tokens) {
-      expect(find.byKey(ValueKey('token-style-${t.id}')), findsOneWidget);
-    }
-    for (final h in CosmeticCatalog.highlights) {
-      expect(find.byKey(ValueKey('highlight-${h.id}')), findsOneWidget);
-    }
+    final pieces = find.byKey(const ValueKey('theme-pieces-highlight'));
+    await tester.scrollUntilVisible(pieces, 200, scrollable: list);
+    expect(find.text('Classic pieces'), findsOneWidget);
+    // No separate token or highlight pickers: the theme is the only choice.
+    expect(find.text('Tokens'), findsOneWidget); // the strip's caption only
+    expect(find.byKey(const ValueKey('highlight-theme')), findsNothing);
 
-    await tester.ensureVisible(ping);
+    final neon = find.byKey(const ValueKey('board-theme-neon'));
+    await tester.ensureVisible(neon);
     await tester.pump();
-    await tester.tap(ping);
+    await tester.tap(neon);
     await tester.pump();
-    expect(settings.highlightId, 'ping');
-
-    final match = find.byKey(const ValueKey('highlight-theme'));
-    await tester.ensureVisible(match);
-    await tester.pump();
-    await tester.tap(match);
-    await tester.pump();
-    expect(settings.highlightId, isNull);
-
+    expect(settings.boardThemeId, 'neon');
+    expect(find.text('Neon pieces'), findsOneWidget);
+    final preview =
+        tester.widget<HighlightPreview>(find.byType(HighlightPreview));
+    expect(preview.highlight, TokenHighlight.glow);
+    expect(preview.style, isA<NeonTokenStyle>());
     await tester.pumpWidget(const SizedBox());
   });
 

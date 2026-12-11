@@ -42,7 +42,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Sound effects'), 200);
     expect(find.text('Sound effects'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Dark'), -200);
+    // Back to the very top: stopping as soon as "Dark" is built can leave it
+    // under the transparent app bar.
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pump();
     await tester.tap(find.text('Dark'));
     await tester.pump();
 

@@ -52,8 +52,15 @@ class HighlightPreview extends StatelessWidget {
   final double size;
   final BoardSkin? skin;
 
+  /// The token design to animate; the theme's when null.
+  final TokenStyle? style;
+
   const HighlightPreview(
-      {super.key, required this.highlight, this.size = 72, this.skin});
+      {super.key,
+      required this.highlight,
+      this.size = 72,
+      this.skin,
+      this.style});
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +82,7 @@ class HighlightPreview extends StatelessWidget {
               discSize: disc,
               movable: true,
               highlight: highlight,
+              style: style,
               skin: skin,
             ),
           ),

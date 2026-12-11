@@ -128,7 +128,7 @@ void main() {
       home: SettingsScreen(settings: settings),
     ));
 
-    expect(find.text('Board theme'), findsOneWidget);
+    expect(find.text('Game theme'), findsOneWidget);
     for (final b in CosmeticCatalog.boards) {
       expect(find.byKey(ValueKey('board-theme-${b.id}')), findsOneWidget);
     }

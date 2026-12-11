@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../theme/board_skin.dart';
 import 'token_skin.dart';
+import 'token_styles.dart';
 
-/// What a cosmetic item changes. F1 shipped [board], F2 [token] and
-/// [highlight]; dice come in F10.
-enum CosmeticType { board, token, dice, highlight }
+/// What a cosmetic item changes. A [board] theme is the whole game look
+/// (board, token design, "ready to move" animation); dice come in F10.
+enum CosmeticType { board, dice }
 
 /// How an item is unlocked. Everything is [free] until F11 adds the wallet;
 /// [coins] / [ad] are reserved for it.
@@ -35,24 +36,27 @@ class CosmeticItem {
   });
 }
 
-/// A board theme: the [BoardSkin] both game boards paint with (plus the game
-/// screens' table). [darkSkin], when set, replaces [skin] while the app is in
-/// dark mode, so one item can look right in both.
+/// A theme: the player picks only this, and it sets the whole game look.
 ///
-/// [highlightId] is the theme's own "ready to move" highlight, used while the
-/// player leaves the highlight on "Match theme".
+/// * [skin]: the [BoardSkin] both game boards paint with (plus the game
+///   screens' table). [darkSkin], when set, replaces it while the app is in
+///   dark mode, so one item can look right in both.
+/// * [tokenStyle]: how both boards draw the players' pieces.
+/// * [highlight]: how a Ludo token that can move this turn is marked.
 @immutable
 class BoardThemeItem extends CosmeticItem {
   final BoardSkin skin;
   final BoardSkin? darkSkin;
-  final String highlightId;
+  final TokenStyle tokenStyle;
+  final TokenHighlight highlight;
 
   const BoardThemeItem({
     required super.id,
     required super.name,
     required this.skin,
     this.darkSkin,
-    this.highlightId = CosmeticCatalog.defaultHighlightId,
+    this.tokenStyle = TokenStyle.classic,
+    this.highlight = TokenHighlight.lift,
     super.unlock,
     super.price,
   }) : super(type: CosmeticType.board);
@@ -60,34 +64,10 @@ class BoardThemeItem extends CosmeticItem {
   /// The skin to paint with when the app is in [brightness].
   BoardSkin skinFor(Brightness brightness) =>
       brightness == Brightness.dark ? (darkSkin ?? skin) : skin;
-}
 
-/// A token style: how both boards draw a player's piece.
-@immutable
-class TokenStyleItem extends CosmeticItem {
-  final TokenStyle style;
-
-  const TokenStyleItem({
-    required super.id,
-    required super.name,
-    required this.style,
-    super.unlock,
-    super.price,
-  }) : super(type: CosmeticType.token);
-}
-
-/// A "ready to move" highlight for Ludo tokens.
-@immutable
-class HighlightItem extends CosmeticItem {
-  final TokenHighlight highlight;
-
-  const HighlightItem({
-    required super.id,
-    required super.name,
-    required this.highlight,
-    super.unlock,
-    super.price,
-  }) : super(type: CosmeticType.highlight);
+  /// The theme's pieces: its token style and highlight.
+  TokenSkin get tokenSkin =>
+      TokenSkin(style: tokenStyle, highlight: highlight);
 }
 
 /// Every cosmetic the app knows about. Data only: the Settings picker (and the
@@ -96,8 +76,6 @@ class CosmeticCatalog {
   CosmeticCatalog._();
 
   static const String defaultBoardId = 'classic';
-  static const String defaultTokenId = 'glossy';
-  static const String defaultHighlightId = 'lift';
 
   static const List<BoardThemeItem> boards = [
     BoardThemeItem(
@@ -105,38 +83,41 @@ class CosmeticCatalog {
       name: 'Classic',
       skin: BoardSkin.classic,
       darkSkin: BoardSkin.classicNight,
-      highlightId: 'lift',
+      tokenStyle: TokenStyle.classic,
+      highlight: TokenHighlight.lift,
     ),
     BoardThemeItem(
-        id: 'wood', name: 'Wood', skin: BoardSkin.wood, highlightId: 'dashed'),
+      id: 'wood',
+      name: 'Wood',
+      skin: BoardSkin.wood,
+      tokenStyle: TokenStyle.classic,
+      highlight: TokenHighlight.dashed,
+    ),
     BoardThemeItem(
-        id: 'neon', name: 'Neon', skin: BoardSkin.neon, highlightId: 'glow'),
+      id: 'neon',
+      name: 'Neon',
+      skin: BoardSkin.neon,
+      tokenStyle: NeonTokenStyle(),
+      highlight: TokenHighlight.glow,
+    ),
     BoardThemeItem(
-        id: 'candy',
-        name: 'Candy',
-        skin: BoardSkin.candy,
-        highlightId: 'pointer'),
+      id: 'candy',
+      name: 'Candy',
+      skin: BoardSkin.candy,
+      tokenStyle: GemTokenStyle(),
+      highlight: TokenHighlight.pointer,
+    ),
     BoardThemeItem(
-        id: 'ocean', name: 'Ocean', skin: BoardSkin.ocean, highlightId: 'ping'),
-  ];
-
-  static const List<TokenStyleItem> tokens = [
-    TokenStyleItem(id: 'glossy', name: 'Classic', style: TokenStyle.classic),
-  ];
-
-  static const List<HighlightItem> highlights = [
-    HighlightItem(id: 'lift', name: 'Lift', highlight: TokenHighlight.lift),
-    HighlightItem(
-        id: 'dashed', name: 'Dashed ring', highlight: TokenHighlight.dashed),
-    HighlightItem(id: 'glow', name: 'Glow', highlight: TokenHighlight.glow),
-    HighlightItem(id: 'sweep', name: 'Sweep', highlight: TokenHighlight.sweep),
-    HighlightItem(id: 'ping', name: 'Ping', highlight: TokenHighlight.ping),
-    HighlightItem(
-        id: 'pointer', name: 'Pointer', highlight: TokenHighlight.pointer),
+      id: 'ocean',
+      name: 'Ocean',
+      skin: BoardSkin.ocean,
+      tokenStyle: TokenStyle.classic,
+      highlight: TokenHighlight.ping,
+    ),
   ];
 
   /// All items of every type.
-  static List<CosmeticItem> get all => [...boards, ...tokens, ...highlights];
+  static List<CosmeticItem> get all => [...boards];
 
   /// Whether [id] names a board theme in the catalog.
   static bool hasBoard(String? id) => boards.any((b) => b.id == id);
@@ -145,23 +126,5 @@ class CosmeticCatalog {
   static BoardThemeItem board(String? id) => boards.firstWhere(
         (b) => b.id == id,
         orElse: () => boards.firstWhere((b) => b.id == defaultBoardId),
-      );
-
-  /// Whether [id] names a token style in the catalog.
-  static bool hasToken(String? id) => tokens.any((t) => t.id == id);
-
-  /// The token style with [id]; the default for an unknown or removed id.
-  static TokenStyleItem token(String? id) => tokens.firstWhere(
-        (t) => t.id == id,
-        orElse: () => tokens.firstWhere((t) => t.id == defaultTokenId),
-      );
-
-  /// Whether [id] names a highlight in the catalog.
-  static bool hasHighlight(String? id) => highlights.any((h) => h.id == id);
-
-  /// The highlight with [id]; the default for an unknown or removed id.
-  static HighlightItem highlight(String? id) => highlights.firstWhere(
-        (h) => h.id == id,
-        orElse: () => highlights.firstWhere((h) => h.id == defaultHighlightId),
       );
 }

@@ -157,38 +157,19 @@ rewrite. See the "Customization" and "Economy" chunks.
       phone: next device build, look at each skin in a real game. Known rough
       edge (the user accepted it): on Neon the app bar, ad slot and S&L dice
       tray keep the app's brown dark colours over a navy table.
-- [~] **F2 — Themes, part 2: token styles + highlight animations.**
-      HIGHLIGHTS DONE 2026-12-09 (212 tests, analyze clean); TOKEN STYLES
-      WAIT ON THE USER'S PICKS. Built: all six highlights animate in `lib/`
-      (Lift, Dashed ring, Glow, Sweep, Ping, Pointer) in the shared
-      `TokenPiece` (`lib/cosmetics/token_piece.dart`), which replaced the Ludo
-      board's private `_TokenPiece`. The token look rides on the theme as a
-      `TokenSkin` extension (style + highlight, `context.tokenSkin`, also kept
-      by `SkinChrome`). Catalog: `TokenStyleItem` / `HighlightItem`; ids are
-      unique across ALL types (token "Classic" is id `glossy`). Each board
-      theme has a default highlight (Claude's pairing, user to confirm):
-      Classic → Lift, Wood → Dashed ring, Neon → Glow, Candy → Pointer,
-      Ocean → Ping; Sweep is no theme's default. Settings has a "Tokens"
-      section: a Style grid and a "Ready-to-move highlight (Ludo)" grid whose
-      first tile, "Match theme", is the default (`settings.highlight` absent);
-      picking a highlight overrides every theme. Keys `settings.tokenStyle`,
-      `settings.highlight`. On a dark track (Neon, Classic Night) the
-      highlight strokes use a light shade of the token colour, else a deep
-      one (`TokenPiece.inkFor`). Light boards are pixel-identical to before
-      (all 58 screenshots compared; only Settings changed).
-      Only ONE token style ships so far: Classic, the F12 glossy disc
-      (`TokenStyle.classic`, an abstract `TokenStyle.buildDisc(color, size,
-      board)` used by both boards). Candidates B–H (Flat, Pawn, Gem, Chip,
-      Ring, Face, Neon) are drawn ONLY in
-      `tool/screenshots/mockup_tokens_test.dart`, per the mockups-first rule.
-      NEXT (needs the user): (1) pick the token styles to ship (any of B–H);
-      (2) confirm or change the theme → highlight pairing; (3) say whether a
-      board theme should also suggest a token style (e.g. Neon → Neon). Then
-      move the picked painters from the mockup file into `lib/cosmetics/`,
-      add `TokenStyleItem`s, extend `token_style_test.dart`, and finish F2.
-      Review files: `screenshots/mockups/tokens/` (`demo_highlights.gif/.mp4`,
-      `demo_themes.gif/.mp4`, `styles_closeup.png`,
-      `styles/sheet_{ludo,snakes}.png`).
+- [x] **F2 — Themes, part 2: token styles + highlight animations.** DONE
+      2026-12-11 (209 tests, analyze clean). USER DECISION: a theme is ONE
+      bundle (board design + token design + "ready to move" animation) and
+      the player picks only the theme; no separate token/highlight pickers.
+      Bundles: Classic = glossy + Lift, Wood = glossy + Dashed ring, Neon =
+      Neon tokens + Glow, Candy = Gem + Pointer, Ocean = glossy + Ping. The
+      user picked token styles Classic, Gem, Neon and confirmed Wood and Ocean
+      (and Neon tokens + Glow); Candy's Gem + Pointer is Claude's call, not
+      yet confirmed. Sweep is built but no theme uses it yet (spare for a
+      future theme). Settings: "Game theme" grid plus a live "<Theme> pieces"
+      strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
+      in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
+      play a turn in each theme and judge the animations' speed and size.
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
@@ -220,11 +201,14 @@ rewrite. See the "Customization" and "Economy" chunks.
 - [ ] **F10 — Themes, part 3: dice skins.** A `diceStyle` pref, with dice
       faces and colours drawn from the chosen skin (classic white, wood,
       neon, gold, …) in the dice widget on both game screens. Catalog entries
-      like F1/F2. See the "Customization" chunk.
+      like F1/F2. ASK FIRST (since F2 the player picks only whole themes):
+      should each theme bring its own dice too, with no separate dice pick?
+      See the "Customization" chunk.
 - [ ] **F11 — Economy, part 1: coins + Customize shop + unlocks.** A
       persisted coin wallet, coins earned per match, locked/owned/equipped
-      state for every catalog item, a Customize screen (tabs: Board / Tokens /
-      Dice) with previews and "buy for N coins", and a coin chip on home plus
+      state for every catalog item, a Customize screen (Themes, plus Dice if
+      F10 keeps them separate; since F2 a theme bundles board + tokens +
+      animation) with previews and "buy for N coins", and a coin chip on home plus
       a "+N coins" line on the results view. No ads yet (that's F7). See the
       "Economy" chunk. NEEDS USER first: the open questions listed there.
 - [x] **F12 — Ludo screen redesign.** DONE 2026-12-06 (178 tests, analyze
@@ -298,7 +282,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 212 passing, analyze clean (as of 2026-12-09, F2 highlights).
+- **Tests:** 209 passing, analyze clean (as of 2026-12-11, after F2).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -360,10 +344,13 @@ needing state from any other chunk. Work through them in any order.
   no `AppPalette` set: a board theme recolours the board and the game screens'
   table, and may force those screens light or dark (`BoardSkin.chrome`), while
   the rest of the app follows the light/dark setting.
-- **F2 highlights DONE (2026-12-09), token styles pending picks:** see the
-  F2 Roadmap entry. Like F1, the catalog stays plain data; previews are
-  widgets (`TokenStylePreview`, `HighlightPreview` in
-  `lib/cosmetics/token_previews.dart`) that F11's shop can reuse.
+- **F2 DONE (2026-12-11), and it changed the model (user decision):** a
+  theme bundles board + token design + highlight, and players pick ONLY
+  themes. So there are no token/highlight catalog items or prefs, and
+  `CosmeticType` is just `board | dice`. F10 must ask whether dice join the
+  theme bundle too or stay a separate pick. F11's shop: a Themes tab (plus
+  Dice if separate), not Board/Tokens/Effects tabs. Previews:
+  `TokenStylePreview`, `HighlightPreview` in `lib/cosmetics/token_previews.dart`.
 - **Catalog from day one (so the Economy chunk can lock items later):** a
   data-driven `lib/cosmetics/cosmetic_catalog.dart` with `CosmeticItem { id,
   type (board | token | dice | highlight), name, price, unlock (free | coins |
@@ -407,9 +394,9 @@ needing state from any other chunk. Work through them in any order.
   - Shown on the item tile as a lock with price or "▶ x3".
 - **UI:**
   - Coin chip on the home screen (taps through to Customize).
-  - **Customize screen** (new, from home + Settings): tabs Board / Tokens /
-    Dice / Effects, each a grid of live previews (mini board, token, die
-    face). States: Equipped / Owned (tap to equip) / Locked (buy or watch).
+  - **Customize screen** (new, from home + Settings): a Themes grid (each
+    theme = board + tokens + animation since F2), plus Dice if F10 keeps
+    them a separate pick, each a grid of live previews. States: Equipped / Owned (tap to equip) / Locked (buy or watch).
     Moves the F1/F2/F10 pickers out of Settings into here.
   - Results view: "+35 coins" with a count-up, plus the F7 "Watch to double"
     button.

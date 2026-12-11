@@ -7,7 +7,8 @@
 //    animated grid of every board theme on the REAL Ludo board with its own
 //    default highlight. Frames → screenshots/mockups/tokens/anim/*, joined
 //    into MP4 + GIF by make_token_demos.sh.
-// 2. Token styles: CANDIDATES drawn only here (not in lib/ until picked), each
+// 2. Token styles: A, D, H were picked and live in lib/ (token_styles.dart);
+//    B, C, E, F, G are unpicked CANDIDATES drawn only here. Each
 //    on a close-up sheet and on the REAL Ludo and Snakes & Ladders screens via
 //    `TokenSkin(style: ...)`. Stills → screenshots/mockups/tokens/styles/,
 //    sheets via make_skin_sheets.py.
@@ -27,6 +28,7 @@ import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_piece.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_skin.dart';
+import 'package:ludo_snake_ladder/cosmetics/token_styles.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
@@ -142,40 +144,6 @@ class _PawnStyle extends _PaintedStyle {
   }
 }
 
-/// D: a cut gem: an octagon with light and dark facets.
-class _GemStyle extends _PaintedStyle {
-  const _GemStyle();
-  @override
-  void paint(Canvas canvas, Size size, Color color) {
-    final c = size.center(Offset.zero), r = size.width / 2;
-    List<Offset> ring(double rad) => [
-          for (var i = 0; i < 8; i++)
-            c + Offset(math.cos(math.pi / 8 + i * math.pi / 4),
-                    math.sin(math.pi / 8 + i * math.pi / 4)) *
-                rad
-        ];
-    final outer = ring(r * 0.98), inner = ring(r * 0.55);
-    canvas.drawPath(Path()..addPolygon(outer, true), Paint()..color = Colors.white);
-    final o2 = ring(r * 0.86);
-    for (var i = 0; i < 8; i++) {
-      final j = (i + 1) % 8;
-      // Light from the top-left: facets facing it are lighter.
-      final mid = (math.pi / 8 + (i + 0.5) * math.pi / 4);
-      final lit = (math.cos(mid - math.pi * 1.25) + 1) / 2;
-      canvas.drawPath(
-          Path()..addPolygon([o2[i], o2[j], inner[j], inner[i]], true),
-          Paint()..color = Color.lerp(_deep(color, 0.3), _light(color, 0.35), lit)!);
-    }
-    canvas.drawPath(Path()..addPolygon(inner, true), Paint()..color = color);
-    canvas.drawPath(Path()..addPolygon(inner, true),
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.4, -0.5),
-            colors: [Colors.white.withValues(alpha: 0.6), Colors.white.withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: c, radius: r * 0.55)));
-  }
-}
-
 /// E: a poker chip: rim notches and a dashed inner ring.
 class _ChipStyle extends _PaintedStyle {
   const _ChipStyle();
@@ -276,46 +244,25 @@ class _FaceStyle extends _PaintedStyle {
   }
 }
 
-/// H: neon: a dark disc with a bright colour tube and a glowing star
-/// (glow from stacked translucent strokes, no blur).
-class _NeonStyle extends _PaintedStyle {
-  const _NeonStyle();
-  @override
-  void paint(Canvas canvas, Size size, Color color) {
-    final c = size.center(Offset.zero), r = size.width / 2;
-    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF14142A));
-    final tube = _light(color, 0.25);
-    for (final (w, a) in [(0.34, 0.18), (0.22, 0.35), (0.12, 1.0)]) {
-      canvas.drawCircle(
-          c,
-          r * 0.78,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = r * w
-            ..color = tube.withValues(alpha: a));
-    }
-    canvas.drawCircle(
-        c,
-        r * 0.78,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = r * 0.04
-          ..color = Colors.white.withValues(alpha: 0.9));
-    _star(canvas, c, r * 0.42, Paint()..color = tube.withValues(alpha: 0.35));
-    _star(canvas, c, r * 0.34, Paint()..color = _light(color, 0.55));
-  }
-}
-
 final _styles = <(String, String, TokenStyle)>[
   ('A', 'Classic', TokenStyle.classic),
   ('B', 'Flat', const _FlatStyle()),
   ('C', 'Pawn', const _PawnStyle()),
-  ('D', 'Gem', const _GemStyle()),
+  ('D', 'Gem', const GemTokenStyle()),
   ('E', 'Chip', const _ChipStyle()),
   ('F', 'Ring', const _RingStyle()),
   ('G', 'Face', const _FaceStyle()),
-  ('H', 'Neon', const _NeonStyle()),
+  ('H', 'Neon', const NeonTokenStyle()),
 ];
+
+const _highlightName = {
+  TokenHighlight.lift: 'Lift',
+  TokenHighlight.dashed: 'Dashed ring',
+  TokenHighlight.glow: 'Glow',
+  TokenHighlight.sweep: 'Sweep',
+  TokenHighlight.ping: 'Ping',
+  TokenHighlight.pointer: 'Pointer',
+};
 
 String _slug(String name) =>
     name.toLowerCase().replaceAll(RegExp(r'[^a-z]+'), '_').replaceAll(RegExp(r'_$'), '');
@@ -434,7 +381,7 @@ class _HighlightCloseUp extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     const cell = 44.0;
-    Widget tile(HighlightItem item) {
+    Widget tile(TokenHighlight item) {
       const disc = cell * 0.72;
       const box = disc * 1.34;
       return Container(
@@ -467,18 +414,18 @@ class _HighlightCloseUp extends StatelessWidget {
                   color: LudoColor.red.color,
                   discSize: disc,
                   movable: true,
-                  highlight: item.highlight,
+                  highlight: item,
                 ),
               ),
             ]),
           ),
           const SizedBox(height: 10),
-          _label(item.name, palette.ink),
+          _label(_highlightName[item]!, palette.ink),
           const SizedBox(height: 2),
           Text(
             [
               for (final b in CosmeticCatalog.boards)
-                if (b.highlightId == item.id) b.name
+                if (b.highlight == item) b.name
             ].join(', ').let((s) => s.isEmpty ? 'no theme yet' : 'default for $s'),
             style: TextStyle(
                 fontFamily: AppTextStyles.fontFamily,
@@ -499,7 +446,7 @@ class _HighlightCloseUp extends StatelessWidget {
           crossAxisSpacing: 12,
           childAspectRatio: 0.76,
           physics: const NeverScrollableScrollPhysics(),
-          children: [for (final h in CosmeticCatalog.highlights) tile(h)],
+          children: [for (final h in TokenHighlight.values) tile(h)],
         ),
       ),
     );
@@ -518,17 +465,13 @@ class _ThemePairings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final classic = CosmeticCatalog.board('classic');
     final entries = [
-      for (final b in CosmeticCatalog.boards)
-        (b.name, b.skin, CosmeticCatalog.highlight(b.highlightId)),
-      (
-        'Classic Night',
-        BoardSkin.classicNight,
-        CosmeticCatalog.highlight(CosmeticCatalog.board('classic').highlightId)
-      ),
+      for (final b in CosmeticCatalog.boards) (b.name, b.skin, b),
+      ('Classic Night', BoardSkin.classicNight, classic),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Each theme with its own highlight')),
+      appBar: AppBar(title: const Text('Theme bundles')),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
         child: GridView.count(
@@ -538,9 +481,10 @@ class _ThemePairings extends StatelessWidget {
           childAspectRatio: 0.86,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            for (final (name, skin, highlight) in entries)
+            for (final (name, skin, theme) in entries)
               Column(children: [
-                _label('$name · ${highlight.name}', palette.ink, size: 13),
+                _label('$name · ${_highlightName[theme.highlight]}', palette.ink,
+                    size: 13),
                 const SizedBox(height: 4),
                 Expanded(
                   child: Container(
@@ -559,7 +503,7 @@ class _ThemePairings extends StatelessWidget {
                     child: Theme(
                       data: AppTheme.build(Brightness.light,
                           skin: skin,
-                          tokens: TokenSkin(highlight: highlight.highlight)),
+                          tokens: theme.tokenSkin),
                       // Red's corner of the board at real phone scale (the
                       // whole board would be ~1.5x bigger than this tile).
                       child: LayoutBuilder(builder: (context, box) {

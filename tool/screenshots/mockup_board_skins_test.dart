@@ -1,4 +1,5 @@
-// Board-skin review sheets (F1): every board theme in the cosmetic catalog,
+// Theme review sheets (F1, F2): every theme in the cosmetic catalog (board +
+// token design; the Ludo shots are mid-turn, so no highlight shows),
 // rendered on the REAL Ludo and Snakes & Ladders screens (mid-game), in light
 // and dark app mode. Add a theme to `CosmeticCatalog.boards` and re-run to see
 // it beside the others. (F1's candidate skins were picked from this tool.)
@@ -18,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
+import 'package:ludo_snake_ladder/cosmetics/token_skin.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board.dart';
@@ -31,13 +33,14 @@ import 'package:ludo_snake_ladder/theme/board_skin.dart';
 // `chrome` looks the same in both; Classic shows Classic Night in dark.)
 // ---------------------------------------------------------------------------
 
-final _candidates = <(String, BoardSkin, Brightness)>[
+final _candidates = <(String, BoardSkin, TokenSkin, Brightness)>[
   for (final (i, item) in CosmeticCatalog.boards.indexed)
     for (final mode in Brightness.values)
       (
         '${String.fromCharCode(65 + i)}${mode == Brightness.dark ? 'd' : ''}'
             '_${item.id}${mode == Brightness.dark ? '_dark' : ''}',
         item.skinFor(mode),
+        item.tokenSkin,
         mode,
       ),
 ];
@@ -128,7 +131,7 @@ void main() {
   setUpAll(_loadFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final (id, skin, chrome) in _candidates) {
+  for (final (id, skin, tokens, chrome) in _candidates) {
     for (final game in ['ludo', 'snakes']) {
       testWidgets('$id $game', (tester) async {
         debugDisableShadows = false;
@@ -148,7 +151,7 @@ void main() {
             key: _captureKey,
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: AppTheme.build(chrome, skin: skin),
+              theme: AppTheme.build(chrome, skin: skin, tokens: tokens),
               home: screen, // the game screens apply SkinChrome themselves
             ),
           ));
