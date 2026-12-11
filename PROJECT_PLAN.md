@@ -71,7 +71,13 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       when the next move applies (it used to stay up forever). Test with a
       flaky backend (fails without the fix), 221 pass. Other possible
       freeze: the HOST phone's own screen timing out during long autoplay
-      (nobody touches it) pauses everyone — see "keep screen on" idea.
+      (nobody touches it) pauses everyone. FIXED (user OK'd): online
+      Ludo/S&L screens keep the screen on while open — plugin-free
+      `lib/core/screen_awake.dart` → `MainActivity` channel
+      `boardgames/screen` (`FLAG_KEEP_SCREEN_ON`, no permission); hotseat
+      untouched. Test in `online_game_screen_test.dart`; the retry test now
+      polls (it flaked under a loaded suite). 222 pass. NOT yet checked on a
+      phone: leave a match idle past the screen timeout.
       Left for R1: re-check on both phones with the new build, then S&L,
       bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input

@@ -446,14 +446,18 @@ void main() {
         await step([h]);
       }
       final before = h.appliedCount;
+      var sawError = false;
+      void watch() => sawError |= h.error != null;
+      h.addListener(watch);
       flaky.failNext = 1; // the cover write is lost
-      await Future<void>.delayed(cover * 2);
-      await settle();
-      expect(h.appliedCount, before);
-      expect(h.error, isNotNull);
-      // Re-armed: the next cover goes through.
-      await Future<void>.delayed(cover * 2);
-      await settle();
+      // Poll (no fixed timings: a loaded test machine runs late).
+      for (var i = 0; i < 40 && h.appliedCount == before; i++) {
+        await Future<void>.delayed(cover);
+        await settle();
+      }
+      h.removeListener(watch);
+      expect(flaky.failNext, 0, reason: 'the cover write did fail once');
+      expect(sawError, isTrue);
       expect(h.appliedCount, greaterThan(before), reason: 'cover retried');
       expect(h.error, isNull, reason: 'the error clears once moves flow');
     });

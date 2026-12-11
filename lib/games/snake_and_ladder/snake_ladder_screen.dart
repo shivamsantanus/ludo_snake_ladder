@@ -11,6 +11,7 @@ import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
+import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
@@ -87,6 +88,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         SnakeLadderGame(widget.players, rng: seed == null ? null : Random(seed));
     if (online != null) {
       _sync = online.connect(SnakeLadderMatchEngine(game));
+      ScreenAwake.keepOn(true); // a timed-out screen would pause the room
     }
     _audioSub = game.events.listen(_onEvent);
     game.addListener(_onGameChanged);
@@ -182,6 +184,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
     _audioSub.cancel();
+    if (_sync != null) ScreenAwake.keepOn(false);
     _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.

@@ -9,6 +9,7 @@ import 'package:ludo_snake_ladder/core/online/match_action.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/online_match.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
+import 'package:ludo_snake_ladder/core/screen_awake.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board_view.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_game.dart';
@@ -46,6 +47,39 @@ Future<List<MatchAction>> _log() async {
 
 void main() {
   tearDown(() => backend.dispose());
+
+  // R1 two-phone pass: the host's screen timed out during long autoplay.
+  testWidgets('an online board keeps the screen on until it closes',
+      (tester) async {
+    final calls = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(ScreenAwake.channel, (call) async {
+      calls.add('${call.method}:${call.arguments}');
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(ScreenAwake.channel, null));
+
+    await tester.runAsync(() => _startRoom(GameStorage.ludo));
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: LudoScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.pump();
+    expect(calls, ['keepOn:true']);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(calls, ['keepOn:true', 'keepOn:false']);
+
+    // A hotseat game leaves the screen timeout alone.
+    calls.clear();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: LudoScreen(players: room.players),
+    ));
+    await tester.pumpWidget(const SizedBox());
+    expect(calls, isEmpty);
+  });
 
   testWidgets("a guest's die is locked on the host's turn", (tester) async {
     await tester.runAsync(() => _startRoom(GameStorage.ludo));

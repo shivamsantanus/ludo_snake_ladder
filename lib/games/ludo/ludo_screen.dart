@@ -11,6 +11,7 @@ import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
 import '../../core/models/player.dart';
+import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
@@ -118,6 +119,7 @@ class _LudoScreenState extends State<LudoScreen>
         humanAutoPick: game.autoMoveAfter,
         botAutoPick: game.botMoveDelay,
       );
+      ScreenAwake.keepOn(true); // a timed-out screen would pause the room
     }
     _pickTimer = AnimationController(vsync: this, duration: game.autoMoveAfter)
       ..addListener(_updateTurnTimer);
@@ -260,6 +262,7 @@ class _LudoScreenState extends State<LudoScreen>
     _rollCountdown.dispose();
     _turnTimer.dispose();
     _audioSub.cancel();
+    if (_sync != null) ScreenAwake.keepOn(false);
     _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
