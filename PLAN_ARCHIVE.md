@@ -1672,3 +1672,58 @@ Implementation notes (2026-12-07):
 - **Review renders:** `mockup_board_skins_test.dart` now passes each
   theme's `diceSkin`, so its real-screen sheets show the real die.
 - **Not done / open:** no device check yet.
+
+### Chunk: F15 Theme loose ends ✅ done + tested (2026-12-11)
+Roadmap entry as planned:
+- [~] **F15 — Theme loose ends** (user, 2026-12-11: do this first, then
+      F14, then one phone pass over F1/F2/F10/F12/F13). Mockups first for
+      anything visual (see the UI screenshots section), user picks, then
+      `lib/`. (1) **Candy's pieces:** Gem tokens + Pointer highlight were
+      Claude's call; show Candy on the real Ludo screen with the other
+      highlight options (`mockup_tokens_test.dart` draws them) and let the
+      user confirm or swap. (2) **Neon chrome:** on Neon the app bar, ad
+      slot and S&L dice tray (`GameDock`) keep the app's brown dark
+      palette over a navy table (accepted in F1, now to fix): give
+      `BoardSkin` optional chrome colours (or an `AppPalette` override)
+      so `SkinChrome` recolours them; check Classic Night is unchanged.
+      (3) **Sweep highlight:** built in `TokenPiece` but no theme uses it.
+      Ask: give it to a theme, keep it for a future theme, or delete it.
+      MOCKUPS DONE 2026-12-11, awaiting the user's picks (lib/ untouched):
+      `flutter test tool/screenshots/mockup_f15_test.dart` then
+      `sh tool/screenshots/make_f15_demos.sh` → `screenshots/mockups/f15/`:
+      `demo_candy.mp4/.gif` (six real Candy Ludo screens, one per highlight,
+      Sweep included, so a Sweep pick for Candy also settles (3)),
+      `demo_candy_zoom.*` (red's corner 2x), and
+      `neon_chrome_{ludo,snakes}.png` (Neon now / A Navy / B Cyan edge /
+      C Violet / Classic Night reference). The candidate palettes are
+      `_neonNavy` / `_neonCyan` / `_neonViolet` in the mockup file; the
+      planned lib/ change is an optional `AppPalette? palette` on `BoardSkin`
+      that `AppTheme.build` uses in place of the stock light/dark palette,
+      with `SkinChrome` rebuilding the theme when a skin has one (Classic has
+      none, so Classic Night stays as it is).
+- **User decisions (2026-12-11):** (1) Candy keeps Gem tokens; its
+  highlight changes from Pointer to **Dashed ring** (Wood uses it too).
+  (2) Neon chrome = **C · Violet** (over A Navy, B Cyan edge, or keeping the
+  brown palette). (3) **Sweep** stays in `TokenPiece` / `TokenHighlight`
+  for a future theme (e.g. one sold in the F11 shop); no theme uses it.
+- **Implementation:** `AppPalette.neon` (`lib/theme/app_theme.dart`: paper
+  `#16142E`, paperDeep `#0B0A1C`, ink `#EDE8FF`, inkSoft `#A79BD0`, surface
+  `#1F1A3E`, surfaceLine `#473A7E`). `BoardSkin` gained an optional
+  `palette` (`BoardSkin.neon.palette = AppPalette.neon`; `board_skin.dart`
+  imports `AppPalette` from `app_theme.dart`, a circular import Dart
+  allows). `AppTheme.build` takes an optional `palette` in place of the
+  stock light/dark one. `SkinChrome` now rebuilds the theme when the skin's
+  chrome brightness differs OR the skin has a palette the current theme
+  doesn't carry. It applies only on the game screens: `main.dart` still
+  builds the app theme with the stock palette, so home and Settings are
+  untouched on Neon. Candy: `highlight: TokenHighlight.dashed` in
+  `cosmetic_catalog.dart`.
+- **Tests:** `board_theme_test.dart` checks that Neon's S&L screen is dark
+  with `AppPalette.neon` in both app modes, and that Classic Night keeps
+  `AppPalette.dark`. `token_style_test.dart` checks Candy = Dashed and that
+  no theme uses Sweep. 225 pass, analyze clean.
+- **Review renders:** `mockup_f15_test.dart` + `make_f15_demos.sh`. Because
+  `SkinChrome` now applies Neon's own palette, the sheet's A/B columns
+  render violet too (kept only as a record).
+- **Not done / open:** no device check yet (part of the phone pass after
+  F14).

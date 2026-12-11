@@ -116,7 +116,7 @@ class CosmeticCatalog {
       name: 'Candy',
       skin: BoardSkin.candy,
       tokenStyle: GemTokenStyle(),
-      highlight: TokenHighlight.pointer,
+      highlight: TokenHighlight.dashed,
       diceStyle: DiceStyle.striped,
     ),
     BoardThemeItem(

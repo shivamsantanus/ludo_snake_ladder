@@ -83,6 +83,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surfaceLine: Color(0xFF3D362C),
   );
 
+  /// The Neon theme's game-screen chrome: indigo-violet panels on its navy
+  /// table (dark). Carried by `BoardSkin.neon.palette`.
+  static const AppPalette neon = AppPalette(
+    paper: Color(0xFF16142E),
+    paperDeep: Color(0xFF0B0A1C),
+    ink: Color(0xFFEDE8FF),
+    inkSoft: Color(0xFFA79BD0),
+    surface: Color(0xFF1F1A3E),
+    surfaceLine: Color(0xFF473A7E),
+  );
+
   @override
   AppPalette copyWith({
     Color? paper,
@@ -168,7 +179,9 @@ const List<BoxShadow> kSoftShadow = [
 
 /// Gives a game screen its board skin's light/dark look ([BoardSkin.chrome]),
 /// whatever the app's own mode: Neon's screen is always dark, Wood's always
-/// light. A skin that follows the app (Classic) passes [child] through as is.
+/// light. A skin with its own [BoardSkin.palette] (Neon) also recolours the
+/// screen's chrome with it. A skin that follows the app and has no palette
+/// (Classic) passes [child] through as is.
 class SkinChrome extends StatelessWidget {
   final Widget child;
 
@@ -178,11 +191,16 @@ class SkinChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final skin = theme.extension<BoardSkin>() ?? BoardSkin.classic;
-    final chrome = skin.chrome;
-    if (chrome == null || chrome == theme.brightness) return child;
+    final chrome = skin.chrome ?? theme.brightness;
+    final palette = skin.palette;
+    if (chrome == theme.brightness &&
+        (palette == null || theme.extension<AppPalette>() == palette)) {
+      return child;
+    }
     return Theme(
       data: AppTheme.build(chrome,
           skin: skin,
+          palette: palette,
           tokens: theme.extension<TokenSkin>() ?? TokenSkin.standard,
           dice: theme.extension<DiceSkin>() ?? DiceSkin.standard),
       child: child,
@@ -200,12 +218,14 @@ class AppTheme {
   /// The app theme for [brightness], carrying [skin] for the game boards
   /// (read with `context.boardSkin`), [tokens] for their pieces (read with
   /// `context.tokenSkin`) and [dice] for the die (read with
-  /// `context.diceSkin`).
+  /// `context.diceSkin`). [palette] replaces the stock palette for
+  /// [brightness] (a skin's own chrome, see [SkinChrome]).
   static ThemeData build(Brightness brightness,
       {BoardSkin skin = BoardSkin.classic,
       TokenSkin tokens = TokenSkin.standard,
-      DiceSkin dice = DiceSkin.standard}) {
-    final palette =
+      DiceSkin dice = DiceSkin.standard,
+      AppPalette? palette}) {
+    palette ??=
         brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,

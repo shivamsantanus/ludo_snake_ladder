@@ -281,19 +281,15 @@ rewrite. See the "Customization" and "Economy" chunks.
       `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, judge
       the drift speed and the intro's feel, and check that home doesn't
       noticeably drain the battery (it repaints every frame while open).
-- [ ] **F15 — Theme loose ends** (user, 2026-12-11: do this first, then
-      F14, then one phone pass over F1/F2/F10/F12/F13). Mockups first for
-      anything visual (see the UI screenshots section), user picks, then
-      `lib/`. (1) **Candy's pieces:** Gem tokens + Pointer highlight were
-      Claude's call; show Candy on the real Ludo screen with the other
-      highlight options (`mockup_tokens_test.dart` draws them) and let the
-      user confirm or swap. (2) **Neon chrome:** on Neon the app bar, ad
-      slot and S&L dice tray (`GameDock`) keep the app's brown dark
-      palette over a navy table (accepted in F1, now to fix): give
-      `BoardSkin` optional chrome colours (or an `AppPalette` override)
-      so `SkinChrome` recolours them; check Classic Night is unchanged.
-      (3) **Sweep highlight:** built in `TokenPiece` but no theme uses it.
-      Ask: give it to a theme, keep it for a future theme, or delete it.
+- [x] **F15 — Theme loose ends.** DONE 2026-12-11 (225 tests, analyze
+      clean). User picks from `tool/screenshots/mockup_f15_test.dart`:
+      Candy's highlight Pointer → **Dashed ring** (Gem tokens kept); Neon's
+      game chrome (app bar, ad slot, player cards, S&L dice tray, dialogs)
+      is now **C · Violet** (`AppPalette.neon` via the new
+      `BoardSkin.palette`, applied by `SkinChrome`; Classic Night unchanged);
+      **Sweep** kept unused for a future theme. Details: "Chunk: F15 Theme
+      loose ends" in `PLAN_ARCHIVE.md`. Next: F14, then one phone pass over
+      F1/F2/F10/F12/F13/F15.
 - [ ] **F14 — Ludo motion polish** (asked 2026-12-11 after the two-phone
       play-through: "every animation needs to be smooth and sleek"). Animated,
       so make a playable demo first (MP4/GIF, see the UI screenshots section)
@@ -364,7 +360,9 @@ before re-deriving how something works.
   highlight, six animated highlights in `TokenPiece`), also in the catalog
   and Settings; the highlight follows the board theme unless one is picked.
   Dice look (F10): `DiceSkin` (`context.diceSkin`), one `DiceStyle` per
-  theme, painted in the player's colour by `DiceWidget`. Home (floating-pieces
+  theme, painted in the player's colour by `DiceWidget`. A skin may carry its own
+  chrome `AppPalette` (`BoardSkin.palette`, F15: Neon's violet panels), which
+  `SkinChrome` applies on the game screens only. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
   toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
   the bottom `GameDock`, Ludo has corner player cards since F12),
@@ -780,6 +778,11 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   `sh tool/screenshots/make_token_demos.sh` renders the highlight demos
   (animated GIF + MP4 from the real `TokenPiece` / `LudoBoard`) and the token
   style candidates on the real screens, in `screenshots/mockups/tokens/`.
+- Theme loose ends (F15): `flutter test tool/screenshots/mockup_f15_test.dart`
+  then `sh tool/screenshots/make_f15_demos.sh` renders six real Candy Ludo
+  screens, one per highlight (GIF + MP4, whole and zoomed), and the Neon
+  chrome candidates on the real Ludo + S&L screens, in
+  `screenshots/mockups/f15/`.
   `make_skin_sheets.py` now takes a folder argument for other sheets.
 - Dice (F10): `flutter test tool/screenshots/mockup_dice_skins_test.dart`
   renders the dice-skin candidates (three per theme, picked ones in lib/)

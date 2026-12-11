@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart' show AppPalette;
+
 /// Every colour the two game boards paint with, in one place.
 ///
 /// A [BoardSkin] rides on the app's [ThemeData] as a [ThemeExtension], so the
@@ -24,6 +26,11 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
   /// palette's paper, as on every other page.
   final Color? tableTop;
   final Color? tableBottom;
+
+  /// The game screens' chrome (app bar, ad slot, player cards, dice tray,
+  /// dialogs) in place of the app's stock light/dark palette, so the panels
+  /// match the table. Null = the stock palette for [chrome]'s mode.
+  final AppPalette? palette;
 
   // ---- Ludo ---------------------------------------------------------------
   final Color ludoTrack;
@@ -72,6 +79,7 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     this.chrome,
     this.tableTop,
     this.tableBottom,
+    this.palette,
     required this.ludoTrack,
     required this.ludoLine,
     required this.ludoSafeFill,
@@ -212,11 +220,13 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     ],
   );
 
-  /// Navy track, cyan lines and stars, glowing snakes. Always a dark screen.
+  /// Navy track, cyan lines and stars, glowing snakes. Always a dark screen,
+  /// with indigo-violet panels (F15 pick "C · Violet").
   static const BoardSkin neon = BoardSkin(
     chrome: Brightness.dark,
     tableTop: Color(0xFF1B2140),
     tableBottom: Color(0xFF0A0D1C),
+    palette: AppPalette.neon,
     ludoTrack: Color(0xFF141A2E),
     ludoLine: Color(0xFF2B3866),
     ludoSafeFill: Color(0xFF1D2547),

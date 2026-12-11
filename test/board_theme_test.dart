@@ -155,6 +155,40 @@ void main() {
       await _disposeScreen(tester);
     });
 
+    for (final mode in Brightness.values) {
+      testWidgets('Neon recolours the game chrome violet (app $mode)',
+          (tester) async {
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.build(mode, skin: BoardSkin.neon),
+          home: SnakeLadderScreen(
+            players: _players,
+            existingGame:
+                SnakeLadderGame(_players, layout: BoardLayout.classic()),
+          ),
+        ));
+        await tester.pump();
+
+        final theme = _themeAt(tester, find.byType(SnakeLadderBoardView));
+        expect(theme.brightness, Brightness.dark);
+        expect(theme.extension<AppPalette>(), AppPalette.neon);
+        expect(theme.scaffoldBackgroundColor, AppPalette.neon.paper);
+        await _disposeScreen(tester);
+      });
+    }
+
+    testWidgets('Classic Night keeps the stock dark chrome', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.build(Brightness.dark,
+            skin: BoardSkin.classicNight),
+        home: LudoScreen(players: _players, existingGame: LudoGame(_players)),
+      ));
+      await tester.pump();
+      final theme = _themeAt(tester, find.byType(LudoBoard));
+      expect(theme.extension<AppPalette>(), AppPalette.dark);
+      expect(theme.extension<BoardSkin>(), BoardSkin.classicNight);
+      await _disposeScreen(tester);
+    });
+
     testWidgets('Classic follows the app mode', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: AppTheme.build(Brightness.light),

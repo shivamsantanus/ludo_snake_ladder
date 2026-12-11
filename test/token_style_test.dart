@@ -66,6 +66,10 @@ void main() {
       expect(CosmeticCatalog.board('wood').highlight, TokenHighlight.dashed);
       expect(CosmeticCatalog.board('ocean').highlight, TokenHighlight.ping);
       expect(CosmeticCatalog.board('candy').tokenStyle, isA<GemTokenStyle>());
+      expect(CosmeticCatalog.board('candy').highlight, TokenHighlight.dashed);
+      // Sweep is kept for a future theme (F15): no theme uses it yet.
+      expect(CosmeticCatalog.boards.map((b) => b.highlight),
+          isNot(contains(TokenHighlight.sweep)));
 
       for (final b in CosmeticCatalog.boards) {
         expect(b.tokenSkin,
