@@ -1834,3 +1834,8 @@ Roadmap entry as planned:
 - **Not done / open:** a knocked-out token in flight is drawn in the board's
   z-order (under the current player's tokens), so it can pass under one;
   fine so far. No device check yet (the phone pass in the roadmap).
+- **Phone follow-up (2026-12-11, Redmi, profile build):** moves judged good.
+  The user asked to drop the card's "Rolling…" / "Rolled N" status (it
+  flipped Your roll → Rolling… → Rolled N within a second). `_status` in
+  `ludo_screen.dart` now returns only steady prompts and null (home dots)
+  while the die rolls and the token moves. `ludo_redesign_test` updated.

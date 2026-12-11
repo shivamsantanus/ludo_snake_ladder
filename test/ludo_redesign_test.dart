@@ -145,7 +145,8 @@ void main() {
       final before = tester.state(_die);
 
       await _rollAndLand(tester);
-      expect(_statusText(tester), 'Rolled 3');
+      // No "Rolled 3": the card shows its home dots while the die has it.
+      expect(_status, findsNothing);
       await tester.pump(const Duration(milliseconds: 200)); // reveal ends
       expect(_statusText(tester), 'No move');
 
@@ -171,13 +172,13 @@ void main() {
       await tester.pump(const Duration(seconds: 3)); // let the turn finish
     });
 
-    testWidgets('a 6 shows "Again!" once it lands, with no "rolled" text',
+    testWidgets('a 6 shows "Again!" once it lands, with no rolling text',
         (tester) async {
       await _open(tester, firstRoll: 6);
       await tester.tap(find.byKey(const ValueKey('dice-tap')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(_statusText(tester), 'Rolling…');
+      expect(_status, findsNothing, reason: 'no "Rolling…" flicker');
       expect(find.text('Again!'), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 450));

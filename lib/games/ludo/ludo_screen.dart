@@ -427,15 +427,16 @@ class _LudoScreenState extends State<LudoScreen>
   };
 
   /// The active card's status line, or null to show the home dots instead.
-  /// A 6 gets no "rolled" text: the die's gold burst + "Again!" tag already
-  /// say it, so the card goes straight to what to do next.
+  /// Only steady prompts: no "Rolling…" / "Rolled N" while the die rolls and
+  /// the token moves (user, 2026-12-11 on the phone: the line flipped too
+  /// fast to read). The die itself shows the roll; a 6 still gets its burst
+  /// and "Again!" tag.
   String? _status({required bool mine}) {
     if (game.currentPlayer.isBot) return 'Thinking…';
     if (game.canRoll) return mine ? 'Your roll' : 'Their roll';
     if (game.isResolving) return 'No move';
     if (game.awaitingTokenChoice) return mine ? 'Pick a token' : 'Picking…';
-    if (_shownRoll == 0) return 'Rolling…';
-    return _shownRoll == 6 ? null : 'Rolled $_shownRoll';
+    return null;
   }
 
   Widget _buildPlay(MatchSync? sync) {

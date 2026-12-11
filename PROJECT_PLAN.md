@@ -300,8 +300,11 @@ rewrite. See the "Customization" and "Economy" chunks.
       The engine's delays (`stepDelay`, new `enterDelay`, `homeLeapDelay`,
       `captureDelay`) ARE the animation lengths, so online stays in step and
       fast-forward snaps. Details: "Chunk: F14 Ludo motion polish" in
-      `PLAN_ARCHIVE.md`. NOT yet checked on a phone: part of the phone pass
-      below.
+      `PLAN_ARCHIVE.md`. PHONE (Redmi, profile build, 2026-12-11): user
+      says the moves are good. Fix from that test: the active card no longer
+      shows "Rolling…" / "Rolled N" (the line flipped too fast); only steady
+      prompts remain (Your/Their roll, Pick a token/Picking…, Thinking…, No
+      move), home dots otherwise. Rest of the motion: in the phone pass below.
 - [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
