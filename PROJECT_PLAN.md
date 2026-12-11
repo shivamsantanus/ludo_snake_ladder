@@ -63,7 +63,15 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       device away on `paused`/`hidden` and present on `resumed` (Ludo + S&L
       screens), so the host covers the turn after `proxyDelay`; a locked
       HOST shows guests "Lost touch with the host" (no host migration, by
-      design). Test in `match_sync_test.dart`, 220 pass.
+      design). Test in `match_sync_test.dart`, 220 pass. Lock test PASSED
+      on the phones. Device-found fix 3: after several covered turns the
+      match froze — a failed cover write rolled `_published` back but
+      `_proxyFor` / `_autoPickFor` stayed set for that log position, so the
+      host never retried. Now cleared + re-pumped on failure; `error` clears
+      when the next move applies (it used to stay up forever). Test with a
+      flaky backend (fails without the fix), 221 pass. Other possible
+      freeze: the HOST phone's own screen timing out during long autoplay
+      (nobody touches it) pauses everyone — see "keep screen on" idea.
       Left for R1: re-check on both phones with the new build, then S&L,
       bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input

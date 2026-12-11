@@ -318,7 +318,14 @@ class MatchSync extends ChangeNotifier {
     backend.publishAction(code, action).catchError((Object e) {
       // Roll the counter back so the turn can be retried.
       _published = _applied;
+      // ...and let the away-cover and auto-pick timers arm again for this
+      // same decision: they arm once per log position, so without this a
+      // failed cover write (a network blip) froze the match until the away
+      // player came back (R1 two-phone pass, 2026-12-11).
+      _proxyFor = null;
+      _autoPickFor = null;
       _fail(e);
+      _pump();
     });
   }
 
@@ -393,6 +400,7 @@ class MatchSync extends ChangeNotifier {
       _applied++;
       _awaitingHost = false;
       _intentTimer?.cancel();
+      error = null; // a move came through, so we're in touch again
       _apply(next, catchingUp: catchingUp);
     }
     // Caught up and the last fast move has settled → back to normal pacing.

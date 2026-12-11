@@ -26,8 +26,8 @@ Future<void> settle() async {
 /// A started room with a host ('host', seat p0) and a guest ('guest', p1),
 /// plus optional bots, all on ONE in-memory backend.
 Future<(MemoryOnlineBackend, Room)> startedRoom(String gameType,
-    {int bots = 0}) async {
-  final backend = MemoryOnlineBackend(random: Random(7));
+    {int bots = 0, MemoryOnlineBackend? using}) async {
+  final backend = using ?? MemoryOnlineBackend(random: Random(7));
   backend.debugSignInAs('host');
   var room = await backend.createRoom(gameType: gameType, hostName: 'Hana');
   backend.debugSignInAs('guest');
@@ -38,6 +38,21 @@ Future<(MemoryOnlineBackend, Room)> startedRoom(String gameType,
   }
   room = await backend.startMatch(room.code);
   return (backend, room);
+}
+
+/// Fails the next [failNext] action writes, like a network blip would.
+class _FlakyBackend extends MemoryOnlineBackend {
+  _FlakyBackend() : super(random: Random(7));
+  int failNext = 0;
+
+  @override
+  Future<void> publishAction(String code, MatchAction action) async {
+    if (failNext > 0) {
+      failNext--;
+      throw const OnlineException('Network disconnect.');
+    }
+    return super.publishAction(code, action);
+  }
 }
 
 LudoGame fastLudo(Room room) => LudoGame(room.players)
@@ -409,6 +424,38 @@ void main() {
       final waiting = host.appliedCount;
       await step([host]);
       expect(host.appliedCount, waiting, reason: 'Gus is back; his move');
+    });
+
+    // R1 two-phone pass: after several covered turns the match froze. A
+    // failed cover write rolled the log back but never re-armed the cover.
+    test('a failed cover write is retried, not frozen', () async {
+      final flaky = _FlakyBackend();
+      final (_, r) = await startedRoom(GameStorage.ludo, using: flaky);
+      final g = fastLudo(r);
+      // A real (short) cover delay, so play stops on the away guest's turn.
+      const cover = Duration(milliseconds: 150);
+      final h = syncFor(flaky, r, 'host', LudoMatchEngine(g),
+          proxyDelay: cover);
+      final gg = fastLudo(r);
+      final guest = syncFor(flaky, r, 'guest', LudoMatchEngine(gg));
+      cleanup.addAll([g.dispose, h.dispose, gg.dispose, guest.dispose]);
+      await settle();
+      guest.setForeground(false);
+      await settle();
+      while (g.currentPlayer.id != 'p1') {
+        await step([h]);
+      }
+      final before = h.appliedCount;
+      flaky.failNext = 1; // the cover write is lost
+      await Future<void>.delayed(cover * 2);
+      await settle();
+      expect(h.appliedCount, before);
+      expect(h.error, isNotNull);
+      // Re-armed: the next cover goes through.
+      await Future<void>.delayed(cover * 2);
+      await settle();
+      expect(h.appliedCount, greaterThan(before), reason: 'cover retried');
+      expect(h.error, isNull, reason: 'the error clears once moves flow');
     });
 
     test('a seat that never showed up is only away after the grace period',
