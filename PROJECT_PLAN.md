@@ -344,6 +344,26 @@ rewrite. See the "Customization" and "Economy" chunks.
       Tests: fan positions (same-colour stack, 3 and 4 tokens), home slots
       per colour, placements over a 3–4 player game incl. save/restore and an
       online two-device replay (`match_sync_test`).
+      MOCKUPS rendered 2026-12-11 (`tool/screenshots/mockup_f16_test.dart`,
+      demo via `make_f16_demos.sh`, output `screenshots/mockups/f16/`; real
+      LudoBoard drawn token-less with TokenPiece discs laid over it, lib/
+      untouched): fan A Small (0.46 discs, ±0.23) / B Big (0.58, overlap) /
+      C Coin stack; home A Row on the edge / B Arc round the star / C 2x2
+      block; burst at the medallion vs on the slot (animated); finished card
+      A Place pill / B Medal / C Faded + tag, plus the results screen.
+      PICKS (user, 2026-12-11): fan **A Small fan** (2 side by side, 3
+      triangle, 4 square, discs 0.46 cell, offsets ±0.23; on EVERY shared
+      cell and checked on EVERY token style/theme: `themes.png`); home **B Arc
+      round the star** (radius 1.05 cell, angles ±10.5°/±31.5°, discs 0.32,
+      slot = place in the colour's finish order, fixed slots); burst **on
+      the slot**. Finished player: a numbered award (1 gold, 2 silver, 3
+      bronze) POPS into their empty yard with a celebration (gold ring,
+      sparks, confetti; a sound) and STAYS there (the yard's slot circles are
+      not drawn for a finished colour); the card takes the **B Medal** look
+      (medal with the number in place of the avatar, "1st place", light
+      medal tint). Round 2 renders: `themes.png`, `demo_finish.gif` (award
+      looks A Medal with ribbon / B Trophy cup with number). Award: **A
+      Medal** (ribbon in the player's colour). Design APPROVED → code.
 - [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
