@@ -76,8 +76,8 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       `lib/core/screen_awake.dart` → `MainActivity` channel
       `boardgames/screen` (`FLAG_KEEP_SCREEN_ON`, no permission); hotseat
       untouched. Test in `online_game_screen_test.dart`; the retry test now
-      polls (it flaked under a loaded suite). 222 pass. NOT yet checked on a
-      phone: leave a match idle past the screen timeout.
+      polls (it flaked under a loaded suite). 222 pass. Device-checked
+      2026-12-11: both phones stayed on past their screen timeout in a match.
       Left for R1: re-check on both phones with the new build, then S&L,
       bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input
