@@ -1965,3 +1965,135 @@ Roadmap entry as it stood when the work started (verbatim):
   `ribbon` two notched tails (yard, 3.2 cells), without it the bare medal
   (card, 38 px). The number is painted, so tests read `PlaceMedal.place`
   (a `Semantics` label carries "1st place").
+
+### Chunk: F17 Ludo screen — backgrounds + slim header + in-game settings ✅ done + tested (2026-12-12)
+- **The roadmap entry as planned (verbatim, decisions from the mockups):**
+
+- [ ] **F17 — Ludo screen: backgrounds + slim header + in-game settings.**
+      Mockups DONE 2026-12-12, user approved; NEXT chat implements. Problem:
+      on a tall phone the board is width-bound, so the screen has an empty
+      band above and below it; the user's diagnosis: "there is no
+      background, that's why it feels empty". Mockups:
+      `tool/screenshots/mockup_layout_test.dart` (round 1, layout) and
+      `tool/screenshots/mockup_background_test.dart` (rounds 2–3,
+      backdrops + settings); renders under `screenshots/mockups/layout/`
+      and `screenshots/mockups/background3/` (git-ignored; rerun the tests
+      to see them). Decisions (user, 2026-12-12):
+      - **Backdrop behind the whole Ludo screen, user-selectable: ship ALL
+        of the round-3 designs** and let the player pick (a new "Background"
+        picker, next to the board theme in Settings → Customize; add it as
+        a catalog item with an `id` so F11 can lock some later). The set
+        (`_Bg` in `mockup_background_test.dart`, painters `_BgPainter`):
+        wood table (light oak), walnut, maple planks, green felt, doodles,
+        doodles dense, doodles colour (player tints), doodles on wood,
+        doodles big + sparse, constellation, chalk doodles. Each has a light
+        and a dark rendering (dark = Classic Night tones; walnut/felt/maple
+        need DARK chrome in light mode too, the way `BoardSkin.chrome`
+        already does for Wood/Neon, or the header ink is unreadable). Keep
+        a plain "None" (today's paper). Default: TBD by user; suggest
+        doodles. Also decided: the user's earlier theming idea applies —
+        a theme may later bundle a backdrop; for now it's a separate pick.
+      - **Header:** drop the Material app bar for a 44-px row: back ·
+        "Ludo" · Help (opens How to play) · ONE Settings gear.
+      - **Settings gear → popover "B"** (not a sheet): a small card hanging
+        under the gear with three round icon toggles in a row — Sound,
+        Music, Vibration — tap to mute (crossed-out icon, greyed label),
+        tap outside to close. Music is NEW: add `musicEnabled` to
+        `SettingsController` (+ the main Settings screen row); a real
+        background track is a separate later item (F3 territory) — the
+        toggle can exist first.
+      - **Layout:** stack pinned to the top under the ad (no more vertical
+        centring); player cards grow with the room, `68 → up to ~96`:
+        past ~84 they show the "rich" row — four token slots (filled =
+        home, ring = out, faint = in yard) + a captures tag. Captures
+        aren't counted today: add `captures` per player to `LudoGame`
+        (serialise it; online: it's derived from applied moves, so no
+        protocol change). NO last-move tray (user: "not necessary").
+      - S&L screen: same header + backdrop + gear for consistency (cheap,
+        shares the widgets); not mocked, so keep its layout otherwise.
+      Touches: `ludo_screen.dart`, `ludo_player_card.dart`, `ludo_game.dart`
+      (captures), `settings_controller.dart` (music, backdropId),
+      `cosmetic_catalog.dart` (+ a new `lib/cosmetics/backdrops.dart` with
+      the painters, ported from the mockup), `settings_screen.dart` (picker
+      + Music row), `snake_ladder_screen.dart` (header/backdrop). Tests:
+      painter smoke tests per backdrop (light + dark), header/popover
+      widget tests, captures count, settings persistence. Update
+      `screenshots_test.dart` shots 10–16.
+
+- **Built:**
+  - `lib/cosmetics/backdrops.dart`: `BackdropPattern` (plain + the 11
+    designs), `BackdropSkin` (`ThemeExtension`, `context.backdrop`, swaps
+    whole like `BoardSkin`; `chrome` = forced panel brightness),
+    `BackdropPainter` (the mockup's `_BgPainter`, verbatim colours and
+    seeds; every count is per 360×800 and scales with area or length, so a
+    phone that size gets exactly the approved picture; felt's specks are
+    batched into two paths), `BackdropView` (own `RepaintBoundary`,
+    `isComplex`, so board animations never repaint it), `GameBackdrop`
+    (paints behind the whole screen and wraps the screen in the forced
+    chrome theme; always a `Theme`, so a chrome switch doesn't remount the
+    subtree), `BackdropPreview` (Settings tile: pattern at 0.5 scale under
+    `SkinChrome`, so it shows the equipped theme's table, plus a small
+    board-only `BoardThemePreview(table: false)`).
+  - "None" is painted by the same painter (the old `PaperBackground`
+    gradient, `deep` on Ludo), so nothing else had to change for it.
+  - Doodle patterns' vignette = the board theme's `tableTop/tableBottom`
+    (else paper/paperDeep): on Classic exactly the mockup, on Wood/Candy/
+    Ocean/Neon the doodles sit on that theme's table.
+  - Chrome: the backdrop's own rendering follows the BOARD THEME's
+    brightness (`SkinChrome`), the panels follow `BackdropSkin.chrome`. So
+    walnut in light mode = the approved light walnut under dark panels
+    (cards, ad slot, header ink). Only walnut + felt force dark; the plan
+    listed maple too, but its light render reads fine (pale planks).
+  - Catalog: `CosmeticType.backdrop`, `BackdropItem`, ids `bg-none`,
+    `bg-oak`, `bg-walnut`, `bg-maple`, `bg-felt`, `bg-doodles` (default),
+    `bg-doodles-dense`, `bg-doodles-colour`, `bg-doodles-oak`,
+    `bg-doodles-big`, `bg-constellation`, `bg-chalk` (prefixed: ids must
+    be unique across types and `wood` is a theme). All free.
+  - `SettingsController`: `backdropId` / `setBackdropId` (key
+    `settings.backdrop`, unknown → default), `musicEnabled` /
+    `setMusicEnabled` (key `settings.music`, default on, nothing plays
+    yet). `SettingsScope` (`InheritedNotifier`) wraps the app in
+    `main.dart`; `SettingsScope.of(context)` is null in a bare test app,
+    and then the header has no gear. `AppTheme.build(backdrop:)`;
+    `SkinChrome` carries it through.
+  - `lib/widgets/game_header.dart`: `GameHeader` (44 px; back =
+    `Navigator.maybePop`, so `PopScope`'s "Leave the game?" still guards;
+    tooltip "Back", so old tests' `find.byTooltip('Back')` still work),
+    `showGameSettings` (a `showGeneralDialog` positioned under the gear,
+    12 px from the right edge like the mockup, scrim 12 %, fade + scale
+    from the top right, themes captured so Neon/dark panels carry over),
+    `GameSettingsPopover` (keys `game-settings-sound|music|vibration`).
+  - Both game screens: `SkinChrome(GameBackdrop(Scaffold(transparent,
+    SafeArea(Column[GameHeader, body]))))`. S&L's SafeArea leaves the
+    bottom to `GameDock` (it pads itself, as before). How to play from the
+    header holds a local match (Ludo `_setOnHold`, S&L `_onHold`), like
+    the leave dialog; online keeps running.
+  - Ludo layout: pinned under the ad (top 6, gaps 10, bottom 6); card
+    height = 68 + half the slack, clamped to 96; `LudoPlayerCard.minHeight /
+    maxHeight / richFrom (84)`, `dieSizeFor` (38 → 46 rich), avatar 38 → 44.
+    Rich row: four 13 px slots (tick = home, ring = `tokensInPlay`, faint
+    = yard) + bolt tag with `captures`. `LudoGame.captures` counts tokens
+    knocked out (a two-token cell counts 2), in `toJson` (older saves → 0),
+    reset by `reset()`; online needs no protocol change (replayed).
+- **Tests (+66):** `backdrop_test.dart` (catalog, every pattern × light/dark
+  × four sizes painting, every catalog item through `GameBackdrop`, the
+  walnut/maple/felt-on-Neon chrome rules, theme table colours, Ludo screen
+  paints the equipped one, persistence, Settings picker + Music, app
+  provides scope + backdrop), `game_header_test.dart` (header, no gear
+  without scope, back still guarded, popover toggles + icons + tap-outside,
+  How to play hold on both screens), `ludo_cards_grow_test.dart` (captures
+  count/save/rematch/old save, `tokensInPlay`, compact vs rich card, 96 on
+  360×800 pinned 6 px under the ad, 68 on 360×600). `dice_skin_test` now
+  expects `[board, backdrop]` types.
+- **Review renders:** `backdrop_gallery_test.dart` (every backdrop on the
+  real screens) + shots 17–19 in the main harness. Settings tiles first used
+  a 48 % board at 0.6 scale: the faint doodle variants were
+  indistinguishable, so the board went to 34 % and the pattern to 0.5.
+- **Gotchas:** `MaterialApp` animates a theme change, so a test that
+  re-pumps with another brightness must pump ~400 ms before reading the
+  theme. The Settings Background picker is ONE list item: `scrollUntilVisible`
+  finds a tile before it's on screen; follow it with `ensureVisible`.
+  `Brightness.values` is `[dark, light]`.
+- **Open:** default backdrop needs the user's OK (Doodles now). F3's music
+  must honour `musicEnabled`. A theme may later bundle a backdrop (user's
+  idea); F11's shop can lock `bg-*` items. Not checked on a phone yet.

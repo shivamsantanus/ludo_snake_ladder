@@ -33,8 +33,9 @@ void main() {
       'candy': DiceStyle.striped,
       'ocean': DiceStyle.pearl,
     });
-    // Dice are part of the theme: there is no separate dice item type.
-    expect(CosmeticType.values, [CosmeticType.board]);
+    // Dice are part of the theme: there is no separate dice item type (the
+    // backdrop, F17, is the one part picked on its own).
+    expect(CosmeticType.values, [CosmeticType.board, CosmeticType.backdrop]);
   });
 
   test('the settings follow the equipped theme\'s dice', () {

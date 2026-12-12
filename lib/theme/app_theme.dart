@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../cosmetics/backdrops.dart';
 import '../cosmetics/dice_styles.dart';
 import '../cosmetics/token_skin.dart';
 import 'board_skin.dart';
@@ -202,7 +203,8 @@ class SkinChrome extends StatelessWidget {
           skin: skin,
           palette: palette,
           tokens: theme.extension<TokenSkin>() ?? TokenSkin.standard,
-          dice: theme.extension<DiceSkin>() ?? DiceSkin.standard),
+          dice: theme.extension<DiceSkin>() ?? DiceSkin.standard,
+          backdrop: theme.extension<BackdropSkin>() ?? BackdropSkin.standard),
       child: child,
     );
   }
@@ -218,12 +220,14 @@ class AppTheme {
   /// The app theme for [brightness], carrying [skin] for the game boards
   /// (read with `context.boardSkin`), [tokens] for their pieces (read with
   /// `context.tokenSkin`) and [dice] for the die (read with
-  /// `context.diceSkin`). [palette] replaces the stock palette for
+  /// `context.diceSkin`) and [backdrop] behind the game screens (read with
+  /// `context.backdrop`). [palette] replaces the stock palette for
   /// [brightness] (a skin's own chrome, see [SkinChrome]).
   static ThemeData build(Brightness brightness,
       {BoardSkin skin = BoardSkin.classic,
       TokenSkin tokens = TokenSkin.standard,
       DiceSkin dice = DiceSkin.standard,
+      BackdropSkin backdrop = BackdropSkin.standard,
       AppPalette? palette}) {
     palette ??=
         brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
@@ -240,7 +244,7 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: palette.paper,
       textTheme: _textTheme(palette),
-      extensions: [palette, skin, tokens, dice],
+      extensions: [palette, skin, tokens, dice, backdrop],
     );
 
     return base.copyWith(

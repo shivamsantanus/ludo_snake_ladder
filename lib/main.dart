@@ -30,27 +30,35 @@ class LudoSnakeLadderApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: settings,
-      builder: (context, _) {
-        final board = settings.boardTheme;
-        final tokens = settings.tokenSkin;
-        final dice = settings.diceSkin;
-        return MaterialApp(
-          title: 'Ludo & Snakes and Ladders',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.build(Brightness.light,
-              skin: board.skinFor(Brightness.light),
-              tokens: tokens,
-              dice: dice),
-          darkTheme: AppTheme.build(Brightness.dark,
-              skin: board.skinFor(Brightness.dark),
-              tokens: tokens,
-              dice: dice),
-          themeMode: settings.themeMode,
-          home: SplashScreen(settings: settings),
-        );
-      },
+    // The scope lets any screen (the game screens' settings gear) reach the
+    // controller without it being passed down every route.
+    return SettingsScope(
+      settings: settings,
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          final board = settings.boardTheme;
+          final tokens = settings.tokenSkin;
+          final dice = settings.diceSkin;
+          final backdrop = settings.backdrop.skin;
+          return MaterialApp(
+            title: 'Ludo & Snakes and Ladders',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.build(Brightness.light,
+                skin: board.skinFor(Brightness.light),
+                tokens: tokens,
+                dice: dice,
+                backdrop: backdrop),
+            darkTheme: AppTheme.build(Brightness.dark,
+                skin: board.skinFor(Brightness.dark),
+                tokens: tokens,
+                dice: dice,
+                backdrop: backdrop),
+            themeMode: settings.themeMode,
+            home: SplashScreen(settings: settings),
+          );
+        },
+      ),
     );
   }
 }

@@ -1228,13 +1228,13 @@ void main() {
     await _still(
       tester,
       const Size(4 * (panelW + 20) + 30, 800 + 120),
-      _Sheet(
+      const _Sheet(
         'Settings from the gear · sleeker',
         [
-          const _Panel('A · Short sheet', 'three plain rows, small switches',
+          _Panel('A · Short sheet', 'three plain rows, small switches',
               phone, _MockScreen(_Bg.doodles, sheet: _SheetStyle.sheet),
               width: panelW),
-          const _Panel('B · Popover under the gear', 'three icon toggles, tap to mute',
+          _Panel('B · Popover under the gear', 'three icon toggles, tap to mute',
               phone, _MockScreen(_Bg.doodles, sheet: _SheetStyle.popover),
               width: panelW),
         ],
@@ -1248,13 +1248,13 @@ void main() {
     await _still(
       tester,
       const Size(2 * (panelW + 20) + 30, 800 + 120),
-      _Sheet(
+      const _Sheet(
         'Settings · dark',
         [
-          const _Panel('A · Short sheet', '', phone,
+          _Panel('A · Short sheet', '', phone,
               _MockScreen(_Bg.doodles, sheet: _SheetStyle.sheet),
               width: panelW),
-          const _Panel('B · Popover', '', phone,
+          _Panel('B · Popover', '', phone,
               _MockScreen(_Bg.doodles, sheet: _SheetStyle.popover),
               width: panelW),
         ],

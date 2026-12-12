@@ -19,12 +19,28 @@ import 'ludo_medal.dart';
 /// A player who has finished (F16, [place] set) shows a numbered medal in
 /// place of the avatar and "1st place" under the name, on a card lightly
 /// tinted in the medal's colour.
+///
+/// The card grows with the room the screen has (F17), from [minHeight] up
+/// to [maxHeight]. From [richFrom] up it shows the "rich" row in place of
+/// the home dots: four token slots (filled = home, ring = on the board,
+/// faint = in the yard) and a captures tag.
 class LudoPlayerCard extends StatelessWidget {
-  /// Fixed card height; the screen sizes the board around it.
-  static const double height = 68;
+  /// The least a card takes (a short screen), and the default.
+  static const double minHeight = 68;
 
-  /// Edge length of the die inside the active card.
+  /// The most a card grows on a tall screen.
+  static const double maxHeight = 96;
+
+  /// From this height up the card shows its rich row.
+  static const double richFrom = 84;
+
+  /// Edge length of the die inside the active card, compact and rich.
   static const double dieSize = 38;
+  static const double richDieSize = 46;
+
+  /// The die's size in a card [cardHeight] tall.
+  static double dieSizeFor(double cardHeight) =>
+      cardHeight >= richFrom ? richDieSize : dieSize;
 
   static const double _radius = 18;
 
@@ -41,6 +57,16 @@ class LudoPlayerCard extends StatelessWidget {
 
   /// How many of this player's tokens are home (0–4), shown as dots.
   final int tokensHome;
+
+  /// How many are out on the board (0–4); the rich row's ringed slots.
+  final int tokensInPlay;
+
+  /// Opponent tokens this player has sent back to the yard; the rich row's
+  /// tag.
+  final int captures;
+
+  /// The card's height, [minHeight]–[maxHeight]; from [richFrom] it's rich.
+  final double height;
 
   /// The active card's status line; ignored on an inactive card.
   final String? status;
@@ -70,6 +96,9 @@ class LudoPlayerCard extends StatelessWidget {
     required this.active,
     required this.dieOnRight,
     required this.tokensHome,
+    this.tokensInPlay = 0,
+    this.captures = 0,
+    this.height = minHeight,
     this.status,
     this.showAgain = false,
     this.die,
@@ -81,20 +110,26 @@ class LudoPlayerCard extends StatelessWidget {
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
   static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
 
+  bool get _rich => height >= richFrom;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = color;
+    final rich = _rich;
+    final avatarSize = rich ? 44.0 : 38.0;
 
     final place = this.place;
     final medal = place == null ? null : PlaceMedal.metal(place);
     final avatar = place != null
         ? PlaceMedal(
-            key: const ValueKey('ludo-card-medal'), place: place, size: 38)
+            key: const ValueKey('ludo-card-medal'),
+            place: place,
+            size: avatarSize)
         : Container(
-      width: 38,
-      height: 38,
+      width: avatarSize,
+      height: avatarSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
@@ -134,11 +169,11 @@ class LudoPlayerCard extends StatelessWidget {
             textAlign: textAlign,
             style: TextStyle(
               fontWeight: FontWeight.w800,
-              fontSize: 15,
+              fontSize: rich ? 16 : 15,
               color: palette.ink,
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: rich ? 5 : 4),
           if (place != null)
             Text(
               '${PlaceMedal.ordinal(place)} place',
@@ -148,7 +183,7 @@ class LudoPlayerCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: textAlign,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: rich ? 12.5 : 11.5,
                 fontWeight: FontWeight.w800,
                 color: dark
                     ? _light(medal!, 0.2)
@@ -164,13 +199,13 @@ class LudoPlayerCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: textAlign,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: rich ? 12.5 : 11.5,
                 fontWeight: FontWeight.w700,
                 // Legible on the tinted card in both themes (yellow included).
                 color: dark ? _light(c, 0.25) : _deep(c, 0.3),
               ),
             )
-          else
+          else if (!rich)
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -192,16 +227,21 @@ class LudoPlayerCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (rich) ...[
+            const SizedBox(height: 6),
+            _slots(palette),
+          ],
         ],
       ),
     );
 
+    final box = dieSizeFor(height) + 14;
     final children = <Widget>[
       avatar,
       const SizedBox(width: 10),
       info,
       if (die != null)
-        SizedBox(width: 52, height: 52, child: Center(child: die)),
+        SizedBox(width: box, height: box, child: Center(child: die)),
     ];
 
     Widget card = AnimatedContainer(
@@ -288,6 +328,70 @@ class LudoPlayerCard extends StatelessWidget {
       );
     }
     return card;
+  }
+
+  /// The rich row: one slot per token (filled with a tick = home, ringed =
+  /// on the board, faint = in the yard), then the captures tag. Mirrored on
+  /// the right-hand cards, like the rest of the row.
+  Widget _slots(AppPalette palette) {
+    final c = color;
+    final home = tokensHome.clamp(0, 4);
+    final out = tokensInPlay.clamp(0, 4 - home);
+    final items = <Widget>[
+      for (var i = 0; i < 4; i++)
+        Container(
+          width: 13,
+          height: 13,
+          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: i < home
+                ? c
+                : i < home + out
+                    ? c.withValues(alpha: 0.22)
+                    : null,
+            border: Border.all(
+              color: i < home + out ? c : c.withValues(alpha: 0.35),
+              width: i >= home && i < home + out ? 1.8 : 1.2,
+            ),
+          ),
+          child: i < home
+              ? const Icon(Icons.check_rounded, size: 9, color: Colors.white)
+              : null,
+        ),
+    ];
+    final tag = Container(
+      key: const ValueKey('ludo-card-captures'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: palette.ink.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.bolt_rounded, size: 11, color: palette.inkSoft),
+          Text(
+            '$captures',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: palette.inkSoft,
+            ),
+          ),
+        ],
+      ),
+    );
+    final row = [...items, const SizedBox(width: 4), tag];
+    return FittedBox(
+      key: const ValueKey('ludo-card-slots'),
+      fit: BoxFit.scaleDown,
+      alignment: dieOnRight ? Alignment.centerLeft : Alignment.centerRight,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: dieOnRight ? row : row.reversed.toList(),
+      ),
+    );
   }
 }
 

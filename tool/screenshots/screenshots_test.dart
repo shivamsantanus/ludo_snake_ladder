@@ -28,6 +28,8 @@ import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/online_match.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
 import 'package:ludo_snake_ladder/core/settings_controller.dart';
+import 'package:ludo_snake_ladder/cosmetics/backdrops.dart';
+import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board.dart';
@@ -133,15 +135,22 @@ void _useSurface(WidgetTester tester, {double heightFactor = 1}) {
   addTearDown(tester.view.reset);
 }
 
-Widget _app(ThemeMode mode, Widget home) => RepaintBoundary(
-      key: _captureKey,
-      child: MaterialApp(
-        navigatorKey: _navKey,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: mode,
-        home: home,
+/// The app as `main.dart` builds it: a [SettingsScope] (the game screens'
+/// settings gear needs it) and the equipped [backdrop] in both themes.
+Widget _app(ThemeMode mode, Widget home,
+        {BackdropSkin backdrop = BackdropSkin.standard}) =>
+    SettingsScope(
+      settings: _settings(mode),
+      child: RepaintBoundary(
+        key: _captureKey,
+        child: MaterialApp(
+          navigatorKey: _navKey,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(Brightness.light, backdrop: backdrop),
+          darkTheme: AppTheme.build(Brightness.dark, backdrop: backdrop),
+          themeMode: mode,
+          home: home,
+        ),
       ),
     );
 
@@ -174,6 +183,7 @@ void shot(
   Future<void> Function(WidgetTester tester)? act,
   bool alsoFull = false,
   int settleMs = 700,
+  BackdropSkin backdrop = BackdropSkin.standard,
 }) {
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     final variants = <(String, double)>[
@@ -187,7 +197,7 @@ void shot(
         try {
           _useSurface(tester, heightFactor: heightFactor);
           final home = await build(tester, mode);
-          await tester.pumpWidget(_app(mode, home));
+          await tester.pumpWidget(_app(mode, home, backdrop: backdrop));
           await _flushAsync(tester);
           await _settle(tester, settleMs);
           if (act != null) await act(tester);
@@ -390,6 +400,28 @@ void main() {
       ..lastRoll = 0;
     return LudoScreen(players: _players4, existingGame: game);
   });
+
+  // F17: the gear's popover (Music muted, like the approved mockup), a dark
+  // backdrop that turns the panels dark in light mode, and "None".
+  shot('17_ludo_settings_popover',
+      build: (t, m) async =>
+          LudoScreen(players: _players4, existingGame: _ludoMidGame()),
+      act: (t) async {
+        await t.tap(find.byKey(const ValueKey('game-header-settings')));
+        await _settle(t, 400);
+        await t.tap(find.byKey(const ValueKey('game-settings-music')));
+        await _settle(t, 300);
+      });
+
+  shot('18_ludo_backdrop_walnut',
+      backdrop: CosmeticCatalog.backdrop('bg-walnut').skin,
+      build: (t, m) async =>
+          LudoScreen(players: _players4, existingGame: _ludoMidGame()));
+
+  shot('19_ludo_backdrop_none',
+      backdrop: BackdropSkin.plain,
+      build: (t, m) async =>
+          LudoScreen(players: _players4, existingGame: _ludoMidGame()));
 
   // --- Snakes & Ladders ----------------------------------------------------
   shot('20_snakes_2p_start',

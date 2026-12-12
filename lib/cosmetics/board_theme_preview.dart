@@ -13,7 +13,12 @@ class BoardThemePreview extends StatelessWidget {
   final BoardSkin skin;
   final double size;
 
-  const BoardThemePreview({super.key, required this.skin, this.size = 72});
+  /// Draw the theme's table round the board. Off, the board alone fills the
+  /// tile (the backdrop previews put it on their own background).
+  final bool table;
+
+  const BoardThemePreview(
+      {super.key, required this.skin, this.size = 72, this.table = true});
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +29,7 @@ class BoardThemePreview extends StatelessWidget {
         skin: skin,
         tableTop: skin.tableTop ?? palette.paper,
         tableBottom: skin.tableBottom ?? palette.paperDeep,
+        table: table,
       ),
     );
   }
@@ -33,28 +39,32 @@ class _PreviewPainter extends CustomPainter {
   final BoardSkin skin;
   final Color tableTop;
   final Color tableBottom;
+  final bool table;
 
   _PreviewPainter({
     required this.skin,
     required this.tableTop,
     required this.tableBottom,
+    required this.table,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final outer = Offset.zero & size;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(outer, Radius.circular(size.width * 0.16)),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tableTop, tableBottom],
-        ).createShader(outer),
-    );
+    if (table) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(outer, Radius.circular(size.width * 0.16)),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [tableTop, tableBottom],
+          ).createShader(outer),
+      );
+    }
 
-    // The board, inset on the table.
-    final side = size.width * 0.78;
+    // The board, inset on the table (or filling the tile without one).
+    final side = size.width * (table ? 0.78 : 1.0);
     final origin = Offset((size.width - side) / 2, (size.height - side) / 2);
     final cell = side / 15;
     final board = origin & Size.square(side);
@@ -146,5 +156,6 @@ class _PreviewPainter extends CustomPainter {
   bool shouldRepaint(covariant _PreviewPainter old) =>
       old.skin != skin ||
       old.tableTop != tableTop ||
-      old.tableBottom != tableBottom;
+      old.tableBottom != tableBottom ||
+      old.table != table;
 }

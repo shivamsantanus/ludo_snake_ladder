@@ -214,6 +214,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       play a turn in each theme and judge the animations' speed and size.
 - [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
+      Since F17 the Music toggle exists (`SettingsController.musicEnabled`,
+      key `settings.music`, default on; in Settings and the game screens'
+      gear popover): a background track must honour it.
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
       (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
       a bot's turn a tap on the die still rolls for the bot. Ludo (F12) now
@@ -323,60 +326,37 @@ rewrite. See the "Customization" and "Economy" chunks.
       + haptics) and stays; their card shows the medal and "1st place".
       Results rank by finish order, then tokens home, steps, seat. Details:
       "Chunk: F16" in `PLAN_ARCHIVE.md`. Not changed: S&L (not asked).
-- [ ] **F17 — Ludo screen: backgrounds + slim header + in-game settings.**
-      Mockups DONE 2026-12-12, user approved; NEXT chat implements. Problem:
-      on a tall phone the board is width-bound, so the screen has an empty
-      band above and below it; the user's diagnosis: "there is no
-      background, that's why it feels empty". Mockups:
-      `tool/screenshots/mockup_layout_test.dart` (round 1, layout) and
-      `tool/screenshots/mockup_background_test.dart` (rounds 2–3,
-      backdrops + settings); renders under `screenshots/mockups/layout/`
-      and `screenshots/mockups/background3/` (git-ignored; rerun the tests
-      to see them). Decisions (user, 2026-12-12):
-      - **Backdrop behind the whole Ludo screen, user-selectable: ship ALL
-        of the round-3 designs** and let the player pick (a new "Background"
-        picker, next to the board theme in Settings → Customize; add it as
-        a catalog item with an `id` so F11 can lock some later). The set
-        (`_Bg` in `mockup_background_test.dart`, painters `_BgPainter`):
-        wood table (light oak), walnut, maple planks, green felt, doodles,
-        doodles dense, doodles colour (player tints), doodles on wood,
-        doodles big + sparse, constellation, chalk doodles. Each has a light
-        and a dark rendering (dark = Classic Night tones; walnut/felt/maple
-        need DARK chrome in light mode too, the way `BoardSkin.chrome`
-        already does for Wood/Neon, or the header ink is unreadable). Keep
-        a plain "None" (today's paper). Default: TBD by user; suggest
-        doodles. Also decided: the user's earlier theming idea applies —
-        a theme may later bundle a backdrop; for now it's a separate pick.
-      - **Header:** drop the Material app bar for a 44-px row: back ·
-        "Ludo" · Help (opens How to play) · ONE Settings gear.
-      - **Settings gear → popover "B"** (not a sheet): a small card hanging
-        under the gear with three round icon toggles in a row — Sound,
-        Music, Vibration — tap to mute (crossed-out icon, greyed label),
-        tap outside to close. Music is NEW: add `musicEnabled` to
-        `SettingsController` (+ the main Settings screen row); a real
-        background track is a separate later item (F3 territory) — the
-        toggle can exist first.
-      - **Layout:** stack pinned to the top under the ad (no more vertical
-        centring); player cards grow with the room, `68 → up to ~96`:
-        past ~84 they show the "rich" row — four token slots (filled =
-        home, ring = out, faint = in yard) + a captures tag. Captures
-        aren't counted today: add `captures` per player to `LudoGame`
-        (serialise it; online: it's derived from applied moves, so no
-        protocol change). NO last-move tray (user: "not necessary").
-      - S&L screen: same header + backdrop + gear for consistency (cheap,
-        shares the widgets); not mocked, so keep its layout otherwise.
-      Touches: `ludo_screen.dart`, `ludo_player_card.dart`, `ludo_game.dart`
-      (captures), `settings_controller.dart` (music, backdropId),
-      `cosmetic_catalog.dart` (+ a new `lib/cosmetics/backdrops.dart` with
-      the painters, ported from the mockup), `settings_screen.dart` (picker
-      + Music row), `snake_ladder_screen.dart` (header/backdrop). Tests:
-      painter smoke tests per backdrop (light + dark), header/popover
-      widget tests, captures count, settings persistence. Update
-      `screenshots_test.dart` shots 10–16.
-- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16** (next device build): look
+- [x] **F17 — Ludo screen: backgrounds + slim header + in-game settings.**
+      DONE 2026-12-12 (316 tests, analyze clean). Built from the approved
+      mockups (`mockup_background_test.dart`). **Backdrops:** all 11
+      round-3 designs + "None" in `lib/cosmetics/backdrops.dart`
+      (`BackdropPainter` ported from `_BgPainter`, counts scaled by area so
+      360×800 is the approved picture), catalog items `bg-*`
+      (`CosmeticType.backdrop`), a `BackdropSkin` theme extension
+      (`context.backdrop`), saved as `settings.backdrop`; a "Background"
+      grid under "Game theme" in Settings. Doodles sit on the theme's own
+      table colours. Walnut + felt turn the panels dark in light mode
+      (`BackdropSkin.chrome`; maple reads fine light, checked on the render,
+      so it doesn't). **Header:** `lib/widgets/game_header.dart` (back ·
+      title · How to play · gear) on Ludo AND S&L; the gear opens popover
+      "B" (Sound · Music · Vibration). New `musicEnabled` (+ Settings row;
+      no music plays yet). How to play holds a local match like "Leave the
+      game?". `SettingsScope` (InheritedNotifier) gives screens the
+      controller. **Layout:** stack pinned under the ad; cards grow
+      68 → 96 and are "rich" from 84 (token slots + captures tag);
+      `LudoGame.captures` (serialised, reset on rematch). Details: "Chunk:
+      F17" in `PLAN_ARCHIVE.md`. **NEEDS USER:** confirm the default
+      backdrop (Doodles for now, one constant:
+      `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
+      the phone pass below).
+- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16/F17** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
+      F17: a few backdrops on the phone (felt's 9,000 specks and the
+      doodles are drawn once into their own layer, so they shouldn't cost
+      frames, but check), the gear popover's position under the gear, and
+      whether the cards reach 96 on the Redmi.
 - [ ] **F15 — Online: a player gone 2 minutes is out** (asked 2026-12-11;
       do it BEFORE R4 if possible, since it's online robustness). Decisions
       (user, 2026-12-11):
@@ -432,10 +412,17 @@ before re-deriving how something works.
   Dice look (F10): `DiceSkin` (`context.diceSkin`), one `DiceStyle` per
   theme, painted in the player's colour by `DiceWidget`. A skin may carry its own
   chrome `AppPalette` (`BoardSkin.palette`, F15: Neon's violet panels), which
-  `SkinChrome` applies on the game screens only. Home (floating-pieces
+  `SkinChrome` applies on the game screens only. Backdrop (F17):
+  `BackdropSkin` (`context.backdrop`), picked on its own in Settings (the one
+  cosmetic outside the theme bundle), painted behind both game screens by
+  `GameBackdrop`, which can also force dark panels (walnut, felt). Game
+  screens have a slim `GameHeader` (back · title · How to play · settings
+  gear → Sound/Music/Vibration popover) instead of an app bar; screens reach
+  the settings through `SettingsScope`. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
-  toggle, per-seat colour picker), game screens (`PaperBackground`; S&L keeps
-  the bottom `GameDock`, Ludo has corner player cards since F12),
+  toggle, per-seat colour picker), game screens (backdrop since F17; S&L
+  keeps the bottom `GameDock`, Ludo has corner player cards since F12, which
+  grow 68 → 96 on a tall phone and then show token slots + captures),
   results view with Rematch, Settings (`SettingsController`, persisted via
   `shared_preferences` since R3), splash (in-app + native), How-to-play.
 - **Game feel:** dice roll animation (Ludo: toss & bounce + 6 burst),
@@ -464,7 +451,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 219 passing, analyze clean (as of 2026-12-11, after F10).
+- **Tests:** 316 passing, analyze clean (as of 2026-12-12, after F17).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -864,6 +851,13 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   (capture, yard leap, home burst, die pop). Output: `demo_<sheet>.mp4`,
   `demo_<sheet>_slow.mp4` (half speed) and `.gif` in
   `screenshots/mockups/f14/`. Re-render `real` after changing any motion.
+- Backdrops (F17): `flutter test tool/screenshots/backdrop_gallery_test.dart`
+  then `python tool/screenshots/make_skin_sheets.py screenshots/mockups/backdrops`
+  renders every catalog backdrop on the REAL Ludo + S&L screens (Classic,
+  light and dark) and joins them into `sheet_ludo.png` / `sheet_snakes.png`.
+  Use it to review a new backdrop before adding it. The main harness has
+  `17_ludo_settings_popover`, `18_ludo_backdrop_walnut`, `19_ludo_backdrop_none`
+  (its `shot()` takes a `backdrop:`; `_app` adds a `SettingsScope`).
 - Dice (F10): `flutter test tool/screenshots/mockup_dice_skins_test.dart`
   renders the dice-skin candidates (three per theme, picked ones in lib/)
   to `screenshots/mockups/dice_skins/<theme>.png`. The board-skins render

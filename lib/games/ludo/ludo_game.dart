@@ -40,6 +40,11 @@ class LudoGame extends ChangeNotifier {
   /// its own slot in its colour's centre triangle (F16).
   final Map<String, List<int>> homeOrder = {};
 
+  /// Per player, how many opponent tokens they have sent back to the yard
+  /// (F17: the player card's captures tag). Online it builds up the same on
+  /// every device, since each one replays the same moves.
+  final Map<String, int> captures = {};
+
   /// True while a no-move roll is held on screen before the turn passes. Blocks
   /// a fresh roll during the pause so the die stays disabled (see [rollDice]).
   bool isResolving = false;
@@ -115,6 +120,7 @@ class LudoGame extends ChangeNotifier {
       final color = playerColors[p.id]!;
       tokens[p.id] = List.generate(4, (i) => LudoToken(color: color, id: i));
       homeOrder[p.id] = [];
+      captures[p.id] = 0;
     }
     message = "${currentPlayer.name}'s turn — roll the dice";
   }
@@ -352,6 +358,8 @@ class LudoGame extends ChangeNotifier {
       for (final other in capturedTokens) {
         other.steps = 0;
       }
+      captures[currentPlayer.id] =
+          (captures[currentPlayer.id] ?? 0) + capturedTokens.length;
       notifyListeners();
       await Future<void>.delayed(captureDelay);
     }
@@ -436,6 +444,11 @@ class LudoGame extends ChangeNotifier {
   int tokensHome(String playerId) =>
       tokens[playerId]!.where((t) => t.isHome).length;
 
+  /// Number of a player's tokens out on the board: left the yard, not yet
+  /// home (0–4).
+  int tokensInPlay(String playerId) =>
+      tokens[playerId]!.where((t) => !t.isInYard && !t.isHome).length;
+
   static String _ordinal(int n) => switch (n) {
         1 => '1st',
         2 => '2nd',
@@ -457,6 +470,7 @@ class LudoGame extends ChangeNotifier {
     for (final order in homeOrder.values) {
       order.clear();
     }
+    captures.updateAll((_, __) => 0);
     for (final list in tokens.values) {
       for (final t in list) {
         t.steps = 0;
@@ -478,6 +492,7 @@ class LudoGame extends ChangeNotifier {
         'message': message,
         'finishOrder': finishOrder,
         'homeOrder': homeOrder,
+        'captures': captures,
         'tokens': {
           for (final e in tokens.entries)
             e.key: e.value.map((t) => t.steps).toList(),
@@ -521,6 +536,13 @@ class LudoGame extends ChangeNotifier {
         if (id is int && id >= 0 && id < 4 && !order.contains(id)) {
           order.add(id);
         }
+      }
+    });
+    // F17; an older save has none, so every count starts at 0.
+    final caught = (json['captures'] as Map?)?.cast<String, dynamic>() ?? {};
+    caught.forEach((playerId, n) {
+      if (game.captures.containsKey(playerId) && n is int && n >= 0) {
+        game.captures[playerId] = n;
       }
     });
     return game;

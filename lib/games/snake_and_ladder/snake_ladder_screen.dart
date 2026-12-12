@@ -14,11 +14,15 @@ import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
+import '../../cosmetics/backdrops.dart';
+import '../../screens/home_screen.dart' show GameType;
+import '../../screens/how_to_play_screen.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
-import '../../widgets/game_dock.dart';
+import '../../widgets/game_dock.dart' show GameDock;
+import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
 import '../../widgets/turn_banner.dart';
@@ -176,8 +180,24 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     }
   }
 
-  /// True while the "Leave the game?" dialog has a local match on hold.
+  /// True while the "Leave the game?" dialog (or How to play) has a local
+  /// match on hold.
   bool _onHold = false;
+
+  /// Opens How to play, holding a local match meanwhile (no auto-roll or bot
+  /// roll behind it). Online keeps running for the other seats.
+  Future<void> _openHelp() async {
+    final hold = _sync == null && game.winnerId == null && !_onHold;
+    if (hold) setState(() => _onHold = true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) =>
+            const HowToPlayScreen(gameType: GameType.snakeAndLadder),
+      ));
+    } finally {
+      if (hold && mounted) setState(() => _onHold = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -194,11 +214,13 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   Player _player(String id) => widget.players.firstWhere((p) => p.id == id);
 
-  // The board skin may give this screen its own light/dark look; build below
-  // it so `context` (palette, theme) sees that look.
+  // The board skin may give this screen its own light/dark look, and the
+  // backdrop (F17) its panels' look; build below both so `context`
+  // (palette, theme) sees them.
   @override
-  Widget build(BuildContext context) =>
-      SkinChrome(child: Builder(builder: _buildScreen));
+  Widget build(BuildContext context) => SkinChrome(
+        child: GameBackdrop(child: Builder(builder: _buildScreen)),
+      );
 
   Widget _buildScreen(BuildContext context) {
     return PopScope(
@@ -211,97 +233,107 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Snakes & Ladders')),
-        body: PaperBackground(
-          table: true,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([game, if (_sync case final s?) s]),
-            builder: (context, _) {
-              final sync = _sync;
-              if (sync != null && sync.roomClosed && game.winnerId == null) {
-                return RoomClosedView(
-                    onBack: () => Navigator.of(context).pop());
-              }
-              if (game.winnerId != null) {
-                final ranked = [...widget.players]..sort((a, b) =>
-                    game.positions[b.id]!.compareTo(game.positions[a.id]!));
-                final winner = _player(game.winnerId!);
-                return GameResultView(
-                  winnerName: winner.name,
-                  accent: winner.color,
-                  standings: [
-                    for (int i = 0; i < ranked.length; i++)
-                      ResultStanding(
-                        rank: i + 1,
-                        name: ranked[i].name,
-                        color: ranked[i].color,
-                        detail: game.positions[ranked[i].id] == boardSize
-                            ? 'Finished'
-                            : 'Square ${game.positions[ranked[i].id]}',
-                        isWinner: ranked[i].id == game.winnerId,
-                      ),
-                  ],
-                  onRematch: _sync == null ? game.reset : null,
-                  onBackToMenu: () => Navigator.of(context).pop(),
-                );
-              }
-              final player = game.turnManager.currentPlayer;
-              final inHouse = (game.positions[player.id] ?? 0) == 0;
-              return Column(
-                children: [
-                  const BannerAdSlot(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: TurnBanner(
-                      text: inHouse
-                          ? "${player.name}: roll a 1 to start"
-                          : "${player.name}'s turn",
-                      accent: player.color,
-                    ),
-                  ),
-                  if (sync != null)
-                    OnlineStatusBar(text: sync.statusText, error: sync.error),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Center(
-                        child: SnakeLadderBoardView(
-                          positions: game.positions,
-                          players: widget.players,
-                          snakes: game.snakes,
-                          ladders: game.ladders,
-                          moveDuration: game.tokenAnimDuration,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  GameDock(
-                    child: DiceWidget(
-                      value: game.lastRoll,
-                      accent: player.color,
-                      onRoll: _sync != null
-                          ? (_sync!.canRoll ? _sync!.requestRoll : null)
-                          : (_session.isMyTurn(player.id) && !game.isMoving
-                              ? game.rollAndMove
-                              : null),
-                      rollSignal: _sync?.rollSignal,
-                      // A bot rolls itself after a short beat; a human keeps the
-                      // longer inactivity anti-stall timeout.
-                      autoRollAfter: _onHold
-                          ? null
-                          : player.isBot
-                              ? _botRollDelay
-                              : _humanAutoRollDelay,
-                      size: 54,
-                    ),
-                  ),
-                ],
-              );
-            },
+        backgroundColor: Colors.transparent,
+        // The dice tray runs to the bottom edge and pads itself.
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              GameHeader(title: 'Snakes & Ladders', onHelp: _openHelp),
+              Expanded(child: _buildBody()),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game, if (_sync case final s?) s]),
+      builder: (context, _) {
+        final sync = _sync;
+        if (sync != null && sync.roomClosed && game.winnerId == null) {
+          return RoomClosedView(
+              onBack: () => Navigator.of(context).pop());
+        }
+        if (game.winnerId != null) {
+          final ranked = [...widget.players]..sort((a, b) =>
+              game.positions[b.id]!.compareTo(game.positions[a.id]!));
+          final winner = _player(game.winnerId!);
+          return GameResultView(
+            winnerName: winner.name,
+            accent: winner.color,
+            standings: [
+              for (int i = 0; i < ranked.length; i++)
+                ResultStanding(
+                  rank: i + 1,
+                  name: ranked[i].name,
+                  color: ranked[i].color,
+                  detail: game.positions[ranked[i].id] == boardSize
+                      ? 'Finished'
+                      : 'Square ${game.positions[ranked[i].id]}',
+                  isWinner: ranked[i].id == game.winnerId,
+                ),
+            ],
+            onRematch: _sync == null ? game.reset : null,
+            onBackToMenu: () => Navigator.of(context).pop(),
+          );
+        }
+        final player = game.turnManager.currentPlayer;
+        final inHouse = (game.positions[player.id] ?? 0) == 0;
+        return Column(
+          children: [
+            const BannerAdSlot(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: TurnBanner(
+                text: inHouse
+                    ? "${player.name}: roll a 1 to start"
+                    : "${player.name}'s turn",
+                accent: player.color,
+              ),
+            ),
+            if (sync != null)
+              OnlineStatusBar(text: sync.statusText, error: sync.error),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: SnakeLadderBoardView(
+                    positions: game.positions,
+                    players: widget.players,
+                    snakes: game.snakes,
+                    ladders: game.ladders,
+                    moveDuration: game.tokenAnimDuration,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            GameDock(
+              child: DiceWidget(
+                value: game.lastRoll,
+                accent: player.color,
+                onRoll: _sync != null
+                    ? (_sync!.canRoll ? _sync!.requestRoll : null)
+                    : (_session.isMyTurn(player.id) && !game.isMoving
+                        ? game.rollAndMove
+                        : null),
+                rollSignal: _sync?.rollSignal,
+                // A bot rolls itself after a short beat; a human keeps the
+                // longer inactivity anti-stall timeout.
+                autoRollAfter: _onHold
+                    ? null
+                    : player.isBot
+                        ? _botRollDelay
+                        : _humanAutoRollDelay,
+                size: 54,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

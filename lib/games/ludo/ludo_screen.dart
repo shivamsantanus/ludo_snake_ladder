@@ -14,13 +14,16 @@ import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
+import '../../cosmetics/backdrops.dart';
 import '../../cosmetics/dice_styles.dart';
+import '../../screens/home_screen.dart' show GameType;
+import '../../screens/how_to_play_screen.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
 import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
-import '../../widgets/game_dock.dart' show PaperBackground;
+import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
 import 'ludo_board.dart';
@@ -50,6 +53,11 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// On a turn change it pops across (F14): a copy shrinks out of the old card,
 /// then the die pops into the new one. Its idle timer runs round that card's
 /// edge.
+///
+/// F17: the equipped backdrop runs behind the whole screen, under a slim
+/// header (back · Ludo · How to play · settings gear). The cards and board
+/// sit just under the ad, and on a tall phone the cards grow (68 → 96) into
+/// the room the width-bound board leaves, showing token slots and captures.
 class LudoScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -222,15 +230,15 @@ class _LudoScreenState extends State<LudoScreen>
         .transform((v - _popOutShare) / (1 - _popOutShare));
   }
 
-  /// The blank die shrinking out of [color]'s card, or null when that card
-  /// isn't the one the die just left.
-  Widget? _ghostDie(LudoColor color) {
+  /// The blank die ([size] across) shrinking out of [color]'s card, or null
+  /// when that card isn't the one the die just left.
+  Widget? _ghostDie(LudoColor color, double size) {
     final v = _handoff.value;
     if (color != _handoffFrom || v >= _popOutShare) return null;
     return Transform.scale(
       scale: 1 - Curves.easeIn.transform(v / _popOutShare),
       child: CustomPaint(
-        size: const Size.square(LudoPlayerCard.dieSize),
+        size: Size.square(size),
         painter: DicePainter(
           style: context.diceSkin.style,
           color: context.boardSkin.tonePlayer(color.color),
@@ -281,8 +289,24 @@ class _LudoScreenState extends State<LudoScreen>
     }
   }
 
-  /// True while the "Leave the game?" dialog has a local match on hold.
+  /// True while the "Leave the game?" dialog (or How to play) has a local
+  /// match on hold.
   bool _onHold = false;
+
+  /// Opens How to play. A local match holds still meanwhile, as it does
+  /// behind "Leave the game?" (reading the rules takes longer than the 10 s
+  /// auto-roll); online keeps running for the other seats.
+  Future<void> _openHelp() async {
+    final hold = _sync == null && game.winnerId == null && !_onHold;
+    if (hold) _setOnHold(true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const HowToPlayScreen(gameType: GameType.ludo),
+      ));
+    } finally {
+      if (hold && mounted) _setOnHold(false);
+    }
+  }
 
   void _setOnHold(bool value) {
     setState(() => _onHold = value);
@@ -358,11 +382,13 @@ class _LudoScreenState extends State<LudoScreen>
     }
   }
 
-  // The board skin may give this screen its own light/dark look; build below
-  // it so `context` (palette, theme) sees that look.
+  // The board skin may give this screen its own light/dark look, and the
+  // backdrop its panels' look; build below both so `context` (palette,
+  // theme) sees them.
   @override
-  Widget build(BuildContext context) =>
-      SkinChrome(child: Builder(builder: _buildScreen));
+  Widget build(BuildContext context) => SkinChrome(
+        child: GameBackdrop(deep: true, child: Builder(builder: _buildScreen)),
+      );
 
   Widget _buildScreen(BuildContext context) {
     return PopScope(
@@ -375,48 +401,55 @@ class _LudoScreenState extends State<LudoScreen>
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Ludo')),
-        body: PaperBackground(
-          deep: true,
-          table: true,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([game, if (_sync case final s?) s]),
-            builder: (context, _) {
-              final sync = _sync;
-              if (sync != null && sync.roomClosed && game.winnerId == null) {
-                return RoomClosedView(
-                    onBack: () => Navigator.of(context).pop());
-              }
-              if (game.winnerId != null) {
-                // Finish order, then the rest by tokens home and steps (F16).
-                final ranked = game.ranking;
-                final winner =
-                    widget.players.firstWhere((p) => p.id == game.winnerId);
-                return GameResultView(
-                  winnerName: winner.name,
-                  accent: game.playerColors[game.winnerId]!.color,
-                  standings: [
-                    for (int i = 0; i < ranked.length; i++)
-                      ResultStanding(
-                        rank: i + 1,
-                        name: ranked[i].name,
-                        color: game.playerColors[ranked[i].id]!.color,
-                        detail: game.isOut(ranked[i].id)
-                            ? 'Finished'
-                            : '${game.tokensHome(ranked[i].id)} / 4 home',
-                        isWinner: ranked[i].id == game.winnerId,
-                      ),
-                  ],
-                  onRematch: _sync == null ? game.reset : null,
-                  onBackToMenu: () => Navigator.of(context).pop(),
-                );
-              }
-
-              return _buildPlay(sync);
-            },
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              GameHeader(title: 'Ludo', onHelp: _openHelp),
+              Expanded(child: _buildBody()),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game, if (_sync case final s?) s]),
+      builder: (context, _) {
+        final sync = _sync;
+        if (sync != null && sync.roomClosed && game.winnerId == null) {
+          return RoomClosedView(
+              onBack: () => Navigator.of(context).pop());
+        }
+        if (game.winnerId != null) {
+          // Finish order, then the rest by tokens home and steps (F16).
+          final ranked = game.ranking;
+          final winner =
+              widget.players.firstWhere((p) => p.id == game.winnerId);
+          return GameResultView(
+            winnerName: winner.name,
+            accent: game.playerColors[game.winnerId]!.color,
+            standings: [
+              for (int i = 0; i < ranked.length; i++)
+                ResultStanding(
+                  rank: i + 1,
+                  name: ranked[i].name,
+                  color: game.playerColors[ranked[i].id]!.color,
+                  detail: game.isOut(ranked[i].id)
+                      ? 'Finished'
+                      : '${game.tokensHome(ranked[i].id)} / 4 home',
+                  isWinner: ranked[i].id == game.winnerId,
+                ),
+            ],
+            onRematch: _sync == null ? game.reset : null,
+            onBackToMenu: () => Navigator.of(context).pop(),
+          );
+        }
+
+        return _buildPlay(sync);
+      },
     );
   }
 
@@ -444,37 +477,14 @@ class _LudoScreenState extends State<LudoScreen>
   Widget _buildPlay(MatchSync? sync) {
     final current = game.currentPlayer;
     final mine = _session.isMyTurn(current.id);
-    final die = DiceWidget(
-      key: _diceKey,
-      value: game.lastRoll,
-      accent: game.currentColor.color,
-      onRoll: _rollHandler,
-      rollSignal: sync?.rollSignal,
-      // A bot rolls itself after a short "thinking" beat; a human keeps the
-      // longer inactivity anti-stall timeout.
-      autoRollAfter: _onHold
-          ? null
-          : current.isBot
-              ? _botRollDelay
-              : _humanAutoRollDelay,
-      size: LudoPlayerCard.dieSize,
-      rollStyle: DiceRollStyle.toss,
-      showTimerRing: false,
-      showHint: false,
-      countdown: _rollCountdown,
-      celebrateSix: true,
-      onSettled: _onDieSettled,
-    );
 
-    Widget card(LudoColor color) {
+    Widget card(LudoColor color, double height, Widget die) {
       final player = [
         for (final p in widget.players)
           if (game.playerColors[p.id] == color) p,
       ].firstOrNull;
       // An empty seat (2–3 players) keeps its space so the board stays put.
-      if (player == null) {
-        return const SizedBox(height: LudoPlayerCard.height);
-      }
+      if (player == null) return SizedBox(height: height);
       final active = color == game.currentColor;
       // Only this device's human gets a running edge timer.
       final timed = active && !player.isBot && mine;
@@ -486,6 +496,9 @@ class _LudoScreenState extends State<LudoScreen>
         active: active,
         dieOnRight: _corner[color]!.x < 0,
         tokensHome: game.tokensHome(player.id),
+        tokensInPlay: game.tokensInPlay(player.id),
+        captures: game.captures[player.id] ?? 0,
+        height: height,
         place: game.placeOf(player.id),
         status: active ? _status(mine: mine) : null,
         showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
@@ -495,7 +508,7 @@ class _LudoScreenState extends State<LudoScreen>
                 scale: _popIn,
                 child: die,
               )
-            : _ghostDie(color),
+            : _ghostDie(color, LudoPlayerCard.dieSizeFor(height)),
         timer: timed ? _turnTimer : null,
         timerTotal:
             game.awaitingTokenChoice ? game.autoMoveAfter : _humanAutoRollDelay,
@@ -504,46 +517,84 @@ class _LudoScreenState extends State<LudoScreen>
 
     int flex(LudoColor color) => color == game.currentColor ? 3 : 2;
 
-    return SafeArea(
-      top: false,
-      child: Column(
-        children: [
-          const BannerAdSlot(),
-          if (sync != null)
-            OnlineStatusBar(text: sync.statusText, error: sync.error),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                const gap = 12.0;
-                // The board is square: as wide as the page allows, unless the
-                // height (two card rows + gaps) is the tighter limit.
-                final side = math.max(
+    return Column(
+      children: [
+        const BannerAdSlot(),
+        if (sync != null)
+          OnlineStatusBar(text: sync.statusText, error: sync.error),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = 10.0;
+              const top = 6.0;
+              const bottom = 6.0;
+              final width = math.max(0.0, box.maxWidth - 24);
+              // The board is square and as wide as the page. On a tall phone
+              // that leaves room above and below: the cards grow into it
+              // (F17), and anything past their largest stays at the foot.
+              final slack = math.max(
                   0.0,
-                  math.min(
-                    box.maxWidth - 24,
-                    box.maxHeight - 2 * LudoPlayerCard.height - 2 * gap - 16,
-                  ),
-                );
-                // Card rows match the board on a phone, but never get so
-                // narrow that a card can't fit its avatar, name and die (a
-                // short screen shrinks the board first).
-                final rows = math.min(box.maxWidth - 24, math.max(side, 340.0));
-                return Center(
+                  box.maxHeight -
+                      (width +
+                          2 * LudoPlayerCard.minHeight +
+                          2 * gap +
+                          top +
+                          bottom));
+              final cardH = (LudoPlayerCard.minHeight + slack / 2)
+                  .clamp(LudoPlayerCard.minHeight, LudoPlayerCard.maxHeight)
+                  .toDouble();
+              // A short screen shrinks the board instead.
+              final side = math.max(
+                0.0,
+                math.min(width,
+                    box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
+              );
+              // Card rows match the board on a phone, but never get so
+              // narrow that a card can't fit its avatar, name and die.
+              final rows = math.min(width, math.max(side, 340.0));
+              final die = DiceWidget(
+                key: _diceKey,
+                value: game.lastRoll,
+                accent: game.currentColor.color,
+                onRoll: _rollHandler,
+                rollSignal: sync?.rollSignal,
+                // A bot rolls itself after a short "thinking" beat; a human
+                // keeps the longer inactivity anti-stall timeout.
+                autoRollAfter: _onHold
+                    ? null
+                    : current.isBot
+                        ? _botRollDelay
+                        : _humanAutoRollDelay,
+                size: LudoPlayerCard.dieSizeFor(cardH),
+                rollStyle: DiceRollStyle.toss,
+                showTimerRing: false,
+                showHint: false,
+                countdown: _rollCountdown,
+                celebrateSix: true,
+                onSettled: _onDieSettled,
+              );
+              Widget cardRow(LudoColor left, LudoColor right) =>
+                  // Rebuilt through the die's handoff (pop out, pop in).
+                  AnimatedBuilder(
+                    animation: _handoff,
+                    builder: (context, _) => _CardRow(
+                      left: card(left, cardH, die),
+                      right: card(right, cardH, die),
+                      leftFlex: flex(left),
+                      rightFlex: flex(right),
+                    ),
+                  );
+              // Pinned under the ad rather than centred (F17).
+              return Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: top),
                   child: SizedBox(
                     width: rows,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Rebuilt through the die's handoff (pop out, pop in).
-                        AnimatedBuilder(
-                          animation: _handoff,
-                          builder: (context, _) => _CardRow(
-                            left: card(LudoColor.red),
-                            right: card(LudoColor.green),
-                            leftFlex: flex(LudoColor.red),
-                            rightFlex: flex(LudoColor.green),
-                          ),
-                        ),
+                        cardRow(LudoColor.red, LudoColor.green),
                         const SizedBox(height: gap),
                         SizedBox.square(
                           dimension: math.min(side, rows),
@@ -554,24 +605,16 @@ class _LudoScreenState extends State<LudoScreen>
                           ),
                         ),
                         const SizedBox(height: gap),
-                        AnimatedBuilder(
-                          animation: _handoff,
-                          builder: (context, _) => _CardRow(
-                            left: card(LudoColor.blue),
-                            right: card(LudoColor.yellow),
-                            leftFlex: flex(LudoColor.blue),
-                            rightFlex: flex(LudoColor.yellow),
-                          ),
-                        ),
+                        cardRow(LudoColor.blue, LudoColor.yellow),
                       ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

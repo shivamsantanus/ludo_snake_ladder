@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../theme/board_skin.dart';
+import 'backdrops.dart';
 import 'dice_styles.dart';
 import 'token_skin.dart';
 import 'token_styles.dart';
 
 /// What a cosmetic item changes. A [board] theme is the whole game look
 /// (board, token design, "ready to move" animation, dice); the player picks
-/// only themes, so it's the only type for now.
-enum CosmeticType { board }
+/// only themes, not their parts. A [backdrop] is the one exception (user,
+/// F17): the background behind the game screens, picked on its own.
+enum CosmeticType { board, backdrop }
 
 /// How an item is unlocked. Everything is [free] until F11 adds the wallet;
 /// [coins] / [ad] are reserved for it.
@@ -78,6 +80,20 @@ class BoardThemeItem extends CosmeticItem {
   DiceSkin get diceSkin => DiceSkin(style: diceStyle);
 }
 
+/// A backdrop for the game screens (F17), chosen apart from the theme.
+@immutable
+class BackdropItem extends CosmeticItem {
+  final BackdropSkin skin;
+
+  const BackdropItem({
+    required super.id,
+    required super.name,
+    required this.skin,
+    super.unlock,
+    super.price,
+  }) : super(type: CosmeticType.backdrop);
+}
+
 /// Every cosmetic the app knows about. Data only: the Settings picker (and the
 /// F11 shop after it) just lists these.
 class CosmeticCatalog {
@@ -129,8 +145,77 @@ class CosmeticCatalog {
     ),
   ];
 
+  /// The backdrop a new player starts with. Not yet confirmed by the user
+  /// (the plan suggested doodles); changing it is this one line.
+  static const String defaultBackdropId = 'bg-doodles';
+
+  /// Every backdrop from the approved round-3 mockups, plus "None" (the
+  /// plain paper, or the theme's own table). Each paints a light and a dark
+  /// rendering; walnut and felt also turn the game screens' panels dark so
+  /// their ink stays readable.
+  static const List<BackdropItem> backdrops = [
+    BackdropItem(id: 'bg-none', name: 'None', skin: BackdropSkin.plain),
+    BackdropItem(
+      id: 'bg-oak',
+      name: 'Oak table',
+      skin: BackdropSkin(pattern: BackdropPattern.oak),
+    ),
+    BackdropItem(
+      id: 'bg-walnut',
+      name: 'Walnut',
+      skin: BackdropSkin(
+          pattern: BackdropPattern.walnut, chrome: Brightness.dark),
+    ),
+    BackdropItem(
+      id: 'bg-maple',
+      name: 'Maple planks',
+      skin: BackdropSkin(pattern: BackdropPattern.maple),
+    ),
+    BackdropItem(
+      id: 'bg-felt',
+      name: 'Green felt',
+      skin:
+          BackdropSkin(pattern: BackdropPattern.felt, chrome: Brightness.dark),
+    ),
+    BackdropItem(
+      id: 'bg-doodles',
+      name: 'Doodles',
+      skin: BackdropSkin.standard,
+    ),
+    BackdropItem(
+      id: 'bg-doodles-dense',
+      name: 'Dense doodles',
+      skin: BackdropSkin(pattern: BackdropPattern.doodlesDense),
+    ),
+    BackdropItem(
+      id: 'bg-doodles-colour',
+      name: 'Colour doodles',
+      skin: BackdropSkin(pattern: BackdropPattern.doodlesColour),
+    ),
+    BackdropItem(
+      id: 'bg-doodles-oak',
+      name: 'Doodles on oak',
+      skin: BackdropSkin(pattern: BackdropPattern.doodlesOak),
+    ),
+    BackdropItem(
+      id: 'bg-doodles-big',
+      name: 'Big doodles',
+      skin: BackdropSkin(pattern: BackdropPattern.doodlesBig),
+    ),
+    BackdropItem(
+      id: 'bg-constellation',
+      name: 'Constellation',
+      skin: BackdropSkin(pattern: BackdropPattern.constellation),
+    ),
+    BackdropItem(
+      id: 'bg-chalk',
+      name: 'Chalk',
+      skin: BackdropSkin(pattern: BackdropPattern.chalk),
+    ),
+  ];
+
   /// All items of every type.
-  static List<CosmeticItem> get all => [...boards];
+  static List<CosmeticItem> get all => [...boards, ...backdrops];
 
   /// Whether [id] names a board theme in the catalog.
   static bool hasBoard(String? id) => boards.any((b) => b.id == id);
@@ -139,5 +224,14 @@ class CosmeticCatalog {
   static BoardThemeItem board(String? id) => boards.firstWhere(
         (b) => b.id == id,
         orElse: () => boards.firstWhere((b) => b.id == defaultBoardId),
+      );
+
+  /// Whether [id] names a backdrop in the catalog.
+  static bool hasBackdrop(String? id) => backdrops.any((b) => b.id == id);
+
+  /// The backdrop with [id]; the default for an unknown or removed id.
+  static BackdropItem backdrop(String? id) => backdrops.firstWhere(
+        (b) => b.id == id,
+        orElse: () => backdrops.firstWhere((b) => b.id == defaultBackdropId),
       );
 }

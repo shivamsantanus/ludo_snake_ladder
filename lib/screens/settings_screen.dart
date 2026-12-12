@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/ads_service.dart';
 import '../core/settings_controller.dart';
+import '../cosmetics/backdrops.dart';
 import '../cosmetics/board_theme_preview.dart';
 import '../cosmetics/cosmetic_catalog.dart';
 import '../cosmetics/dice_styles.dart';
@@ -44,6 +45,14 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   _Section(
+                    title: 'Background',
+                    child: _BackdropPicker(
+                      selectedId: settings.backdropId,
+                      onChanged: settings.setBackdropId,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _Section(
                     title: 'Sound & haptics',
                     child: Column(
                       children: [
@@ -52,6 +61,13 @@ class SettingsScreen extends StatelessWidget {
                           label: 'Sound effects',
                           value: settings.soundEnabled,
                           onChanged: settings.setSoundEnabled,
+                        ),
+                        Divider(height: 1, color: context.palette.surfaceLine),
+                        _SwitchRow(
+                          icon: Icons.music_note_rounded,
+                          label: 'Music',
+                          value: settings.musicEnabled,
+                          onChanged: settings.setMusicEnabled,
                         ),
                         Divider(height: 1, color: context.palette.surfaceLine),
                         _SwitchRow(
@@ -290,6 +306,51 @@ class _BoardThemePicker extends StatelessWidget {
   }
 }
 
+/// The game screens' backdrops (F17) from the [CosmeticCatalog], each as a
+/// small tile: the pattern as it paints behind the equipped theme's board.
+/// Tap to equip. Picked apart from the game theme (user decision).
+class _BackdropPicker extends StatelessWidget {
+  final String selectedId;
+  final ValueChanged<String> onChanged;
+
+  const _BackdropPicker({required this.selectedId, required this.onChanged});
+
+  static const double _gap = 10;
+  static const int _perRow = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
+          final preview = Size(tile - 8, (tile - 8) * 0.9);
+          return Wrap(
+            spacing: _gap,
+            runSpacing: 12,
+            children: [
+              for (final item in CosmeticCatalog.backdrops)
+                _PickerTile(
+                  key: ValueKey('backdrop-${item.id}'),
+                  name: item.name,
+                  semanticLabel: '${item.name} background',
+                  preview: BackdropPreview(skin: item.skin, size: preview),
+                  width: tile,
+                  selected: item.id == selectedId,
+                  ink: palette.ink,
+                  inkSoft: palette.inkSoft,
+                  onTap: () => onChanged(item.id),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// One choice in a cosmetics picker: a [preview] over its [name], ringed and
 /// ticked when [selected].
 class _PickerTile extends StatelessWidget {
@@ -362,6 +423,9 @@ class _PickerTile extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,

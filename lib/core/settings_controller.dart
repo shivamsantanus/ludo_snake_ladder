@@ -7,7 +7,9 @@ import '../cosmetics/token_skin.dart';
 
 /// App-wide user preferences: theme mode, the equipped theme (a
 /// [CosmeticCatalog] id, which sets the board, the token design and the
-/// "ready to move" animation together), and the sound/haptics toggles.
+/// "ready to move" animation together), the game screens' backdrop (another
+/// catalog id, picked apart from the theme, F17), and the sound, music and
+/// haptics toggles. Screens below the app reach it with [SettingsScope.of].
 ///
 /// Two ways to build one:
 ///  - [SettingsController.load] reads the saved values from
@@ -23,50 +25,81 @@ class SettingsController extends ChangeNotifier {
   static const soundKey = 'settings.sound';
   static const hapticsKey = 'settings.haptics';
   static const boardThemeKey = 'settings.boardTheme';
+  static const musicKey = 'settings.music';
+  static const backdropKey = 'settings.backdrop';
 
   ThemeMode _themeMode;
   bool _soundEnabled;
+  bool _musicEnabled;
   bool _hapticsEnabled;
   String _boardThemeId;
+  String _backdropId;
   final bool _persist;
 
   /// In-memory settings with the given starting values. Nothing is saved.
   SettingsController({
     ThemeMode themeMode = ThemeMode.system,
     bool soundEnabled = true,
+    bool musicEnabled = true,
     bool hapticsEnabled = true,
     String boardThemeId = CosmeticCatalog.defaultBoardId,
-  }) : this._(themeMode, soundEnabled, hapticsEnabled,
-            CosmeticCatalog.board(boardThemeId).id,
-            persist: false);
+    String backdropId = CosmeticCatalog.defaultBackdropId,
+  }) : this._(
+          themeMode: themeMode,
+          sound: soundEnabled,
+          music: musicEnabled,
+          haptics: hapticsEnabled,
+          boardThemeId: CosmeticCatalog.board(boardThemeId).id,
+          backdropId: CosmeticCatalog.backdrop(backdropId).id,
+          persist: false,
+        );
 
-  SettingsController._(
-    this._themeMode,
-    this._soundEnabled,
-    this._hapticsEnabled,
-    this._boardThemeId, {
+  SettingsController._({
+    required ThemeMode themeMode,
+    required bool sound,
+    required bool music,
+    required bool haptics,
+    required String boardThemeId,
+    required String backdropId,
     required bool persist,
-  }) : _persist = persist;
+  })  : _themeMode = themeMode,
+        _soundEnabled = sound,
+        _musicEnabled = music,
+        _hapticsEnabled = haptics,
+        _boardThemeId = boardThemeId,
+        _backdropId = backdropId,
+        _persist = persist;
 
   /// Loads the saved settings (defaults for anything missing or unreadable)
   /// and returns a controller that saves each change.
   static Future<SettingsController> load() async {
     var themeMode = ThemeMode.system;
     var sound = true;
+    var music = true;
     var haptics = true;
     var boardTheme = CosmeticCatalog.defaultBoardId;
+    var backdrop = CosmeticCatalog.defaultBackdropId;
     try {
       final prefs = await SharedPreferences.getInstance();
       themeMode = _themeModeFromName(prefs.getString(themeModeKey));
       sound = prefs.getBool(soundKey) ?? true;
+      music = prefs.getBool(musicKey) ?? true;
       haptics = prefs.getBool(hapticsKey) ?? true;
-      // An unknown or removed id falls back to the default theme.
+      // An unknown or removed id falls back to the default item.
       boardTheme = CosmeticCatalog.board(prefs.getString(boardThemeKey)).id;
+      backdrop = CosmeticCatalog.backdrop(prefs.getString(backdropKey)).id;
     } catch (e) {
       debugPrint('SettingsController.load failed (using defaults): $e');
     }
-    return SettingsController._(themeMode, sound, haptics, boardTheme,
-        persist: true);
+    return SettingsController._(
+      themeMode: themeMode,
+      sound: sound,
+      music: music,
+      haptics: haptics,
+      boardThemeId: boardTheme,
+      backdropId: backdrop,
+      persist: true,
+    );
   }
 
   static ThemeMode _themeModeFromName(String? name) {
@@ -80,6 +113,10 @@ class SettingsController extends ChangeNotifier {
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
 
+  /// Background music on/off. The toggle exists ahead of the music itself:
+  /// no track plays yet (F3 adds one and should honour this).
+  bool get musicEnabled => _musicEnabled;
+
   /// The equipped board theme's catalog id (always a known id).
   String get boardThemeId => _boardThemeId;
 
@@ -91,6 +128,12 @@ class SettingsController extends ChangeNotifier {
 
   /// The equipped theme's dice.
   DiceSkin get diceSkin => boardTheme.diceSkin;
+
+  /// The equipped backdrop's catalog id (always a known id).
+  String get backdropId => _backdropId;
+
+  /// The equipped backdrop behind the game screens.
+  BackdropItem get backdrop => CosmeticCatalog.backdrop(_backdropId);
 
   void setThemeMode(ThemeMode mode) {
     if (mode == _themeMode) return;
@@ -107,11 +150,26 @@ class SettingsController extends ChangeNotifier {
     _save((prefs) => prefs.setString(boardThemeKey, id));
   }
 
+  /// Equips the backdrop [id]. Ids not in the catalog are ignored.
+  void setBackdropId(String id) {
+    if (id == _backdropId || !CosmeticCatalog.hasBackdrop(id)) return;
+    _backdropId = id;
+    notifyListeners();
+    _save((prefs) => prefs.setString(backdropKey, id));
+  }
+
   void setSoundEnabled(bool value) {
     if (value == _soundEnabled) return;
     _soundEnabled = value;
     notifyListeners();
     _save((prefs) => prefs.setBool(soundKey, value));
+  }
+
+  void setMusicEnabled(bool value) {
+    if (value == _musicEnabled) return;
+    _musicEnabled = value;
+    notifyListeners();
+    _save((prefs) => prefs.setBool(musicKey, value));
   }
 
   void setHapticsEnabled(bool value) {
@@ -138,4 +196,20 @@ class SettingsController extends ChangeNotifier {
       }
     });
   }
+}
+
+/// Puts the app's [SettingsController] within reach of every screen, so the
+/// game screens' settings gear (F17) can flip sound, music and vibration
+/// without the controller being passed down every route. Widgets that read
+/// it rebuild when a setting changes.
+class SettingsScope extends InheritedNotifier<SettingsController> {
+  const SettingsScope({
+    super.key,
+    required SettingsController settings,
+    required super.child,
+  }) : super(notifier: settings);
+
+  /// The nearest scope's controller, or null outside one (a bare test app).
+  static SettingsController? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsScope>()?.notifier;
 }

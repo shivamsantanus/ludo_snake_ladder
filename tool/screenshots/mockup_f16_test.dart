@@ -751,7 +751,7 @@ class _DoneCard extends StatelessWidget {
       ),
     ];
     Widget card = Container(
-      height: LudoPlayerCard.height,
+      height: LudoPlayerCard.minHeight,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: fill,
@@ -1843,7 +1843,7 @@ class _MedalBoard extends StatelessWidget {
         ),
       ];
       return Container(
-        height: LudoPlayerCard.height,
+        height: LudoPlayerCard.minHeight,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: Color.lerp(palette.surface, metal, 0.12),
