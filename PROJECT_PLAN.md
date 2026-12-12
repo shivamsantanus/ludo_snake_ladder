@@ -433,10 +433,7 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 339, analyze clean (as of 2026-12-12, after F15 Online). One
-  test, `game_header_test` "the gear opens the popover…", already failed
-  before F15 (icon swap mid-animation); a fix for it was in progress in the
-  working tree, not part of the F15 commit.
+- **Tests:** 339 passing, analyze clean (as of 2026-12-12, after F15 Online).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
