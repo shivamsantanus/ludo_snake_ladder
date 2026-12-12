@@ -161,10 +161,11 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   }
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
-  /// game (winner shown), or an online one whose room closed, exits freely.
+  /// game (winner shown), or an online one that ended for this device (room
+  /// closed, host left, this player removed), exits freely.
   /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
-    if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
+    if (game.winnerId != null || (_sync?.endedHere ?? false)) return true;
     // A local match holds still while the player decides (no auto-roll or bot
     // roll behind the dialog). Online keeps running for the other seats.
     final hold = _sync == null;
@@ -214,6 +215,19 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   Player _player(String id) => widget.players.firstWhere((p) => p.id == id);
 
+  /// Online (F15): "Gus · Away · 1:45 · Ann left", or null when every seat
+  /// is here.
+  String? _seatsNote(MatchSync sync) {
+    final notes = [
+      for (final p in widget.players)
+        if (game.hasLeft(p.id))
+          '${p.name} left'
+        else if (sync.awayLeft(p.id) case final left?)
+          '${p.name} · ${awayLabel(left)}',
+    ];
+    return notes.isEmpty ? null : notes.join('  ·  ');
+  }
+
   // The board skin may give this screen its own light/dark look, and the
   // backdrop (F17) its panels' look; build below both so `context`
   // (palette, theme) sees them.
@@ -253,13 +267,27 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       listenable: Listenable.merge([game, if (_sync case final s?) s]),
       builder: (context, _) {
         final sync = _sync;
-        if (sync != null && sync.roomClosed && game.winnerId == null) {
-          return RoomClosedView(
-              onBack: () => Navigator.of(context).pop());
+        if (sync != null) {
+          void back() => Navigator.of(context).pop();
+          // F15: this player was away too long and is out, even if the
+          // match then ended (2 players: the other one won).
+          if (sync.removed) return RoomClosedView.removed(onBack: back);
+          if (game.winnerId == null) {
+            if (sync.roomClosed) return RoomClosedView(onBack: back);
+            if (sync.hostLeft) return RoomClosedView.hostLeft(onBack: back);
+          }
         }
         if (game.winnerId != null) {
-          final ranked = [...widget.players]..sort((a, b) =>
-              game.positions[b.id]!.compareTo(game.positions[a.id]!));
+          // Furthest along first; anyone who left (F15) last, the last to
+          // leave first.
+          final ranked = [
+            ...[
+              for (final p in widget.players)
+                if (!game.hasLeft(p.id)) p
+            ]..sort((a, b) =>
+                game.positions[b.id]!.compareTo(game.positions[a.id]!)),
+            for (final id in game.forfeited.reversed) _player(id),
+          ];
           final winner = _player(game.winnerId!);
           return GameResultView(
             winnerName: winner.name,
@@ -270,9 +298,11 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                   rank: i + 1,
                   name: ranked[i].name,
                   color: ranked[i].color,
-                  detail: game.positions[ranked[i].id] == boardSize
-                      ? 'Finished'
-                      : 'Square ${game.positions[ranked[i].id]}',
+                  detail: game.hasLeft(ranked[i].id)
+                      ? 'Left'
+                      : game.positions[ranked[i].id] == boardSize
+                          ? 'Finished'
+                          : 'Square ${game.positions[ranked[i].id]}',
                   isWinner: ranked[i].id == game.winnerId,
                 ),
             ],
@@ -294,15 +324,23 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                 accent: player.color,
               ),
             ),
-            if (sync != null)
+            if (sync != null) ...[
               OnlineStatusBar(text: sync.statusText, error: sync.error),
+              // F15: no player cards here, so away countdowns and who has
+              // left share one line.
+              OnlineStatusBar(text: _seatsNote(sync)),
+            ],
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Center(
                   child: SnakeLadderBoardView(
                     positions: game.positions,
-                    players: widget.players,
+                    // A seat that left (F15) has no piece on the board.
+                    players: [
+                      for (final p in widget.players)
+                        if (!game.hasLeft(p.id)) p
+                    ],
                     snakes: game.snakes,
                     ladders: game.ladders,
                     moveDuration: game.tokenAnimDuration,

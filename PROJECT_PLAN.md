@@ -79,7 +79,8 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       polls (it flaked under a loaded suite). 222 pass. Device-checked
       2026-12-11: both phones stayed on past their screen timeout in a match.
       Left for R1: re-check on both phones with the new build, then S&L,
-      bots, drop/rejoin, host-close, PREVIEW tag. Smoothness asks → F14.
+      bots, drop/rejoin, host-close, F15's 2-minute forfeit (deploy the
+      rules first), PREVIEW tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input
       app ID" — USER must create the consent message in AdMob → Privacy &
       messaging before R4.
@@ -357,39 +358,18 @@ rewrite. See the "Customization" and "Economy" chunks.
       doodles are drawn once into their own layer, so they shouldn't cost
       frames, but check), the gear popover's position under the gear, and
       whether the cards reach 96 on the Redmi.
-- [ ] **F15 — Online: a player gone 2 minutes is out** (asked 2026-12-11;
-      do it BEFORE R4 if possible, since it's online robustness). Decisions
-      (user, 2026-12-11):
-      - **Guest gone ≥ 2 min** (continuous; any return resets the clock;
-        "away" = presence, incl. the `setForeground` lock/background mark
-        from `90d537f`): the HOST appends a new `MatchActionType.forfeit`
-        (playerId) to the log, so every device removes the seat at the same
-        point. 2 players → the one left WINS (normal result screen). 3–4 →
-        that seat is out: its card shows **"Left"**, its tokens vanish (an
-        empty house / yard, no dots), turn order skips it, and play goes on.
-        If only one non-forfeited seat remains, they win. Bot seats are never
-        away. Applies to Ludo AND Snakes & Ladders (S&L: piece leaves the
-        board).
-      - **Countdown:** while a seat is away, everyone sees its card say
-        "Away · 1:45" counting down, then "Left".
-      - **Removed player reopens the app:** stays out — "You were away too
-        long and left the match", back to home. Others keep playing.
-      - **Host gone ≥ 2 min:** guests can't write the log (rules: only the
-        host appends actions) and there's no host migration, so the match
-        ENDS for every guest with "The host left" and NO winner (even with 2
-        players). Guests run this clock locally from presence (existing
-        "Lost touch with the host" status → then the end screen).
-      Where: `match_action.dart` (new type + wire format, keep old clients'
-      `tryParse` rejecting unknown types safely), `match_sync.dart` (host
-      timer per away seat alongside `proxyDelay` covering; guest host-gone
-      timer), `MatchEngine` + both engines/games (`applyForfeit`, skip
-      forfeited seats in turn order, win check; in Ludo add forfeited
-      seats to `LudoGame.isOut`, which F16's play-on turn order already
-      skips), `LudoPlayerCard` (Left /
-      countdown), S&L player strip, `database.rules.json` (CONFIRMED: lines
-      ~149 and ~162 only accept `'roll' || 'select'`, so add `'forfeit'` to
-      both, and the USER must run `firebase deploy --only database`; until
-      then a forfeit write is rejected). Tests in `match_sync_test.dart` with a short timeout.
+- [x] **F15 — Online: a player gone 2 minutes is out.** DONE 2026-12-12
+      (339 tests, analyze clean). A guest whose device is away 2 min without
+      a break is removed: the host appends a new `forfeit` log action, so
+      every device drops the seat at the same point (tokens vanish, card
+      "Left", turn order skips it; 2 players → the other wins). Cards count
+      down "Away · 1:45" (S&L: one status line). The removed player sees
+      "You were away too long and left the match". Host away 2 min → guests
+      get "The host left", no winner. Details: "Chunk: F15 Online — a player
+      gone 2 minutes is out" in `PLAN_ARCHIVE.md`. **NEEDS USER:** run
+      `firebase deploy --only database` (the rules now accept `'forfeit'`
+      actions; until then the host's forfeit write is rejected). Phone check
+      goes with R1 (see that chunk's Open line).
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
@@ -444,14 +424,19 @@ before re-deriving how something works.
   one post-match interstitial (`ads_service.dart`). Release builds use real
   unit ids, debug always uses Google test ids. UMP consent runs first
   (`ad_consent.dart`); nothing loads until `AdsService.adsReady`.
-- **Online:** Phases A–D; see the Online multiplayer chunk below.
+- **Online:** Phases A–D; see the Online multiplayer chunk below. F15: a
+  seat away 2 min is out (`forfeit` log action; host away 2 min ends the
+  match for guests), `MatchSync.forfeitAfter`.
 - **Android:** app id `com.tristech.boardgames`, adaptive + legacy launcher
   icons, version `1.0.0+2`, release signed with the upload key via
   `android/key.properties`, `minSdk` ≥ 23, `compileSdk` 36, **R8 disabled for
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 316 passing, analyze clean (as of 2026-12-12, after F17).
+- **Tests:** 339, analyze clean (as of 2026-12-12, after F15 Online). One
+  test, `game_header_test` "the gear opens the popover…", already failed
+  before F15 (icon swap mid-animation); a fix for it was in progress in the
+  working tree, not part of the F15 commit.
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 

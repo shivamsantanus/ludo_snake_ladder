@@ -85,4 +85,13 @@ class LudoMatchEngine implements MatchEngine {
     final token = game.movableTokenById(tokenId);
     if (token != null) game.selectToken(token);
   }
+
+  @override
+  bool isOut(String playerId) => game.isOut(playerId);
+
+  @override
+  bool hasLeft(String playerId) => game.hasLeft(playerId);
+
+  @override
+  void applyForfeit(String playerId) => game.forfeit(playerId);
 }

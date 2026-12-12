@@ -146,7 +146,7 @@
 
             "seq": { ".validate": "newData.isNumber() && newData.val() >= 0" },
             "playerId": { ".validate": "newData.isString() && newData.val().matches(/^p[0-3]$/)" },
-            "type": { ".validate": "newData.val() === 'roll' || newData.val() === 'select'" },
+            "type": { ".validate": "newData.val() === 'roll' || newData.val() === 'select' || newData.val() === 'forfeit'" },
             "value": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6" },
             "$other": { ".validate": false }
           }

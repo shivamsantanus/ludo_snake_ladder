@@ -215,8 +215,10 @@ class _LudoBoardState extends State<LudoBoard>
     // the same cell sits ABOVE it, instead of the two fanning out to share the
     // cell. A stable tiebreak keeps the rest of the ordering flicker-free.
     final currentColor = widget.game.currentColor;
+    // A seat that left an online match (F15) has no pieces on the board.
     final ordered = [
-      for (final list in widget.game.tokens.values) ...list,
+      for (final e in widget.game.tokens.entries)
+        if (!widget.game.hasLeft(e.key)) ...e.value,
     ]..sort((a, b) {
         final aCur = a.color == currentColor ? 1 : 0;
         final bCur = b.color == currentColor ? 1 : 0;

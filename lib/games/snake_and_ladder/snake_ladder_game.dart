@@ -21,6 +21,14 @@ class SnakeLadderGame extends ChangeNotifier {
   int lastRoll = 0;
   String? winnerId;
 
+  /// Seats removed from an online match for being away too long (F15), in
+  /// the order they left. Their piece leaves the board and they skip every
+  /// turn; see [forfeit].
+  final List<String> forfeited = [];
+
+  /// Whether [playerId] was removed from the match ([forfeit]).
+  bool hasLeft(String playerId) => forfeited.contains(playerId);
+
   /// The snakes/ladders for THIS match. Randomised per game (and re-randomised
   /// on [reset]/rematch) unless a fixed [layout] was supplied (tests).
   final Random _rng;
@@ -148,10 +156,40 @@ class SnakeLadderGame extends ChangeNotifier {
       _events.add(GameEvent.win);
     } else if (lastRoll != 1) {
       // A 1 grants an extra turn (like a 6 in Ludo); anything else ends it.
-      turnManager.nextTurn();
+      _nextTurn();
     }
 
     isMoving = false;
+    notifyListeners();
+  }
+
+  /// Pass the turn to the next seat still in the match.
+  void _nextTurn() {
+    for (var i = 0; i < players.length; i++) {
+      turnManager.nextTurn();
+      if (!hasLeft(turnManager.currentPlayer.id)) return;
+    }
+  }
+
+  /// Remove [playerId] from the match (online, F15: their device was away
+  /// too long). Their piece leaves the board, the turn order skips them, and
+  /// if they held the turn it passes on. When one player is left, they win.
+  ///
+  /// Only call it between moves (`canRoll`), as `MatchSync` does.
+  void forfeit(String playerId) {
+    if (winnerId != null ||
+        hasLeft(playerId) ||
+        !positions.containsKey(playerId)) {
+      return;
+    }
+    forfeited.add(playerId);
+    final left = [for (final p in players) if (!hasLeft(p.id)) p];
+    if (left.length <= 1) {
+      winnerId = left.isNotEmpty ? left.first.id : playerId;
+      _events.add(GameEvent.win);
+    } else if (turnManager.currentPlayer.id == playerId) {
+      _nextTurn();
+    }
     notifyListeners();
   }
 
@@ -180,6 +218,7 @@ class SnakeLadderGame extends ChangeNotifier {
     }
     lastRoll = 0;
     winnerId = null;
+    forfeited.clear();
     isMoving = false;
     turnManager.reset();
     _layout = _fixedLayout ?? BoardLayout.random(_rng);
@@ -198,6 +237,7 @@ class SnakeLadderGame extends ChangeNotifier {
         'lastRoll': lastRoll,
         'winnerId': winnerId,
         'currentIndex': turnManager.currentIndex,
+        'forfeited': forfeited,
         'layout': _layout.toJson(),
       };
 
@@ -215,6 +255,13 @@ class SnakeLadderGame extends ChangeNotifier {
     game.lastRoll = json['lastRoll'] as int? ?? 0;
     game.winnerId = json['winnerId'] as String?;
     game.turnManager.restoreIndex(json['currentIndex'] as int? ?? 0);
+    for (final id in (json['forfeited'] as List?) ?? const []) {
+      if (id is String &&
+          game.positions.containsKey(id) &&
+          !game.forfeited.contains(id)) {
+        game.forfeited.add(id);
+      }
+    }
     final layout = json['layout'];
     if (layout is Map) {
       game._layout = BoardLayout.fromJson(layout.cast<String, dynamic>());

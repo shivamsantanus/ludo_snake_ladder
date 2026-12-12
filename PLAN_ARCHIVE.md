@@ -2097,3 +2097,70 @@ Roadmap entry as it stood when the work started (verbatim):
 - **Open:** default backdrop needs the user's OK (Doodles now). F3's music
   must honour `musicEnabled`. A theme may later bundle a backdrop (user's
   idea); F11's shop can lock `bg-*` items. Not checked on a phone yet.
+
+### Chunk: F15 Online — a player gone 2 minutes is out ✅ done + tested (2026-12-12)
+- **Asked 2026-12-11** (user's decisions, verbatim intent): a guest away ≥ 2
+  min without a break is out of the match; any return resets the clock;
+  "away" = presence, including the `setForeground` lock/background mark. 2
+  players → the one left wins (normal result screen). 3–4 → the seat is out:
+  card says **"Left"**, its tokens vanish, turn order skips it, play goes on.
+  While away, everyone sees the card count down **"Away · 1:45"**. The
+  removed player reopening the app stays out: "You were away too long and
+  left the match", back to home. Host away ≥ 2 min → the match ENDS for every
+  guest with "The host left" and NO winner (only the host may write the log;
+  no host migration). Ludo AND Snakes & Ladders.
+- **Wire:** `MatchActionType.forfeit` (`match_action.dart`), `playerId` = the
+  removed seat, `value` 0. Older builds' `tryParse` returns null for it (drop,
+  no crash; they'd then wait on that log position, but no online build has
+  shipped). `database.rules.json`: `'forfeit'` added to the **actions** `type`
+  rule only — NOT intents, since a guest may never send one (the host's
+  `_isValidIntent` also rejects it). **USER must run `firebase deploy --only
+  database`**, or the host's forfeit write is rejected.
+- **Engines:** `LudoGame.forfeited` + `forfeit(id)` + `hasLeft(id)`; `isOut`
+  now = finished OR left (so F16's `_endTurn` skip and the "one left → over"
+  check cover it). Forfeit zeroes the seat's tokens and its `homeOrder`; if
+  it held the turn, `_endTurn(forceAdvance: true)` (clears a pending choice).
+  One left → winner = first finisher, else the survivor; `GameEvent.win`.
+  `ranking`: finishers, the rest, then leavers (last to leave first).
+  `SnakeLadderGame.forfeited` + `forfeit` + `hasLeft`; turn passes via
+  `_nextTurn()` (skips leavers), one left wins. Both serialise `forfeited`
+  and clear it on `reset()`. Only safe at a settled point; `MatchSync` only
+  applies log entries there.
+- **`MatchEngine`** gained `isOut`, `hasLeft`, `applyForfeit` (both adapters).
+- **`MatchSync`:** `forfeitAfter` (default 2 min). `_trackAway()` runs every
+  pump: per seat in `seatOwners`, if `_uidAway(uid)` (never this device) and
+  the seat is still in (the host's seat counts even once finished) it keeps
+  `_awaySince[playerId]`, else drops it. `awayLeft(playerId)` → the
+  countdown (clamped at zero) or null. A 1 s `_countdownTicker` notifies
+  while any clock runs (repaints the countdowns); a `_deadlineTimer` wakes
+  the pump at the next clock's end. A clock already at zero gets NO timer
+  (the host serves it at its next settled point; re-arming a zero timer
+  would spin while the forfeit is in flight). Host: `_serveForfeit()` before
+  `_serveIntents()`, only when `_settled && _atDecision`, one per pump.
+  Guest: the host's seat at zero → `hostLeft` (timers stop, `_live` false,
+  `statusText` "The host left."). `removed` = `engine.hasLeft(my seat)`;
+  `endedHere` = roomClosed || hostLeft || removed (screens exit freely).
+  `_apply` handles a forfeit before the "is it this player's turn" check.
+- **UI:** `LudoPlayerCard(away:, hasLeft:)` — away line in amber
+  (`ludo-card-away`) replaces dots/status (slots stay on a rich card);
+  "Left" (`ludo-card-left`) on a card at 0.45 opacity, no dots/slots.
+  `LudoBoard` draws no tokens for a seat that left. S&L has no player cards,
+  so a second `OnlineStatusBar` line reads "Gus · Away · 1:45  ·  Ivy left";
+  its board view gets only seats still in. `RoomClosedView` takes
+  title/message/icon, with `.hostLeft` and `.removed` constructors; both
+  screens show `.removed` first (even after a 2-player match ended by it),
+  then room-closed / host-left when there's no winner. Results: "Left" as
+  the detail; S&L ranks leavers last. `awayLabel(Duration)` in
+  `online_status_bar.dart`. No mockups: the user specified the texts; the
+  away line reuses the card's status-line style.
+- **Tests (+23):** `test/forfeit_test.dart` (engine rules both games, save/
+  restore, label); `match_sync_test.dart` group "F15" (wire format; 2
+  players → host wins + guest `removed`; 3 players → skipped, engines agree,
+  everyone counts down; return resets the clock; host gone → `hostLeft`, no
+  winner; S&L; a guest's forfeit intent is ignored) with `forfeitAfter`
+  300 ms and polling waits; `online_game_screen_test.dart` (removed view,
+  "Left" card, countdown text).
+- **Open:** deploy the rules (user); check on two phones in R1 (lock one
+  phone > 2 min: its card counts down then "Left" / the 2-player result;
+  unlock: "You left the match"; lock the HOST > 2 min: guest sees "The host
+  left").

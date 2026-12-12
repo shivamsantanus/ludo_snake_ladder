@@ -78,6 +78,7 @@ MatchSync syncFor(
   int seed = 1,
   Duration proxyDelay = Duration.zero,
   Duration absentGrace = const Duration(hours: 1),
+  Duration forfeitAfter = const Duration(hours: 1),
 }) =>
     MatchSync(
       backend: backend,
@@ -93,6 +94,7 @@ MatchSync syncFor(
       botAutoPick: Duration.zero,
       proxyDelay: proxyDelay,
       absentGrace: absentGrace,
+      forfeitAfter: forfeitAfter,
     )..start();
 
 /// One step of play: whichever of [syncs] may act, does.
@@ -620,6 +622,200 @@ void main() {
       guest.dispose();
       hostGame.dispose();
       guestGame.dispose();
+    });
+  });
+
+  group('F15 — a player gone 2 minutes is out', () {
+    // Short stand-in for the real 2 minutes.
+    const out = Duration(milliseconds: 300);
+    final cleanup = <VoidCallback>[];
+    tearDown(() {
+      for (final c in cleanup.reversed) {
+        c();
+      }
+      cleanup.clear();
+    });
+
+    /// Poll until [done] (a loaded machine runs timers late).
+    Future<void> waitFor(bool Function() done, {int tries = 60}) async {
+      for (var i = 0; i < tries && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await settle();
+      }
+    }
+
+    (LudoGame, MatchSync) ludoOn(MemoryOnlineBackend b, Room r, String uid) {
+      final g = fastLudo(r);
+      final s = syncFor(b, r, uid, LudoMatchEngine(g), forfeitAfter: out);
+      cleanup.addAll([g.dispose, s.dispose]);
+      return (g, s);
+    }
+
+    /// Host + two guests ('guest' p1, 'guest2' p2), all human.
+    Future<(MemoryOnlineBackend, Room)> threeHumans(String type) async {
+      final b = MemoryOnlineBackend(random: Random(7));
+      b.debugSignInAs('host');
+      var r = await b.createRoom(gameType: type, hostName: 'Hana');
+      b.debugSignInAs('guest');
+      await b.joinRoom(code: r.code, name: 'Gus');
+      b.debugSignInAs('guest2');
+      await b.joinRoom(code: r.code, name: 'Ivy');
+      b.debugSignInAs('host');
+      r = await b.startMatch(r.code);
+      return (b, r);
+    }
+
+    test('wire format: a forfeit round-trips; unknown types still drop', () {
+      const a = MatchAction(
+          seq: 4, playerId: 'p2', type: MatchActionType.forfeit, value: 0);
+      final back = MatchAction.tryParse(a.toJson())!;
+      expect(back.type, MatchActionType.forfeit);
+      expect(back.playerId, 'p2');
+      expect(
+          MatchAction.tryParse(
+              {'seq': 1, 'playerId': 'p1', 'type': 'kick', 'value': 0}),
+          isNull);
+    });
+
+    test('2 players: a guest away too long is out and the host wins',
+        () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      final (hostGame, host) = ludoOn(backend, room, 'host');
+      final (guestGame, guest) = ludoOn(backend, room, 'guest');
+      await settle();
+      expect(host.awayLeft('p1'), isNull);
+
+      guest.setForeground(false); // locked, and never comes back in time
+      await settle();
+      final left = host.awayLeft('p1');
+      expect(left, isNotNull);
+      expect(left! <= out, isTrue);
+      expect(host.awayLeft('p0'), isNull, reason: 'never for itself');
+
+      await waitFor(() => hostGame.winnerId != null);
+      expect(hostGame.hasLeft('p1'), isTrue);
+      expect(hostGame.winnerId, 'p0');
+      // The guest's engine replayed the same forfeit: it knows it's out.
+      expect(guestGame.toJson(), hostGame.toJson());
+      expect(guest.removed, isTrue);
+      expect(guest.endedHere, isTrue);
+      expect(host.removed, isFalse);
+      expect(host.awayLeft('p1'), isNull, reason: 'out: no more clock');
+    });
+
+    test('3 players: the seat is skipped and the rest play on', () async {
+      final (backend, room) = await threeHumans(GameStorage.ludo);
+      final (hostGame, host) = ludoOn(backend, room, 'host');
+      final (gusGame, gus) = ludoOn(backend, room, 'guest');
+      final (_, ivy) = ludoOn(backend, room, 'guest2');
+      await settle();
+
+      ivy.setForeground(false);
+      await settle();
+      // Every other device counts Ivy down.
+      expect(gus.awayLeft('p2'), isNotNull);
+      expect(host.awayLeft('p2'), isNotNull);
+
+      await waitFor(() => hostGame.hasLeft('p2'));
+      expect(hostGame.hasLeft('p2'), isTrue);
+      expect(hostGame.winnerId, isNull, reason: 'two still playing');
+      expect(gusGame.toJson(), hostGame.toJson());
+      expect(ivy.removed, isTrue);
+      expect(gus.awayLeft('p2'), isNull);
+
+      // Play on: Ivy never gets a turn again, and both engines agree.
+      for (var i = 0; i < 120 && hostGame.winnerId == null; i++) {
+        await step([host, gus]);
+        expect(hostGame.currentPlayer.id, isNot('p2'));
+        expect(gusGame.toJson(), hostGame.toJson());
+      }
+    });
+
+    test('coming back resets the clock', () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      final (hostGame, host) = ludoOn(backend, room, 'host');
+      final (_, guest) = ludoOn(backend, room, 'guest');
+      await settle();
+
+      guest.setForeground(false);
+      await settle();
+      await Future<void>.delayed(out * 0.6);
+      guest.setForeground(true); // back before time's up
+      await settle();
+      expect(host.awayLeft('p1'), isNull);
+
+      guest.setForeground(false); // away again: a fresh full clock
+      await settle();
+      expect(host.awayLeft('p1')! > out * 0.6, isTrue);
+      await Future<void>.delayed(out * 0.6);
+      await settle();
+      expect(hostGame.hasLeft('p1'), isFalse,
+          reason: 'more than the limit in total, but not in one go');
+    });
+
+    test('the host away too long ends the match for guests, no winner',
+        () async {
+      final (backend, room) = await startedRoom(GameStorage.snakeLadder);
+      final g = fastSnl(room);
+      final guest = syncFor(backend, room, 'guest', SnakeLadderMatchEngine(g),
+          forfeitAfter: out);
+      cleanup.addAll([g.dispose, guest.dispose]);
+      await backend.setPresence(room.code, 'host', online: true);
+      await settle();
+
+      await backend.setPresence(room.code, 'host', online: false);
+      await settle();
+      expect(guest.awayLeft('p0'), isNotNull);
+      expect(guest.statusText, contains('Lost touch with the host'));
+
+      await waitFor(() => guest.hostLeft);
+      expect(guest.hostLeft, isTrue);
+      expect(guest.endedHere, isTrue);
+      expect(guest.statusText, 'The host left.');
+      expect(g.winnerId, isNull);
+      expect(guest.canRoll, isFalse);
+    });
+
+    test('Snakes & Ladders: the piece leaves and engines agree', () async {
+      final (backend, room) = await threeHumans(GameStorage.snakeLadder);
+      final games = <SnakeLadderGame>[];
+      final syncs = <MatchSync>[];
+      for (final uid in ['host', 'guest', 'guest2']) {
+        final g = fastSnl(room);
+        final s = syncFor(backend, room, uid, SnakeLadderMatchEngine(g),
+            forfeitAfter: out);
+        cleanup.addAll([g.dispose, s.dispose]);
+        games.add(g);
+        syncs.add(s);
+      }
+      await settle();
+      syncs[1].setForeground(false); // Gus
+      await waitFor(() => games[0].hasLeft('p1'));
+      expect(games[0].hasLeft('p1'), isTrue);
+      expect(games[2].toJson(), games[0].toJson());
+      expect(syncs[1].removed, isTrue);
+      for (var i = 0; i < 60 && games[0].winnerId == null; i++) {
+        await step([syncs[0], syncs[2]]);
+        expect(games[0].turnManager.currentPlayer.id, isNot('p1'));
+        expect(games[2].toJson(), games[0].toJson());
+      }
+    });
+
+    test("a guest can't forfeit anyone", () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      final (hostGame, host) = ludoOn(backend, room, 'host');
+      await settle();
+      await backend.sendIntent(
+        room.code,
+        const MatchIntent(
+            uid: 'guest',
+            playerId: 'p0',
+            type: MatchActionType.forfeit,
+            basedOn: 0),
+      );
+      await settle();
+      expect(host.appliedCount, 0);
+      expect(hostGame.hasLeft('p0'), isFalse);
     });
   });
 }

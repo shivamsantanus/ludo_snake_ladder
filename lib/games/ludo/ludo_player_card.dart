@@ -20,6 +20,11 @@ import 'ludo_medal.dart';
 /// place of the avatar and "1st place" under the name, on a card lightly
 /// tinted in the medal's colour.
 ///
+/// Online (F15), a seat whose device is away shows [away] ("Away · 1:45",
+/// counting down) in place of its dots or status, and a seat that was away
+/// too long and is out of the match ([hasLeft]) shows "Left" on a faded card
+/// with no token dots.
+///
 /// The card grows with the room the screen has (F17), from [minHeight] up
 /// to [maxHeight]. From [richFrom] up it shows the "rich" row in place of
 /// the home dots: four token slots (filled = home, ring = on the board,
@@ -88,6 +93,12 @@ class LudoPlayerCard extends StatelessWidget {
   /// they are still playing.
   final int? place;
 
+  /// Online: the away countdown line ("Away · 1:45"), or null.
+  final String? away;
+
+  /// Online: this seat was removed for being away too long.
+  final bool hasLeft;
+
   const LudoPlayerCard({
     super.key,
     required this.name,
@@ -105,6 +116,8 @@ class LudoPlayerCard extends StatelessWidget {
     this.timer,
     this.timerTotal = const Duration(seconds: 10),
     this.place,
+    this.away,
+    this.hasLeft = false,
   });
 
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
@@ -174,7 +187,33 @@ class LudoPlayerCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: rich ? 5 : 4),
-          if (place != null)
+          if (hasLeft)
+            Text(
+              'Left',
+              key: const ValueKey('ludo-card-left'),
+              maxLines: 1,
+              textAlign: textAlign,
+              style: TextStyle(
+                fontSize: rich ? 12.5 : 11.5,
+                fontWeight: FontWeight.w800,
+                color: palette.inkSoft,
+              ),
+            )
+          else if (away != null)
+            Text(
+              away!,
+              key: const ValueKey('ludo-card-away'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: textAlign,
+              style: TextStyle(
+                fontSize: rich ? 12.5 : 11.5,
+                fontWeight: FontWeight.w800,
+                color: dark ? const Color(0xFFFFB74D) : const Color(0xFFB45309),
+              ),
+            )
+          else if (place != null)
             Text(
               '${PlaceMedal.ordinal(place)} place',
               key: const ValueKey('ludo-card-place'),
@@ -227,7 +266,7 @@ class LudoPlayerCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (rich) ...[
+          if (rich && !hasLeft) ...[
             const SizedBox(height: 6),
             _slots(palette),
           ],
@@ -271,7 +310,11 @@ class LudoPlayerCard extends StatelessWidget {
         ],
       ),
       child: Opacity(
-        opacity: active || place != null ? 1 : 0.85,
+        opacity: hasLeft
+            ? 0.45
+            : active || place != null
+                ? 1
+                : 0.85,
         child: Row(
           children: dieOnRight ? children : children.reversed.toList(),
         ),

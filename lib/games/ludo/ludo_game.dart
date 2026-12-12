@@ -45,6 +45,11 @@ class LudoGame extends ChangeNotifier {
   /// every device, since each one replays the same moves.
   final Map<String, int> captures = {};
 
+  /// Seats removed from an online match for being away too long (F15), in
+  /// the order they left. Their tokens leave the board and they skip every
+  /// turn; see [forfeit].
+  final List<String> forfeited = [];
+
   /// True while a no-move roll is held on screen before the turn passes. Blocks
   /// a fresh roll during the pause so the die stays disabled (see [rollDice]).
   bool isResolving = false;
@@ -132,9 +137,55 @@ class LudoGame extends ChangeNotifier {
   List<LudoToken> get currentTokens => tokens[currentPlayer.id]!;
 
   /// Whether [playerId]'s seat is out of the turn order: it has finished (has
-  /// a place). The one rule every turn pass goes through ([_endTurn]), so the
-  /// online forfeit (F15) can add its removed seats here too.
-  bool isOut(String playerId) => finishOrder.contains(playerId);
+  /// a place) or left the match ([forfeit]). The one rule every turn pass
+  /// goes through ([_endTurn]).
+  bool isOut(String playerId) =>
+      finishOrder.contains(playerId) || forfeited.contains(playerId);
+
+  /// Whether [playerId] was removed from the match ([forfeit]).
+  bool hasLeft(String playerId) => forfeited.contains(playerId);
+
+  /// Remove [playerId] from the match (online, F15: their device was away
+  /// too long). Their tokens leave the board, the turn order skips them, and
+  /// if they held the turn it passes on. When only one player is left
+  /// playing the match ends: the first finisher wins, or that last player if
+  /// nobody has finished.
+  ///
+  /// Only call it at a settled point (a roll or a token choice is awaited),
+  /// as `MatchSync` does: mid-move, the move in progress would still pass
+  /// the turn afterwards.
+  void forfeit(String playerId) {
+    if (winnerId != null || isOut(playerId) || !tokens.containsKey(playerId)) {
+      return;
+    }
+    final name = players.firstWhere((p) => p.id == playerId).name;
+    forfeited.add(playerId);
+    for (final t in tokens[playerId]!) {
+      t.steps = 0;
+    }
+    homeOrder[playerId]!.clear();
+
+    final left = [for (final p in players) if (!isOut(p.id)) p];
+    if (left.length <= 1) {
+      _autoMoveTimer?.cancel();
+      movableTokens = [];
+      winnerId = finishOrder.isNotEmpty
+          ? finishOrder.first
+          : left.isNotEmpty
+              ? left.first.id
+              : playerId; // unreachable: a match always has 2+ seats
+      final winner = players.firstWhere((p) => p.id == winnerId);
+      message = '${winner.name} wins!';
+      _events.add(GameEvent.win);
+      notifyListeners();
+      return;
+    }
+    if (currentPlayer.id == playerId) {
+      _endTurn(forceAdvance: true);
+    }
+    message = "$name left the match — ${currentPlayer.name}'s turn";
+    notifyListeners();
+  }
 
   /// [playerId]'s place (1 = first) once they have finished, else null.
   int? placeOf(String playerId) {
@@ -162,7 +213,8 @@ class LudoGame extends ChangeNotifier {
 
   /// Every player, best first: the finishers in [finishOrder], then the rest
   /// by tokens home, then by total steps travelled (a stable sort, so seat
-  /// order breaks any tie left).
+  /// order breaks any tie left), then those who left the match, the last to
+  /// leave first.
   List<Player> get ranking {
     final done = [
       for (final id in finishOrder) players.firstWhere((p) => p.id == id)
@@ -171,7 +223,10 @@ class LudoGame extends ChangeNotifier {
         tokens[p.id]!.fold(0, (sum, t) => sum + t.steps);
     final rest = [
       for (final p in players)
-        if (!finishOrder.contains(p.id)) p
+        if (!isOut(p.id)) p
+    ];
+    final gone = [
+      for (final id in forfeited.reversed) players.firstWhere((p) => p.id == id)
     ];
     // List.sort isn't stable: sort indices with seat order as the last key.
     final seat = {for (var i = 0; i < players.length; i++) players[i].id: i};
@@ -181,7 +236,7 @@ class LudoGame extends ChangeNotifier {
       final s = steps(b).compareTo(steps(a));
       return s != 0 ? s : seat[a.id]!.compareTo(seat[b.id]!);
     });
-    return [...done, ...rest];
+    return [...done, ...rest, ...gone];
   }
 
   /// True when [rollDice] would be accepted right now.
@@ -467,6 +522,7 @@ class LudoGame extends ChangeNotifier {
     isAnimating = false;
     winnerId = null;
     finishOrder.clear();
+    forfeited.clear();
     for (final order in homeOrder.values) {
       order.clear();
     }
@@ -491,6 +547,7 @@ class LudoGame extends ChangeNotifier {
         'winnerId': winnerId,
         'message': message,
         'finishOrder': finishOrder,
+        'forfeited': forfeited,
         'homeOrder': homeOrder,
         'captures': captures,
         'tokens': {
@@ -527,6 +584,14 @@ class LudoGame extends ChangeNotifier {
     }
     if (game.finishOrder.isEmpty && game.winnerId != null) {
       game.finishOrder.add(game.winnerId!);
+    }
+    // F15; only an online match has any.
+    for (final id in (json['forfeited'] as List?) ?? const []) {
+      if (id is String &&
+          game.tokens.containsKey(id) &&
+          !game.forfeited.contains(id)) {
+        game.forfeited.add(id);
+      }
     }
     final homes = (json['homeOrder'] as Map?)?.cast<String, dynamic>() ?? {};
     homes.forEach((playerId, ids) {

@@ -71,4 +71,13 @@ class SnakeLadderMatchEngine implements MatchEngine {
 
   @override
   void applySelect(int tokenId) {}
+
+  @override
+  bool isOut(String playerId) => game.hasLeft(playerId);
+
+  @override
+  bool hasLeft(String playerId) => game.hasLeft(playerId);
+
+  @override
+  void applyForfeit(String playerId) => game.forfeit(playerId);
 }

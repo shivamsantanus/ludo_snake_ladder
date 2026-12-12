@@ -1,10 +1,18 @@
 import 'package:flutter/foundation.dart';
 
-/// What a turn can do. Both games roll; only Ludo also picks a token.
-enum MatchActionType { roll, select }
+/// What a log entry does. Both games roll; only Ludo also picks a token.
+/// [forfeit] (F15) is never a turn: the host appends it when a guest's device
+/// has been away too long, and every device removes that seat at the same
+/// point in the log. Guests can't send it (the host drops such an intent).
+///
+/// Older app versions don't know [forfeit]: their `tryParse` returns null for
+/// it, so they drop the entry rather than crash.
+enum MatchActionType { roll, select, forfeit }
 
 /// One settled step of an online match, as the **host** decided it and
 /// broadcast it to every device (host included).
+///
+/// A forfeit names the removed seat in [playerId], with [value] 0.
 ///
 /// Actions form an append-only log numbered from 0 by [seq]. Every device
 /// replays the log, in order, into its own engine copy — so the same

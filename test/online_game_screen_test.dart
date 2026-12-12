@@ -10,6 +10,7 @@ import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/online_match.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
 import 'package:ludo_snake_ladder/core/screen_awake.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_player_card.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board_view.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_game.dart';
@@ -17,6 +18,7 @@ import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_screen.dar
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/widgets/dice_widget.dart';
 import 'package:ludo_snake_ladder/widgets/game_result_view.dart';
+import 'package:ludo_snake_ladder/widgets/online_status_bar.dart';
 
 late MemoryOnlineBackend backend;
 late Room room;
@@ -163,6 +165,82 @@ void main() {
 
     expect(find.text('The match has ended'), findsOneWidget);
     expect(find.byType(DiceWidget), findsNothing);
+  });
+
+  // F15: a player away too long is out; reopening the board says so.
+  testWidgets('a removed player sees they left the match', (tester) async {
+    await tester.runAsync(() async {
+      await _startRoom(GameStorage.ludo);
+      await backend.publishAction(
+        room.code,
+        const MatchAction(
+            seq: 0, playerId: 'p1', type: MatchActionType.forfeit, value: 0),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: LudoScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(find.text('You left the match'), findsOneWidget);
+    expect(find.text('You were away too long and left the match.'),
+        findsOneWidget);
+    // Not the result screen, even though Hana won by it.
+    expect(find.byType(GameResultView), findsNothing);
+  });
+
+  testWidgets("the others see a seat that left: faded card, 'Left'",
+      (tester) async {
+    await tester.runAsync(() async {
+      backend = MemoryOnlineBackend(random: Random(5));
+      backend.debugSignInAs('host');
+      room = await backend.createRoom(
+          gameType: GameStorage.ludo, hostName: 'Hana');
+      for (final (uid, name) in [('guest', 'Gus'), ('guest2', 'Ivy')]) {
+        backend.debugSignInAs(uid);
+        await backend.joinRoom(code: room.code, name: name);
+      }
+      backend.debugSignInAs('host');
+      room = await backend.startMatch(room.code);
+      await backend.publishAction(
+        room.code,
+        const MatchAction(
+            seq: 0, playerId: 'p2', type: MatchActionType.forfeit, value: 0),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: LudoScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('ludo-card-left')), findsOneWidget);
+    expect(find.text('You left the match'), findsNothing);
+    expect(find.byType(GameResultView), findsNothing, reason: 'play goes on');
+  });
+
+  testWidgets('a card shows the away countdown', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        body: SizedBox(
+          width: 220,
+          child: LudoPlayerCard(
+            name: 'Gus',
+            isBot: false,
+            color: Colors.green,
+            active: false,
+            dieOnRight: true,
+            tokensHome: 1,
+            away: awayLabel(const Duration(seconds: 105)),
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('Away · 1:45'), findsOneWidget);
   });
 
   test('an online result view offers no local rematch', () {

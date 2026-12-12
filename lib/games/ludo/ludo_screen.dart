@@ -268,10 +268,11 @@ class _LudoScreenState extends State<LudoScreen>
   }
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
-  /// game (winner shown), or an online one whose room closed, exits freely.
+  /// game (winner shown), or an online one that ended for this device (room
+  /// closed, host left, this player removed), exits freely.
   /// Returns whether it's OK to leave.
   Future<bool> _confirmLeave() async {
-    if (game.winnerId != null || (_sync?.roomClosed ?? false)) return true;
+    if (game.winnerId != null || (_sync?.endedHere ?? false)) return true;
     // A local match holds still while the player decides: no auto-roll, no
     // auto-pick, no bot moves behind the dialog. Online keeps running — the
     // other seats are still playing and this device's timers are their
@@ -321,7 +322,7 @@ class _LudoScreenState extends State<LudoScreen>
   void _syncPickTimer() {
     final run = !_onHold &&
         game.winnerId == null &&
-        !(_sync?.roomClosed ?? false) &&
+        !(_sync?.endedHere ?? false) &&
         game.awaitingTokenChoice &&
         game.movableTokens.length > 1 &&
         !game.currentPlayer.isBot &&
@@ -419,9 +420,15 @@ class _LudoScreenState extends State<LudoScreen>
       listenable: Listenable.merge([game, if (_sync case final s?) s]),
       builder: (context, _) {
         final sync = _sync;
-        if (sync != null && sync.roomClosed && game.winnerId == null) {
-          return RoomClosedView(
-              onBack: () => Navigator.of(context).pop());
+        if (sync != null) {
+          void back() => Navigator.of(context).pop();
+          // F15: this player was away too long and is out, even if the
+          // match then ended (2 players: the other one won).
+          if (sync.removed) return RoomClosedView.removed(onBack: back);
+          if (game.winnerId == null) {
+            if (sync.roomClosed) return RoomClosedView(onBack: back);
+            if (sync.hostLeft) return RoomClosedView.hostLeft(onBack: back);
+          }
         }
         if (game.winnerId != null) {
           // Finish order, then the rest by tokens home and steps (F16).
@@ -437,9 +444,11 @@ class _LudoScreenState extends State<LudoScreen>
                   rank: i + 1,
                   name: ranked[i].name,
                   color: game.playerColors[ranked[i].id]!.color,
-                  detail: game.isOut(ranked[i].id)
-                      ? 'Finished'
-                      : '${game.tokensHome(ranked[i].id)} / 4 home',
+                  detail: game.hasLeft(ranked[i].id)
+                      ? 'Left'
+                      : game.placeOf(ranked[i].id) != null
+                          ? 'Finished'
+                          : '${game.tokensHome(ranked[i].id)} / 4 home',
                   isWinner: ranked[i].id == game.winnerId,
                 ),
             ],
@@ -500,6 +509,11 @@ class _LudoScreenState extends State<LudoScreen>
         captures: game.captures[player.id] ?? 0,
         height: height,
         place: game.placeOf(player.id),
+        hasLeft: game.hasLeft(player.id),
+        away: switch (sync?.awayLeft(player.id)) {
+          final left? => awayLabel(left),
+          null => null,
+        },
         status: active ? _status(mine: mine) : null,
         showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
         die: active
