@@ -1151,7 +1151,7 @@ class _YardMedal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = cell * 3;
+    final size = cell * 3.2;
     final c = centerOf(color) * cell;
     final medal = PlaceMedal(
       place: place,

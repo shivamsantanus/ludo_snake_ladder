@@ -316,7 +316,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       of the turn order (`isOut`, the one rule `_endTurn` uses: F15's forfeit
       should join it) and loses its extra roll; the rest play on until one is
       left; 2 players end at the first finish as before. A **numbered medal**
-      (gold/silver/bronze, ribbon in the player's colour) pops into the
+      (gold/silver/bronze; since 2026-12-12 the ornate **"D · Rosette"**:
+      saw-tooth edge, laurel, two notched ribbon tails in the player's
+      colour, picked from 6 designs after the user's reference) pops into the
       finisher's empty yard with a celebration (`GameEvent.placed`: win sound
       + haptics) and stays; their card shows the medal and "1st place".
       Results rank by finish order, then tokens home, steps, seat. Details:

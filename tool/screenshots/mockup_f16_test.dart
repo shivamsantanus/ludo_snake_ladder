@@ -36,6 +36,7 @@ import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_piece.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_medal.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_player_card.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
@@ -602,7 +603,7 @@ class _BurstBoard extends StatelessWidget {
             toks: toks,
             home: home,
             active: LudoColor.red,
-            hide: {mover},
+            hide: const {mover},
           ),
         ),
         Positioned.fill(
@@ -1421,6 +1422,479 @@ class _FinishDemo extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Round 3 (2026-12-12): ornate medal designs, after the user's reference
+// sheet (metallic gold, beaded rims, laurels, a star, octagons, ribbons).
+// Original designs in that style; painted, so they scale from the yard (about
+// 67 px) down to the card (38 px).
+// ---------------------------------------------------------------------------
+
+enum _MShape { round, octagon, scallop }
+
+enum _MRibbon { neck, tails, band }
+
+class _MedalSpec {
+  final String name;
+  final String sub;
+  final _MShape shape;
+  final _MRibbon ribbon;
+  final bool beads;
+  final bool laurel; // inside the rim
+  final bool wreath; // laurel outside the medal
+  final bool star; // a raised star plaque round the number
+  final bool title; // "1ST" with small stars instead of a bare number
+  const _MedalSpec(this.name, this.sub, this.shape, this.ribbon,
+      {this.beads = false,
+      this.laurel = false,
+      this.wreath = false,
+      this.star = false,
+      this.title = false});
+}
+
+const _medalSpecs = [
+  _MedalSpec('A · Laurel', 'beaded rim, laurel round the number, neck ribbon',
+      _MShape.round, _MRibbon.neck,
+      beads: true, laurel: true),
+  _MedalSpec('B · Star', 'raised star on the disc, neck ribbon',
+      _MShape.round, _MRibbon.neck,
+      beads: true, star: true),
+  _MedalSpec('C · Octagon', 'eight-sided badge, laurel, ribbon band behind',
+      _MShape.octagon, _MRibbon.band,
+      beads: true, laurel: true),
+  _MedalSpec('D · Rosette', 'saw-tooth gold edge, two ribbon tails',
+      _MShape.scallop, _MRibbon.tails,
+      laurel: true),
+  _MedalSpec('E · Seal', '"1ST" under three stars, two ribbon tails',
+      _MShape.round, _MRibbon.tails,
+      beads: true, title: true),
+  _MedalSpec('F · Wreath', 'octagon inside an open laurel wreath, tails',
+      _MShape.octagon, _MRibbon.tails,
+      wreath: true),
+];
+
+/// hi, light, mid, dark, deep.
+const _metals = {
+  1: [Color(0xFFFFF6C2), Color(0xFFF6D873), Color(0xFFD5A534), Color(0xFF8E6516), Color(0xFF5A400C)],
+  2: [Color(0xFFFFFFFF), Color(0xFFE6EBEF), Color(0xFFB3BCC3), Color(0xFF6C767E), Color(0xFF454D54)],
+  3: [Color(0xFFFFE3C6), Color(0xFFE9AA73), Color(0xFFBF783C), Color(0xFF7A431E), Color(0xFF512C13)],
+};
+
+class _OrnateMedal extends StatelessWidget {
+  final _MedalSpec spec;
+  final int place;
+  final Color ribbon;
+  final double size;
+  final bool bare; // no ribbon (the card)
+  const _OrnateMedal(this.spec, this.place, this.ribbon, this.size,
+      {this.bare = false});
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      size: Size.square(size),
+      painter: _OrnatePainter(spec, place, ribbon, bare));
+}
+
+class _OrnatePainter extends CustomPainter {
+  final _MedalSpec spec;
+  final int place;
+  final Color ribbon;
+  final bool bare;
+  _OrnatePainter(this.spec, this.place, this.ribbon, this.bare);
+
+  List<Color> get m => _metals[place.clamp(1, 3)]!;
+
+  Shader _sheen(Rect r, {bool flip = false}) {
+    final c = [m[2], m[0], m[1], m[2], m[3], m[2], m[1]];
+    return LinearGradient(
+      begin: flip ? Alignment.bottomRight : Alignment.topLeft,
+      end: flip ? Alignment.topLeft : Alignment.bottomRight,
+      colors: c,
+      stops: const [0, 0.18, 0.32, 0.5, 0.72, 0.88, 1],
+    ).createShader(r);
+  }
+
+  Path _shape(Offset c, double r) {
+    switch (spec.shape) {
+      case _MShape.round:
+        return Path()..addOval(Rect.fromCircle(center: c, radius: r));
+      case _MShape.octagon:
+        final p = Path();
+        for (var i = 0; i < 8; i++) {
+          final a = math.pi / 8 + i * math.pi / 4;
+          final q = c + Offset(math.cos(a), math.sin(a)) * r;
+          i == 0 ? p.moveTo(q.dx, q.dy) : p.lineTo(q.dx, q.dy);
+        }
+        return p..close();
+      case _MShape.scallop:
+        final p = Path();
+        const n = 40;
+        for (var i = 0; i < n; i++) {
+          final a = i * 2 * math.pi / n;
+          final rr = i.isEven ? r : r * 0.9;
+          final q = c + Offset(math.cos(a), math.sin(a)) * rr;
+          i == 0 ? p.moveTo(q.dx, q.dy) : p.lineTo(q.dx, q.dy);
+        }
+        return p..close();
+    }
+  }
+
+  Path _starPath(Offset c, double r, double inner) {
+    final p = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -math.pi / 2 + i * math.pi / 5;
+      final rr = i.isEven ? r : r * inner;
+      final q = c + Offset(math.cos(a), math.sin(a)) * rr;
+      i == 0 ? p.moveTo(q.dx, q.dy) : p.lineTo(q.dx, q.dy);
+    }
+    return p..close();
+  }
+
+  void _laurel(Canvas canvas, Offset c, double r, double leaf,
+      {double from = 100, double to = 250}) {
+    final fill = Paint()..color = m[3];
+    final edge = Paint()
+      ..color = m[1]
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.6, leaf * 0.12);
+    for (final side in [1.0, -1.0]) {
+      // Stem.
+      final stem = Path();
+      for (var d = from; d <= to; d += 4) {
+        final a = (side > 0 ? d : 180 - d) * math.pi / 180;
+        final q = c + Offset(math.cos(a), math.sin(a)) * r;
+        d == from ? stem.moveTo(q.dx, q.dy) : stem.lineTo(q.dx, q.dy);
+      }
+      canvas.drawPath(
+          stem,
+          Paint()
+            ..color = m[3]
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.8, leaf * 0.18));
+      // Leaf pairs pointing up the branch.
+      for (var d = from + 8; d <= to; d += 17) {
+        final a = (side > 0 ? d : 180 - d) * math.pi / 180;
+        final q = c + Offset(math.cos(a), math.sin(a)) * r;
+        final tangent = a + (side > 0 ? -math.pi / 2 : math.pi / 2);
+        for (final out in [1.0, -1.0]) {
+          canvas.save();
+          canvas.translate(q.dx, q.dy);
+          canvas.rotate(tangent + out * 0.55 * side);
+          final rect = Rect.fromCenter(
+              center: Offset(leaf * 0.55, 0), width: leaf * 1.1, height: leaf * 0.48);
+          canvas.drawOval(rect, fill);
+          canvas.drawOval(rect, edge);
+          canvas.restore();
+        }
+      }
+    }
+  }
+
+  void _text(Canvas canvas, Offset c, String s, double fs, {double dy = 0}) {
+    TextPainter tp(Color col) => TextPainter(
+          text: TextSpan(
+              text: s,
+              style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: fs,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                  color: col)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+    final light = tp(m[0]);
+    final dark = tp(m[4]);
+    final at = c + Offset(-dark.width / 2, -dark.height / 2 + dy);
+    light.paint(canvas, at + Offset(0, fs * 0.06)); // engraved: light below
+    dark.paint(canvas, at);
+  }
+
+  void _ribbonBack(Canvas canvas, Size size, Offset c, double r) {
+    final main = Paint()..color = ribbon;
+    final shade = Paint()..color = Color.lerp(ribbon, Colors.black, 0.28)!;
+    final stripe = Paint()
+      ..color = Color.lerp(ribbon, Colors.white, 0.35)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, r * 0.05);
+    switch (spec.ribbon) {
+      case _MRibbon.neck:
+        final w = r * 0.62;
+        for (final side in [-1.0, 1.0]) {
+          final topX = c.dx + side * r * 0.9;
+          final p = Path()
+            ..moveTo(topX - w / 2, 0)
+            ..lineTo(topX + w / 2, 0)
+            ..lineTo(c.dx + side * r * 0.1 + w / 2 * side.sign * 0, c.dy - r * 0.7)
+            ..lineTo(c.dx - side * r * 0.35, c.dy - r * 0.7)
+            ..close();
+          canvas.drawPath(p, side < 0 ? main : shade);
+          canvas.drawLine(Offset(topX, 0),
+              Offset(c.dx - side * r * 0.12, c.dy - r * 0.7), stripe);
+        }
+        // The ring the medal hangs from.
+        canvas.drawCircle(
+            c - Offset(0, r * 1.02),
+            r * 0.16,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = r * 0.08
+              ..shader = _sheen(Rect.fromCircle(center: c, radius: r)));
+      case _MRibbon.tails:
+        final w = r * 0.5, len = r * 1.55;
+        for (final side in [-1.0, 1.0]) {
+          canvas.save();
+          canvas.translate(c.dx + side * r * 0.2, c.dy + r * 0.35);
+          canvas.rotate(side * 0.42);
+          final p = Path()
+            ..moveTo(-w / 2, 0)
+            ..lineTo(w / 2, 0)
+            ..lineTo(w / 2, len)
+            ..lineTo(0, len - w * 0.42)
+            ..lineTo(-w / 2, len)
+            ..close();
+          canvas.drawPath(p, side < 0 ? main : shade);
+          for (final x in [-w * 0.28, w * 0.28]) {
+            canvas.drawLine(Offset(x, 0), Offset(x, len - w * 0.2), stripe);
+          }
+          canvas.restore();
+        }
+      case _MRibbon.band:
+        final h = r * 0.56, half = r * 1.45;
+        final p = Path()
+          ..moveTo(c.dx - half, c.dy - h / 2)
+          ..lineTo(c.dx + half, c.dy - h / 2)
+          ..lineTo(c.dx + half - h * 0.38, c.dy)
+          ..lineTo(c.dx + half, c.dy + h / 2)
+          ..lineTo(c.dx - half, c.dy + h / 2)
+          ..lineTo(c.dx - half + h * 0.38, c.dy)
+          ..close();
+        canvas.drawPath(p, main);
+        // Folds where it tucks behind the medal.
+        for (final side in [-1.0, 1.0]) {
+          final x = c.dx + side * r * 0.95;
+          canvas.drawRect(
+              Rect.fromCenter(center: Offset(x, c.dy), width: r * 0.12, height: h),
+              shade);
+        }
+        for (final y in [-h * 0.3, h * 0.3]) {
+          canvas.drawLine(Offset(c.dx - half + h * 0.2, c.dy + y),
+              Offset(c.dx + half - h * 0.2, c.dy + y), stripe);
+        }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    late Offset c;
+    late double r;
+    if (bare) {
+      c = size.center(Offset.zero);
+      r = s * (spec.wreath ? 0.36 : 0.48);
+    } else {
+      switch (spec.ribbon) {
+        case _MRibbon.neck:
+          c = Offset(s / 2, s * 0.62);
+          r = s * 0.34;
+        case _MRibbon.tails:
+          c = Offset(s / 2, s * 0.38);
+          r = s * (spec.wreath ? 0.27 : 0.32);
+        case _MRibbon.band:
+          c = Offset(s / 2, s / 2);
+          r = s * 0.34;
+      }
+      _ribbonBack(canvas, size, c, r);
+    }
+    final box = Rect.fromCircle(center: c, radius: r);
+
+    if (spec.wreath) {
+      _laurel(canvas, c, r * 1.22, r * 0.34, from: 108, to: 258);
+    }
+    // Drop shadow, dark edge, sheen face (a bevel), recessed centre.
+    canvas.drawPath(_shape(c + Offset(0, r * 0.06), r),
+        Paint()..color = Colors.black.withValues(alpha: 0.28));
+    canvas.drawPath(_shape(c, r), Paint()..color = m[4]);
+    canvas.drawPath(_shape(c, r * 0.95), Paint()..shader = _sheen(box));
+    if (spec.shape == _MShape.scallop) {
+      canvas.drawCircle(c, r * 0.8, Paint()..color = m[3]);
+      canvas.drawCircle(c, r * 0.77, Paint()..shader = _sheen(box));
+    }
+    if (spec.beads) {
+      final n = spec.shape == _MShape.octagon ? 32 : 28;
+      for (var i = 0; i < n; i++) {
+        final a = i * 2 * math.pi / n;
+        final q = c + Offset(math.cos(a), math.sin(a)) * r * 0.83;
+        canvas.drawCircle(q, r * 0.04, Paint()..color = m[3]);
+        canvas.drawCircle(q - Offset(r * 0.01, r * 0.01), r * 0.025,
+            Paint()..color = m[0]);
+      }
+    }
+    final inner = spec.shape == _MShape.scallop ? r * 0.66 : r * 0.72;
+    canvas.drawPath(
+        _shape(c, inner).shift(Offset.zero),
+        Paint()..shader = _sheen(box, flip: true));
+    canvas.drawPath(
+        _shape(c, inner),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(0.7, r * 0.035)
+          ..color = m[3]);
+    if (spec.laurel) {
+      _laurel(canvas, c, inner * 0.8, inner * 0.24, from: 115, to: 245);
+    }
+    if (spec.star) {
+      final st = _starPath(c, inner * 0.92, 0.48);
+      canvas.drawPath(st.shift(Offset(0, r * 0.04)),
+          Paint()..color = m[4].withValues(alpha: 0.6));
+      canvas.drawPath(st, Paint()..shader = _sheen(box));
+      canvas.drawPath(
+          st,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.7, r * 0.03)
+            ..color = m[3]);
+    }
+    if (spec.title) {
+      for (final dx in [-1.0, 0.0, 1.0]) {
+        canvas.drawPath(
+            _starPath(c + Offset(dx * inner * 0.3, -inner * 0.5 + dx.abs() * inner * 0.06),
+                inner * 0.11, 0.45),
+            Paint()..color = m[4]);
+      }
+      _text(canvas, c, PlaceMedal.ordinal(place).toUpperCase(),
+          inner * 0.62, dy: inner * 0.05);
+      canvas.drawLine(
+          c + Offset(-inner * 0.45, inner * 0.45),
+          c + Offset(inner * 0.45, inner * 0.45),
+          Paint()
+            ..color = m[4]
+            ..strokeWidth = math.max(0.7, r * 0.03));
+    } else {
+      _text(canvas, c, '$place', inner * (spec.star ? 0.7 : 1.0),
+          dy: spec.star ? inner * 0.06 : 0);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrnatePainter old) => true;
+}
+
+/// One design on the board: gold in red's yard, silver in yellow's, bronze
+/// in blue's; and on the three finished cards.
+class _MedalBoard extends StatelessWidget {
+  final _MedalSpec spec;
+  const _MedalBoard(this.spec);
+
+  @override
+  Widget build(BuildContext context) {
+    const side = 336.0, cell = side / 15;
+    final skin = context.boardSkin;
+    const toks = [
+      _Tok(LudoColor.red, 0, 57), _Tok(LudoColor.red, 1, 57),
+      _Tok(LudoColor.red, 2, 57), _Tok(LudoColor.red, 3, 57),
+      _Tok(LudoColor.yellow, 0, 57), _Tok(LudoColor.yellow, 1, 57),
+      _Tok(LudoColor.yellow, 2, 57), _Tok(LudoColor.yellow, 3, 57),
+      _Tok(LudoColor.blue, 0, 57), _Tok(LudoColor.blue, 1, 57),
+      _Tok(LudoColor.blue, 2, 57), _Tok(LudoColor.blue, 3, 57),
+      _Tok(LudoColor.green, 0, 57), _Tok(LudoColor.green, 1, 30),
+      _Tok(LudoColor.green, 2, 30), _Tok(LudoColor.green, 3, 0),
+    ];
+    Widget yard(LudoColor c, int place) {
+      final o = _YardAward._box[c]! * cell;
+      return Positioned(
+        left: o.dx,
+        top: o.dy,
+        width: 4 * cell,
+        height: 4 * cell,
+        child: Stack(alignment: Alignment.center, children: [
+          Positioned.fill(
+              child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      color: skin.ludoYardBox,
+                      borderRadius: BorderRadius.circular(cell * 0.45)))),
+          _OrnateMedal(spec, place, skin.tonePlayer(c.color), cell * 3.2),
+        ]),
+      );
+    }
+
+    Widget card(String name, LudoColor c, int place, bool left) {
+      final palette = context.palette;
+      final metal = _metals[place]![2];
+      final row = [
+        _OrnateMedal(spec, place, c.color, 40, bare: true),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment:
+                left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+            children: [
+              Text(name,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: palette.ink)),
+              const SizedBox(height: 4),
+              Text('${PlaceMedal.ordinal(place)} place',
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color.lerp(metal, Colors.black, 0.35))),
+            ],
+          ),
+        ),
+      ];
+      return Container(
+        height: LudoPlayerCard.height,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Color.lerp(palette.surface, metal, 0.12),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: metal, width: 1.5),
+        ),
+        child: Row(children: left ? row : row.reversed.toList()),
+      );
+    }
+
+    return SizedBox(
+      width: side,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(child: card('Asha', LudoColor.red, 1, true)),
+          const SizedBox(width: 10),
+          Expanded(
+              child: LudoPlayerCard(
+                  name: 'Ben',
+                  isBot: false,
+                  color: LudoColor.green.color,
+                  active: false,
+                  dieOnRight: false,
+                  tokensHome: 1)),
+        ]),
+        const SizedBox(height: 12),
+        SizedBox.square(
+          dimension: side,
+          child: Stack(children: [
+            const _MockBoard(
+                side: side,
+                toks: toks,
+                fan: _Fan.grid,
+                home: _Home.arc,
+                active: LudoColor.green),
+            yard(LudoColor.red, 1),
+            yard(LudoColor.yellow, 2),
+            yard(LudoColor.blue, 3),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: card('Bot 4', LudoColor.blue, 3, true)),
+          const SizedBox(width: 10),
+          Expanded(child: card('Chen', LudoColor.yellow, 2, false)),
+        ]),
+      ]),
+    );
+  }
+}
+
 void main() {
   setUpAll(_loadFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -1448,7 +1922,7 @@ void main() {
     const window = Rect.fromLTWH(0, 0.5 * cell, 10 * cell, 9.5 * cell);
     await _still(
         tester,
-        Size(4 * (10 * cell * 1.6 + 30) + 20, 9.5 * cell * 1.6 + 130),
+        const Size(4 * (10 * cell * 1.6 + 30) + 20, 9.5 * cell * 1.6 + 130),
         _Sheet('F16 · Shared cells, zoomed: 2 red · star with 3 colours · 3 green in the lane · 2 red + 2 blue on a star · 2 yellow', [
           for (final f in _Fan.values)
             _Panel(_fanTitle[f]!, _fanSub[f]!, boardSize,
@@ -1464,7 +1938,7 @@ void main() {
     const scale = 2.4;
     await _still(
         tester,
-        Size(4 * (6 * cell * scale + 30) + 20, 6 * cell * scale + 130),
+        const Size(4 * (6 * cell * scale + 30) + 20, 6 * cell * scale + 130),
         _Sheet('F16 · Home: red 4 home, green 3, blue 2, yellow 1 (green to move)', [
           for (final h in _Home.values)
             _Panel(_homeTitle[h]!, _homeSub[h]!, boardSize,
@@ -1507,7 +1981,7 @@ void main() {
       const scale = 2.2;
       const w = 6 * cell * scale;
       final frame = ValueNotifier<double>(0);
-      _surface(tester, Size(4 * (w + 30) + 20, w + 130));
+      _surface(tester, const Size(4 * (w + 30) + 20, w + 130));
       final key = GlobalKey();
       await tester.pumpWidget(_app(
         key,
@@ -1597,14 +2071,14 @@ void main() {
         _Sheet('F16 · Picks on every theme: small fan · arc home · award in the yard', [
           for (final (id, b, name) in _themes)
             _Panel(name, 'small fan', boardSize,
-                themed(id, b, _MockBoard(side: board, toks: _fanToks, fan: _Fan.grid)),
+                themed(id, b, const _MockBoard(side: board, toks: _fanToks, fan: _Fan.grid)),
                 window: fanWin, scale: 1.1, width: pw + 10),
           for (final (id, b, name) in _themes)
             _Panel(name, 'arc home', boardSize,
                 themed(
                     id,
                     b,
-                    _MockBoard(
+                    const _MockBoard(
                         side: board,
                         toks: _homeToks,
                         fan: _Fan.grid,
@@ -1786,7 +2260,67 @@ void main() {
       }
     });
   }
+
+  testWidgets('medal designs', (tester) async {
+    // Close-ups: each design in gold, silver, bronze on a dark plate.
+    const tile = 132.0;
+    await _still(
+        tester,
+        const Size(3 * (3 * tile + 60) + 80, 2 * (tile + 120) + 120),
+        _Sheet('F16 · Medal designs (close-up, gold / silver / bronze)', [
+          for (final spec in _medalSpecs)
+            SizedBox(
+              width: 3 * tile + 40,
+              child: Column(children: [
+                Text(spec.name,
+                    style: const TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: _ink)),
+                Text(spec.sub,
+                    style: const TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 12,
+                        color: _soft)),
+                const SizedBox(height: 6),
+                Container(
+                  color: const Color(0xFF15131A),
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final (place, c) in [
+                          (1, LudoColor.red),
+                          (2, LudoColor.yellow),
+                          (3, LudoColor.blue),
+                        ])
+                          _OrnateMedal(spec, place, c.color, tile),
+                      ]),
+                ),
+              ]),
+            ),
+        ], columns: 3),
+        'medals_closeup');
+  });
+
+  testWidgets('medal designs on the board', (tester) async {
+    const w = 336.0, h = 336.0 + 2 * 68 + 24;
+    await _still(
+        tester,
+        const Size(3 * (w + 40) + 80, 2 * (h + 120) + 80),
+        _Sheet('F16 · Medal designs at real size: yards (1st red, 2nd yellow, 3rd blue) and cards', [
+          for (final spec in _medalSpecs)
+            _Panel(spec.name, spec.sub, const Size(w, h),
+                Material(
+                    type: MaterialType.transparency,
+                    child: _MedalBoard(spec)),
+                width: w + 10),
+        ], columns: 3),
+        'medals_board');
+  });
 }
+
 
 int _seedFor(int face) {
   for (var s = 0; s < 100000; s++) {

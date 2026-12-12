@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
+import 'package:ludo_snake_ladder/games/ludo/ludo_medal.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
 
 void main() {
@@ -187,11 +188,11 @@ void main() {
     await pumpBoard(tester, game);
     expect(find.byKey(const ValueKey('ludo-medal-red')), findsOneWidget);
     expect(find.byKey(const ValueKey('ludo-medal-green')), findsNothing);
-    expect(
-        find.descendant(
-            of: find.byKey(const ValueKey('ludo-medal-red')),
-            matching: find.text('1')),
-        findsOneWidget);
+    final medal = tester.widget<PlaceMedal>(find.descendant(
+        of: find.byKey(const ValueKey('ludo-medal-red')),
+        matching: find.byType(PlaceMedal)));
+    expect(medal.place, 1);
+    expect(medal.ribbon, isNotNull, reason: 'the yard medal has its tails');
   });
 
   testWidgets('a new finish pops its medal in; a restored one just shows',

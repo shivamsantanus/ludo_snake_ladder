@@ -1955,4 +1955,13 @@ Roadmap entry as it stood when the work started (verbatim):
   replaces the board at once (as a win always did), so that finisher's
   medal pop isn't seen; the results view is the celebration. No device
   check yet (in the roadmap's phone pass).
-
+- **Medal redesign (2026-12-12):** the user sent a reference sheet of ornate
+  gold medals. Six original designs in that style were rendered
+  (`mockup_f16_test.dart` "medal designs": `medals_closeup.png`,
+  `medals_board.png`): A Laurel, B Star, C Octagon, D Rosette, E Seal,
+  F Wreath. Picked **D · Rosette**. `PlaceMedal` is now painted
+  (`_RosettePainter`): 40-point saw-tooth edge, metallic sheen gradient
+  (5 shades per metal), recessed centre, laurel, engraved number; with
+  `ribbon` two notched tails (yard, 3.2 cells), without it the bare medal
+  (card, 38 px). The number is painted, so tests read `PlaceMedal.place`
+  (a `Semantics` label carries "1st place").

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ludo_snake_ladder/games/ludo/ludo_medal.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_player_card.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 
@@ -35,7 +36,10 @@ void main() {
       (tester) async {
     await pump(tester, place: 2);
     expect(find.byKey(const ValueKey('ludo-card-medal')), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    final medal = tester.widget<PlaceMedal>(
+        find.byKey(const ValueKey('ludo-card-medal')));
+    expect(medal.place, 2);
+    expect(medal.ribbon, isNull, reason: 'the card shows the bare medal');
     expect(find.text('2nd place'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
