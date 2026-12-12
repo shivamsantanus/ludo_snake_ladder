@@ -21,6 +21,9 @@ final _gear = find.byKey(const ValueKey('game-header-settings'));
 final _help = find.byKey(const ValueKey('game-header-help'));
 final _popover = find.byKey(const ValueKey('game-settings-popover'));
 
+/// Long enough for a toggle's icon swap (both icons exist during it).
+const _swap = Duration(milliseconds: 300);
+
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 600));
@@ -113,16 +116,19 @@ void main() {
     expect(_icon(tester, 'game-settings-sound').icon, Icons.volume_up_outlined);
     await tester.tap(find.byKey(const ValueKey('game-settings-sound')));
     await tester.pump();
+    await tester.pump(_swap);
     expect(settings.soundEnabled, isFalse);
     expect(_icon(tester, 'game-settings-sound').icon, Icons.volume_off_outlined);
 
     await tester.tap(find.byKey(const ValueKey('game-settings-music')));
     await tester.pump();
+    await tester.pump(_swap);
     expect(settings.musicEnabled, isFalse);
     expect(_icon(tester, 'game-settings-music').icon, Icons.music_off_outlined);
 
     await tester.tap(find.byKey(const ValueKey('game-settings-vibration')));
     await tester.pump();
+    await tester.pump(_swap);
     expect(settings.hapticsEnabled, isFalse);
     expect(_icon(tester, 'game-settings-vibration').icon,
         Icons.mobile_off_outlined);
@@ -130,6 +136,7 @@ void main() {
     // Tap again: back on.
     await tester.tap(find.byKey(const ValueKey('game-settings-sound')));
     await tester.pump();
+    await tester.pump(_swap);
     expect(settings.soundEnabled, isTrue);
 
     // A tap outside closes it, and the game is still there.
