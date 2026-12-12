@@ -158,6 +158,7 @@ class GameSettingsPopover extends StatelessWidget {
           ],
         ),
         child: Material(
+          // Gives the labels the theme's text style; the toggles draw no ink.
           type: MaterialType.transparency,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -199,7 +200,11 @@ class GameSettingsPopover extends StatelessWidget {
   }
 }
 
-class _Toggle extends StatelessWidget {
+/// One round toggle. No Material ink: a splash sized for the whole button
+/// (circle + label) spilled over the label and its neighbours (seen on the
+/// phone). Instead the circle dips while pressed and springs back, its
+/// colour fades, and the icon swaps with a quick scale.
+class _Toggle extends StatefulWidget {
   final IconData on;
   final IconData off;
   final String label;
@@ -216,42 +221,80 @@ class _Toggle extends StatelessWidget {
   });
 
   @override
+  State<_Toggle> createState() => _ToggleState();
+}
+
+class _ToggleState extends State<_Toggle> {
+  bool _pressed = false;
+
+  void _press(bool down) {
+    if (down != _pressed) setState(() => _pressed = down);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final accent = Theme.of(context).colorScheme.primary;
+    final value = widget.value;
     return Semantics(
       button: true,
       toggled: value,
-      label: label,
+      label: widget.label,
       excludeSemantics: true,
-      child: InkResponse(
-        onTap: () => onChanged(!value),
-        radius: 30,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
+        onTap: () => widget.onChanged(!value),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: value
-                    ? accent.withValues(alpha: 0.12)
-                    : palette.ink.withValues(alpha: 0.05),
+            AnimatedScale(
+              scale: _pressed ? 0.88 : 1,
+              duration: Duration(milliseconds: _pressed ? 90 : 220),
+              curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: value
+                      ? accent.withValues(alpha: 0.12)
+                      : palette.ink.withValues(alpha: 0.05),
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutBack,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween(begin: 0.6, end: 1.0).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: Icon(
+                    value ? widget.on : widget.off,
+                    key: ValueKey(value),
+                    size: 21,
+                    color: value ? accent : palette.inkSoft,
+                  ),
+                ),
               ),
-              child: Icon(value ? on : off,
-                  size: 21, color: value ? accent : palette.inkSoft),
             ),
             const SizedBox(height: 5),
-            Text(
-              label,
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 180),
               style: TextStyle(
                 fontFamily: AppTextStyles.fontFamily,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w500,
                 color: value ? palette.ink : palette.inkSoft,
               ),
+              child: Text(widget.label),
             ),
           ],
         ),
