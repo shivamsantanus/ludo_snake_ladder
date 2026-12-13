@@ -392,10 +392,16 @@ rewrite. See the "Customization" and "Economy" chunks.
       theirs unless it clashes, then get the next free colour **on that
       phone only**. Rules, moves and the online log stay on seats; colour is
       a per-device seat → colour map (board yards, lanes, tokens, cards,
-      die, medals). **NEEDS USER before code:** mockups for where the online
-      pick lives (a swatch row on your own lobby seat vs a "My colour" in
-      Settings used as the default), and whether your own yard should
-      always be at the bottom (board turned per phone; not asked, ask).
+      die, medals). **Your yard bottom-left (user, 2026-12-13: "player
+      should see him in bottom left"):** each phone turns the board so its
+      own player's yard is bottom-left (cards follow their yards: 2 players
+      → you bottom-left, opponent top-right). Turning is display only, like
+      colour. **NEEDS USER before code (mockups):** where the online pick
+      lives (a swatch row on your own lobby seat vs a "My colour" in
+      Settings used as the default), and what a shared phone (local, 2+
+      humans) does: keep the board still with player 1 bottom-left
+      (suggested; turning every turn would be confusing) or turn to the
+      current human.
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
