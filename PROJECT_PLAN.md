@@ -263,10 +263,62 @@ rewrite. See the "Customization" and "Economy" chunks.
       and snake, with the skip-per-cell walk. Q4 = the burst + "Again!"
       fire on a **1** (user confirmed). The mock card (square line + progress bar, medal for a
       finisher) drew no objection.
-      NEXT CHAT: build parts 1, 2 and 4 from these picks (timings and
-      shapes are in `mockup_f19_test.dart`: `_ladderZip`, `_snakeGulp`,
-      `_stepSkip`, `_fanned`, `_SnlCard`, `_corners`); part 3 (places) in
-      the chat after if it doesn't fit.
+      **PARTS 1, 2 AND 4 BUILT 2026-12-13** (370 tests, analyze clean;
+      NOT yet on a phone). Part 3 (places) is the next chat.
+      (1) Cards: `snake_ladder_screen.dart` is laid out as the Ludo screen.
+      It reuses `LudoPlayerCard` (still in `lib/games/ludo/`, not moved)
+      with two new optional fields: `idleLine` ("Square 41" / "At start",
+      where Ludo has home dots) and `richRow` (the 0–100 progress bar, where
+      Ludo has token slots). `PlayerCardRow` (was `_CardRow` in
+      `ludo_screen.dart`) now lives in `ludo_player_card.dart` and both
+      screens use it. Seats: this device's own player bottom-left (online:
+      its seat; one shared phone: seat 1), the rest clockwise in turn
+      order; 2 players sit diagonally. The one die reparents with a
+      `GlobalKey` and pops across on a turn change; the active card's edge
+      is the 5 s auto-roll timer (own human only); a bot shows "Thinking…";
+      status is "Your roll" / "Their roll" / "Roll a 1" (in the start
+      house; shortened from the mock's "Roll a 1 to start", which did not
+      fit the card). Online, "Away · 1:45" and "Left" are on the cards, so
+      the second status line is gone. `GameDock`, `TurnBanner` and
+      `turn_banner_test.dart` are deleted (`PaperBackground` stays in
+      `game_dock.dart`).
+      (2) Dice + motion: the die is the Ludo one (`DiceRollStyle.toss`);
+      `DiceWidget.celebrateFace` (default 6) is 1 here, so the gold burst
+      and "Again!" fire on a 1. Engine (`snake_ladder_game.dart`):
+      `stepDelay` 240 → 130 ms, `diceSettle` 650 → 800 ms (the toss),
+      `ladderClimb` 710 ms and `snakeSlide` 1150 ms replace
+      `slidePerCell` / `minSlide` / `maxSlide` / `tokenAnimDuration`
+      (fixed times, as the approved demo; zero = instant, used by
+      fast-forward and tests), new `movingId` (the token walking or
+      jumping), and `lastRoll` resets to 0 when the turn passes (blank die
+      for the next player, as Ludo). `SnakeLadderBoardView` is now stateful
+      and works out each token's move from how its square changed: +1 = a
+      skip, foot → top = the zip (crouch, flight with a trail, bounce +
+      ripple), head → tail = the swallow (shrinks into the head, a lump in
+      the snake's colour travels the body's curve, pops out spinning),
+      anything else = instant. "Remove animations" makes every move
+      instant.
+      (4) Colours + fan: tokens, cards and die all use `Player.color`
+      (online that is already `Room.playersAsSeenBy`, verified in
+      `lobby_screen.dart`). Sharing tokens fan as Ludo (2 side by side, 3 a
+      triangle, 4 a square, 0.46 of a cell; `fanOffset`); the mover stays
+      out of the fan, full size and on top, until it lands, and the others
+      shuffle over 160 ms.
+      Tests: `test/snake_ladder_f19_test.dart` (16). Screenshots
+      `20_snakes_2p_start`, `21_snakes_mid_game`, `44_online_snakes`
+      re-rendered and checked (light + dark).
+      Not done / to judge on the phone: the feel of the zip and swallow at
+      real speed; a short ladder or snake takes the same time as a long
+      one; no "No move" line on the card after an overshoot (Ludo has
+      one). The F19 mockup file still draws its own mock cards.
+      **NEXT CHAT: part 3, play on for places.** Engine: a `finishOrder`
+      like `LudoGame`'s (`placeOf`, `ranking`); `winnerId` set only when
+      the match is over (one player left); finished players skip turns
+      (`_nextTurn`) and their token stays on 100; `forfeit` and
+      `SnakeLadderMatchEngine.isFinished` / `isOut` stay in step on every
+      device; save/restore the order. Screen: pass `place:` to the card
+      (medal + "1st place" are already in `LudoPlayerCard`), results from
+      the ranking.
 - [ ] **F3 — Sound & haptics coverage.** (After F19, so S&L's new events are
       covered in one go.) Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
@@ -277,8 +329,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
       a bot's turn a tap on the die still rolls for the bot. Ludo (F12) now
       shows "Thinking…" on the bot's card and no "Tap to roll", but the tap
-      still works there; S&L still shows "Tap to roll". Make bot turns ignore
-      taps on both, and give S&L a thinking indicator.
+      still works there. S&L has the same cards since F19 ("Thinking…", no
+      "Tap to roll"), and the tap works there too. Make bot turns ignore
+      taps on both.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
@@ -474,9 +527,10 @@ before re-deriving how something works.
   gear → Sound/Music/Vibration popover) instead of an app bar; screens reach
   the settings through `SettingsScope`. Home (floating-pieces
   background + once-per-launch opening animation, three matching cards; F13), player setup (Human/Bot
-  toggle, per-seat colour picker), game screens (backdrop since F17; S&L
-  keeps the bottom `GameDock`, Ludo has corner player cards since F12, which
-  grow 68 → 96 on a tall phone and then show token slots + captures),
+  toggle, per-seat colour picker), game screens (backdrop since F17; both
+  have corner player cards, Ludo since F12 and S&L since F19, which
+  grow 68 → 96 on a tall phone and then show token slots + captures, or on
+  S&L a progress bar),
   results view with Rematch, Settings (`SettingsController`, persisted via
   `shared_preferences` since R3), splash (in-app + native), How-to-play.
 - **Game feel:** dice roll animation (Ludo: toss & bounce + 6 burst),
@@ -825,8 +879,8 @@ before release.
       (`ThemeExtension`) + `AppTheme.dark`, switchable in Settings (Phase 5).
       DONE (F1, 2026-12-09): both boards paint from `BoardSkin`, and the
       Classic theme switches to Classic Night (charcoal board) in dark mode.
-      Still worth a look on a phone: the in-play `TurnBanner` / dice hint
-      colours in dark.
+      (The in-play `TurnBanner` and dice hint are gone from both games
+      since F19.)
 - [~] Polish/feel: sound effects + haptics on roll/move/capture/win; a settings
       screen; bot/AI opponents (online multiplayer is separately planned, see
       the "Online multiplayer" FUTURE chunk). SFX + haptics pipeline DONE for the

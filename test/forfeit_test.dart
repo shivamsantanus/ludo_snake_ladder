@@ -25,7 +25,8 @@ LudoGame _ludo(List<Player> players) => LudoGame(players)
 SnakeLadderGame _snl(List<Player> players) => SnakeLadderGame(players)
   ..diceSettle = Duration.zero
   ..stepDelay = Duration.zero
-  ..slidePerCell = Duration.zero
+  ..ladderClimb = Duration.zero
+  ..snakeSlide = Duration.zero
   ..noMoveLinger = Duration.zero;
 
 Future<void> _settle() async {

@@ -67,7 +67,8 @@ SnakeLadderGame fastSnl(Room room) =>
     SnakeLadderGame(room.players, rng: Random(room.matchSeed))
       ..diceSettle = Duration.zero
       ..stepDelay = Duration.zero
-      ..slidePerCell = Duration.zero
+      ..ladderClimb = Duration.zero
+      ..snakeSlide = Duration.zero
       ..noMoveLinger = Duration.zero;
 
 MatchSync syncFor(

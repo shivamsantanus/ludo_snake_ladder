@@ -27,7 +27,8 @@ void main() {
         SnakeLadderGame(players, layout: BoardLayout.classic(), dice: Dice(seed: _seedForFirstRoll(1)))
           ..diceSettle = Duration.zero
           ..stepDelay = Duration.zero
-          ..slidePerCell = Duration.zero;
+          ..ladderClimb = Duration.zero
+          ..snakeSlide = Duration.zero;
     final events = <GameEvent>[];
     game.events.listen(events.add);
 
@@ -45,7 +46,8 @@ void main() {
         SnakeLadderGame(players, layout: BoardLayout.classic(), dice: Dice(seed: _seedForFirstRoll(6)))
           ..diceSettle = Duration.zero
           ..stepDelay = Duration.zero
-          ..slidePerCell = Duration.zero;
+          ..ladderClimb = Duration.zero
+          ..snakeSlide = Duration.zero;
     game.positions['p1'] = 10;
     final events = <GameEvent>[];
     game.events.listen(events.add);
@@ -64,7 +66,8 @@ void main() {
         SnakeLadderGame(players, layout: BoardLayout.classic(), dice: Dice(seed: _seedForFirstRoll(2)))
           ..diceSettle = Duration.zero
           ..stepDelay = Duration.zero
-          ..slidePerCell = Duration.zero;
+          ..ladderClimb = Duration.zero
+          ..snakeSlide = Duration.zero;
     game.positions['p1'] = 5;
     final events = <GameEvent>[];
     game.events.listen(events.add);
@@ -82,7 +85,8 @@ void main() {
         SnakeLadderGame(players, layout: BoardLayout.classic(), dice: Dice(seed: _seedForFirstRoll(2)))
           ..diceSettle = Duration.zero
           ..stepDelay = Duration.zero
-          ..slidePerCell = Duration.zero
+          ..ladderClimb = Duration.zero
+          ..snakeSlide = Duration.zero
           ..noMoveLinger = Duration.zero;
 
     await game.rollAndMove();
@@ -96,7 +100,8 @@ void main() {
         SnakeLadderGame(players, layout: BoardLayout.classic(), dice: Dice(seed: _seedForFirstRoll(1)))
           ..diceSettle = Duration.zero
           ..stepDelay = Duration.zero
-          ..slidePerCell = Duration.zero;
+          ..ladderClimb = Duration.zero
+          ..snakeSlide = Duration.zero;
 
     await game.rollAndMove();
 

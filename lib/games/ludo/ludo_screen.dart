@@ -608,7 +608,7 @@ class _LudoScreenState extends State<LudoScreen>
                   // Rebuilt through the die's handoff (pop out, pop in).
                   AnimatedBuilder(
                     animation: _handoff,
-                    builder: (context, _) => _CardRow(
+                    builder: (context, _) => PlayerCardRow(
                       left: card(left, cardH, die),
                       right: card(right, cardH, die),
                       leftFlex: flex(left, right),
@@ -648,45 +648,6 @@ class _LudoScreenState extends State<LudoScreen>
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Two player cards side by side. The active card gets the larger share (3:2)
-/// and the split animates as the turn moves, so the die never feels cramped.
-class _CardRow extends StatelessWidget {
-  final Widget left;
-  final Widget right;
-  final int leftFlex;
-  final int rightFlex;
-
-  const _CardRow({
-    required this.left,
-    required this.right,
-    required this.leftFlex,
-    required this.rightFlex,
-  });
-
-  static const double _gap = 10;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final share = (box.maxWidth - _gap) * leftFlex / (leftFlex + rightFlex);
-        return Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              width: share,
-              child: left,
-            ),
-            const SizedBox(width: _gap),
-            Expanded(child: right),
-          ],
-        );
-      },
     );
   }
 }

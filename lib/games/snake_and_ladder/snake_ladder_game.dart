@@ -41,34 +41,21 @@ class SnakeLadderGame extends ChangeNotifier {
   /// roll and lets the screen disable the die until the move finishes.
   bool isMoving = false;
 
+  /// The seat whose token is walking, climbing or sliding right now; null
+  /// when every token is at rest. The board keeps this token out of its
+  /// square's fan until it lands.
+  String? movingId;
+
   /// Timings for the animated move (mutable so tests can zero them out).
-  Duration diceSettle = const Duration(milliseconds: 650);
-  Duration stepDelay = const Duration(milliseconds: 240);
+  /// [diceSettle] covers the die's toss (it shows the result from ~560 ms);
+  /// [stepDelay] is one skip to the next square, with no rest between skips.
+  Duration diceSettle = const Duration(milliseconds: 800);
+  Duration stepDelay = const Duration(milliseconds: 130);
 
-  /// Animation duration the board should use for the token's CURRENT move. A
-  /// single-cell walk step uses the quick [_hop]; a snake/ladder jump sets this
-  /// to a span-proportional value (see [_slideDuration]) so a long chute
-  /// visibly takes longer to traverse than a short one. The board view reads it
-  /// for its AnimatedPositioned duration.
-  Duration tokenAnimDuration = _hop;
-  static const Duration _hop = Duration(milliseconds: 170);
-
-  /// Per-square slide time for a snake/ladder jump, clamped so a tiny chute
-  /// still reads and a huge one doesn't drag. Mutable so tests can zero them —
-  /// set [slidePerCell] to zero to make jumps instant.
-  Duration slidePerCell = const Duration(milliseconds: 20);
-  Duration minSlide = const Duration(milliseconds: 260);
-  Duration maxSlide = const Duration(milliseconds: 900);
-
-  /// How long to animate a jump sliding/climbing between board squares
-  /// [from]→[to], scaled by the chute's span so size reads on screen.
-  Duration _slideDuration(int from, int to) {
-    if (slidePerCell == Duration.zero) return Duration.zero;
-    final span = (from - to).abs();
-    final ms = (span * slidePerCell.inMilliseconds)
-        .clamp(minSlide.inMilliseconds, maxSlide.inMilliseconds);
-    return Duration(milliseconds: ms);
-  }
+  /// How long a ladder's "zip" and a snake's "swallow" take (F19): the turn
+  /// waits this long while the board plays them. Zero makes a jump instant.
+  Duration ladderClimb = const Duration(milliseconds: 710);
+  Duration snakeSlide = const Duration(milliseconds: 1150);
 
   /// How long to hold on the settled die before passing the turn when the roll
   /// produced **no move** (overshoot near 100, or still stuck in the start
@@ -125,6 +112,7 @@ class SnakeLadderGame extends ChangeNotifier {
       if (lastRoll == 1) {
         positions[player.id] = 1;
         moved = true;
+        movingId = player.id;
         notifyListeners();
         await Future<void>.delayed(stepDelay);
         await _resolveSnakeOrLadder(player.id, 1);
@@ -133,6 +121,7 @@ class SnakeLadderGame extends ChangeNotifier {
       final landing = start + lastRoll;
       if (landing <= boardSize) {
         // Walk one square at a time.
+        movingId = player.id;
         for (var pos = start + 1; pos <= landing; pos++) {
           positions[player.id] = pos;
           notifyListeners();
@@ -159,12 +148,15 @@ class SnakeLadderGame extends ChangeNotifier {
       _nextTurn();
     }
 
+    movingId = null;
     isMoving = false;
     notifyListeners();
   }
 
-  /// Pass the turn to the next seat still in the match.
+  /// Pass the turn to the next seat still in the match. The die goes blank
+  /// for them (as in Ludo), so nobody starts on the last player's number.
   void _nextTurn() {
+    lastRoll = 0;
     for (var i = 0; i < players.length; i++) {
       turnManager.nextTurn();
       if (!hasLeft(turnManager.currentPlayer.id)) return;
@@ -194,19 +186,16 @@ class SnakeLadderGame extends ChangeNotifier {
   }
 
   /// If [square] holds a snake head or ladder foot, jump the token to the far
-  /// end and emit the matching event. The slide/climb animates over a
-  /// span-proportional duration (see [_slideDuration]) so a big chute takes
-  /// longer to traverse than a small one, and the turn waits for it to finish.
+  /// end and emit the matching event. The board plays the climb or the slide
+  /// over [ladderClimb] / [snakeSlide], and the turn waits for it to finish.
   Future<void> _resolveSnakeOrLadder(String playerId, int square) async {
     final dest = snakes[square] ?? ladders[square];
     if (dest == null) return;
     final isSnake = snakes.containsKey(square);
     positions[playerId] = dest;
-    tokenAnimDuration = _slideDuration(square, dest);
     _events.add(isSnake ? GameEvent.snakeBite : GameEvent.ladderClimb);
     notifyListeners();
-    await Future<void>.delayed(tokenAnimDuration);
-    tokenAnimDuration = _hop;
+    await Future<void>.delayed(isSnake ? snakeSlide : ladderClimb);
   }
 
   /// Restart with the same players: everyone back to the start, first player
@@ -220,6 +209,7 @@ class SnakeLadderGame extends ChangeNotifier {
     winnerId = null;
     forfeited.clear();
     isMoving = false;
+    movingId = null;
     turnManager.reset();
     _layout = _fixedLayout ?? BoardLayout.random(_rng);
     notifyListeners();

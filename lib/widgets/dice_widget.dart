@@ -67,8 +67,13 @@ class DiceWidget extends StatefulWidget {
   /// timer itself (the Ludo player card's edge).
   final ValueNotifier<double?>? countdown;
 
-  /// Play a gold burst when the die settles on a 6 (Ludo: roll again).
+  /// Play a gold burst when the die settles on [celebrateFace] (the roll
+  /// that earns another roll).
   final bool celebrateSix;
+
+  /// The face [celebrateSix] celebrates: Ludo's 6 by default; Snakes &
+  /// Ladders rolls again on a 1.
+  final int celebrateFace;
 
   /// Called with the face the die settled on, each time a roll animation
   /// ends (a tap, an auto-roll, or another device's roll).
@@ -87,6 +92,7 @@ class DiceWidget extends StatefulWidget {
     this.showHint = true,
     this.countdown,
     this.celebrateSix = false,
+    this.celebrateFace = 6,
     this.onSettled,
   });
 
@@ -160,7 +166,9 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
             _rolling = false;
             _face = widget.value; // settle on the real result
           });
-          if (widget.celebrateSix && _face == 6) _six.forward(from: 0);
+          if (widget.celebrateSix && _face == widget.celebrateFace) {
+            _six.forward(from: 0);
+          }
           widget.onSettled?.call(_face);
         }
       });
@@ -182,7 +190,7 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: 650),
     );
-    if (widget.celebrateSix && _face == 6) _six.value = 1;
+    if (widget.celebrateSix && _face == widget.celebrateFace) _six.value = 1;
   }
 
   Duration get _rollDuration => widget.rollStyle == DiceRollStyle.toss
@@ -231,8 +239,8 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     if (widget.rollStyle != oldWidget.rollStyle && !_rolling) {
       _controller.duration = _rollDuration;
     }
-    // The burst belongs to a settled 6 only: drop it when the face moves on.
-    if (_face != 6 && _six.value != 0) _six.value = 0;
+    // The burst belongs to the settled face only: drop it when it moves on.
+    if (_face != widget.celebrateFace && _six.value != 0) _six.value = 0;
     if (oldWidget.countdown != widget.countdown) {
       oldWidget.countdown?.value = null;
     }
@@ -411,7 +419,9 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
           clipBehavior: Clip.none,
           children: [
             // Gold burst behind a die that just settled on a 6.
-            if (widget.celebrateSix && _face == 6 && !_rolling)
+            if (widget.celebrateSix &&
+                _face == widget.celebrateFace &&
+                !_rolling)
               Positioned.fill(
                 child: AnimatedBuilder(
                   key: const ValueKey('dice-six-burst'),

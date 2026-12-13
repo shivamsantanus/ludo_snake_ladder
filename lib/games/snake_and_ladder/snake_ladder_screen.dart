@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,30 +15,44 @@ import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
 import '../../core/online/online_match.dart';
 import '../../cosmetics/backdrops.dart';
+import '../../cosmetics/dice_styles.dart';
 import '../../screens/home_screen.dart' show GameType;
 import '../../screens/how_to_play_screen.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
+import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
-import '../../widgets/game_dock.dart' show GameDock;
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
-import '../../widgets/turn_banner.dart';
+import '../ludo/ludo_player_card.dart';
 import 'snake_ladder_board.dart';
 import 'snake_ladder_board_view.dart';
 import 'snake_ladder_game.dart';
 import 'snake_ladder_match_engine.dart';
 
 /// How long a human may leave the die untouched before it auto-rolls (the
-/// anti-stall so a match never freezes on someone not tapping).
+/// anti-stall so a match never freezes on someone not tapping). It runs
+/// round the edge of the player's card.
 const Duration _humanAutoRollDelay = Duration(seconds: 5);
 
 /// A bot's much shorter "thinking" pause before it rolls itself. S&L has no
 /// token choice, so a fast auto-roll is all a bot seat needs.
 const Duration _botRollDelay = Duration(milliseconds: 900);
 
+/// The roll that earns another roll here (Ludo's is a 6): it gets the die's
+/// gold burst and the card's "Again!" tag.
+const int _extraRollFace = 1;
+
+/// Snakes & Ladders, laid out as the Ludo screen (F19): player cards
+/// ([LudoPlayerCard]) in the corners, a row above the board and a row below.
+/// This device's own player sits bottom-left and the others follow clockwise
+/// in turn order (two players sit on opposite corners). The card of the
+/// player whose turn it is widens and holds the one die, which pops across
+/// on a turn change, tosses when rolled, and bursts gold on a 1 (roll
+/// again). That card's edge is the auto-roll timer. A card shows the
+/// player's square and, when there is room, how far up the board they are.
 class SnakeLadderScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -67,8 +81,36 @@ class SnakeLadderScreen extends StatefulWidget {
 }
 
 class _SnakeLadderScreenState extends State<SnakeLadderScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   late final SnakeLadderGame game;
+
+  /// The players in card order: this device's own first (bottom-left), then
+  /// clockwise in turn order.
+  late final List<Player> _seats;
+
+  /// The one die. It reparents into whichever card is active, keeping its
+  /// state (roll animation, auto-roll countdown, online roll signal).
+  final GlobalKey _diceKey = GlobalKey(debugLabel: 'snl-dice');
+
+  /// Time left on the die's auto-roll (written by the die), null when idle.
+  /// The active card's edge shows it.
+  final ValueNotifier<double?> _rollCountdown = ValueNotifier(null);
+
+  /// The die's handoff on a turn change (as Ludo's, F14 "Pop"): over the
+  /// first [_popOutShare] a blank copy shrinks out of [_handoffFrom]'s card,
+  /// then the real die pops into the new card. Rests at 1.
+  late final AnimationController _handoff;
+  String? _handoffFrom;
+  late String _lastTurn;
+  static const double _popOutShare = 0.3; // 130 ms of 430 ms
+
+  /// The system's "remove animations" setting; the die then just moves.
+  bool _reduceMotion = false;
+
+  /// The face the die last settled on for the current roll; 0 until it lands.
+  /// Keeps the "Again!" tag from showing before the die does.
+  int _shownRoll = 0;
+  bool _wasMoving = false;
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
 
@@ -89,7 +131,18 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     // room rather than this device's own randomness.
     final seed = online?.room.matchSeed;
     game = widget.existingGame ??
-        SnakeLadderGame(widget.players, rng: seed == null ? null : Random(seed));
+        SnakeLadderGame(widget.players,
+            rng: seed == null ? null : math.Random(seed));
+    _shownRoll = game.lastRoll; // a restored roll is already on the die
+    final me = widget.players.indexWhere((p) => p.id == _session.localPlayerId);
+    _seats = [
+      for (var i = 0; i < widget.players.length; i++)
+        widget.players[(i + (me < 0 ? 0 : me)) % widget.players.length],
+    ];
+    _lastTurn = game.turnManager.currentPlayer.id;
+    _handoff = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 430))
+      ..value = 1;
     if (online != null) {
       _sync = online.connect(SnakeLadderMatchEngine(game));
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
@@ -123,6 +176,10 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   /// Game-state listener: persist, and fire the one-per-match interstitial the
   /// moment a winner is decided (it shows full-screen over the results view).
   void _onGameChanged() {
+    // A new roll is coming: the tag waits for the die to land again.
+    if (game.lastRoll == 0 || (game.isMoving && !_wasMoving)) _shownRoll = 0;
+    _wasMoving = game.isMoving;
+    _watchHandoff();
     _persist();
     if (game.winnerId != null) {
       if (!_matchEndAdShown) {
@@ -132,6 +189,59 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     } else {
       _matchEndAdShown = false; // rematch/reset re-arms it
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  /// Starts the die's pop across when the turn has moved to another player.
+  /// A rejoining device's catch-up and "reduce motion" just move it.
+  void _watchHandoff() {
+    final now = game.turnManager.currentPlayer.id;
+    if (now == _lastTurn) return;
+    final from = _lastTurn;
+    _lastTurn = now;
+    final still = (_sync?.isCatchingUp ?? false) || _reduceMotion;
+    if (still) {
+      _handoff.value = 1;
+      return;
+    }
+    _handoffFrom = from;
+    _handoff.forward(from: 0);
+  }
+
+  /// The die's scale in the new card during a handoff.
+  double get _popIn {
+    final v = _handoff.value;
+    if (v >= 1) return 1;
+    if (v < _popOutShare) return 0;
+    return Curves.easeOutBack
+        .transform((v - _popOutShare) / (1 - _popOutShare));
+  }
+
+  /// The blank die ([size] across) shrinking out of [player]'s card, or null
+  /// when that card isn't the one the die just left.
+  Widget? _ghostDie(Player player, double size) {
+    final v = _handoff.value;
+    if (player.id != _handoffFrom || v >= _popOutShare) return null;
+    return Transform.scale(
+      scale: 1 - Curves.easeIn.transform(v / _popOutShare),
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: DicePainter(
+          style: context.diceSkin.style,
+          color: context.boardSkin.tonePlayer(player.color),
+          face: 0,
+        ),
+      ),
+    );
+  }
+
+  void _onDieSettled(int face) {
+    if (mounted) setState(() => _shownRoll = face);
   }
 
   @override
@@ -149,11 +259,12 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   void _onEvent(GameEvent event) {
     // A rejoining device replays the missed moves at once — stay quiet.
     if (_sync?.isCatchingUp ?? false) return;
-    // Snake/ladder play as a "whoosh" that lasts the slide/climb: the game set
-    // [tokenAnimDuration] to the span-proportional slide time just before
-    // emitting, so the sound runs exactly as long as the token is moving.
-    if (event == GameEvent.snakeBite || event == GameEvent.ladderClimb) {
-      AudioService.instance.playSlide(event, game.tokenAnimDuration);
+    // Snake/ladder play as a "whoosh" that lasts the slide/climb, so the
+    // sound runs exactly as long as the token is moving.
+    if (event == GameEvent.snakeBite) {
+      AudioService.instance.playSlide(event, game.snakeSlide);
+    } else if (event == GameEvent.ladderClimb) {
+      AudioService.instance.playSlide(event, game.ladderClimb);
     } else {
       AudioService.instance.play(event);
     }
@@ -204,6 +315,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
+    _handoff.dispose();
+    _rollCountdown.dispose();
     _audioSub.cancel();
     if (_sync != null) ScreenAwake.keepOn(false);
     _sync?.dispose();
@@ -214,19 +327,6 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   }
 
   Player _player(String id) => widget.players.firstWhere((p) => p.id == id);
-
-  /// Online (F15): "Gus · Away · 1:45 · Ann left", or null when every seat
-  /// is here.
-  String? _seatsNote(MatchSync sync) {
-    final notes = [
-      for (final p in widget.players)
-        if (game.hasLeft(p.id))
-          '${p.name} left'
-        else if (sync.awayLeft(p.id) case final left?)
-          '${p.name} · ${awayLabel(left)}',
-    ];
-    return notes.isEmpty ? null : notes.join('  ·  ');
-  }
 
   // The board skin may give this screen its own light/dark look, and the
   // backdrop (F17) its panels' look; build below both so `context`
@@ -248,9 +348,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        // The dice tray runs to the bottom edge and pads itself.
         body: SafeArea(
-          bottom: false,
           child: Column(
             children: [
               GameHeader(title: 'Snakes & Ladders', onHelp: _openHelp),
@@ -310,68 +408,248 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
             onBackToMenu: () => Navigator.of(context).pop(),
           );
         }
-        final player = game.turnManager.currentPlayer;
-        final inHouse = (game.positions[player.id] ?? 0) == 0;
-        return Column(
-          children: [
-            const BannerAdSlot(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: TurnBanner(
-                text: inHouse
-                    ? "${player.name}: roll a 1 to start"
-                    : "${player.name}'s turn",
-                accent: player.color,
-              ),
-            ),
-            if (sync != null) ...[
-              OnlineStatusBar(text: sync.statusText, error: sync.error),
-              // F15: no player cards here, so away countdowns and who has
-              // left share one line.
-              OnlineStatusBar(text: _seatsNote(sync)),
-            ],
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: SnakeLadderBoardView(
-                    positions: game.positions,
-                    // A seat that left (F15) has no piece on the board.
-                    players: [
-                      for (final p in widget.players)
-                        if (!game.hasLeft(p.id)) p
-                    ],
-                    snakes: game.snakes,
-                    ladders: game.ladders,
-                    moveDuration: game.tokenAnimDuration,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GameDock(
-              child: DiceWidget(
+        return _buildPlay(sync);
+      },
+    );
+  }
+
+  /// What a die tap does right now, or null when this device may not roll.
+  VoidCallback? get _rollHandler {
+    final sync = _sync;
+    if (sync != null) return sync.canRoll ? sync.requestRoll : null;
+    return _session.isMyTurn(game.turnManager.currentPlayer.id) &&
+            !game.isMoving
+        ? game.rollAndMove
+        : null;
+  }
+
+  /// The active card's status line, or null to show the player's square.
+  /// Only steady prompts, as in Ludo: nothing flips while the die rolls and
+  /// the token walks.
+  String? _status(Player player, {required bool mine}) {
+    if (player.isBot) return 'Thinking…';
+    if (!game.canRoll) return null;
+    if (!mine) return 'Their roll';
+    return (game.positions[player.id] ?? 0) == 0 ? 'Roll a 1' : 'Your roll';
+  }
+
+  /// The player whose card is in a corner, or null for an empty one. Own
+  /// player bottom-left, then clockwise; two players sit diagonally.
+  Player? _seatAt(Alignment corner) {
+    final n = _seats.length;
+    final i = corner == Alignment.bottomLeft
+        ? 0
+        : corner == Alignment.topLeft
+            ? (n == 2 ? null : 1)
+            : corner == Alignment.topRight
+                ? (n == 2 ? 1 : 2)
+                : 3;
+    return i == null || i >= n ? null : _seats[i];
+  }
+
+  Widget _buildPlay(MatchSync? sync) {
+    final current = game.turnManager.currentPlayer;
+    final mine = _session.isMyTurn(current.id);
+
+    Widget card(Player? player, double height, Widget die,
+        {required bool dieOnRight}) {
+      // An empty corner (2–3 players) keeps its space so the board stays put.
+      if (player == null) return SizedBox(height: height);
+      final active = player.id == current.id;
+      final square = game.positions[player.id] ?? 0;
+      return LudoPlayerCard(
+        key: ValueKey('snl-card-${player.id}'),
+        name: player.name,
+        isBot: player.isBot,
+        color: player.color,
+        active: active,
+        dieOnRight: dieOnRight,
+        tokensHome: 0,
+        height: height,
+        hasLeft: game.hasLeft(player.id),
+        away: switch (sync?.awayLeft(player.id)) {
+          final left? => awayLabel(left),
+          null => null,
+        },
+        status: active ? _status(player, mine: mine) : null,
+        idleLine: square == 0 ? 'At start' : 'Square $square',
+        richRow: _ProgressBar(
+          color: player.color,
+          value: square / boardSize,
+          fromLeft: dieOnRight,
+        ),
+        showAgain: active &&
+            _shownRoll == _extraRollFace &&
+            game.lastRoll == _extraRollFace,
+        die: active
+            ? Transform.scale(
+                key: const ValueKey('snl-die-pop'),
+                scale: _popIn,
+                child: die,
+              )
+            : _ghostDie(player, LudoPlayerCard.dieSizeFor(height)),
+        // Only this device's human gets a running edge timer.
+        timer: active && !player.isBot && mine ? _rollCountdown : null,
+        timerTotal: _humanAutoRollDelay,
+      );
+    }
+
+    // The active card takes the larger share (3:2). A card alone in its row
+    // keeps that share all game, so it doesn't resize when the turn moves.
+    int flex(Player? player, Player? other) {
+      if (player == null) return 2;
+      return player.id == current.id || other == null ? 3 : 2;
+    }
+
+    return Column(
+      children: [
+        const BannerAdSlot(),
+        if (sync != null)
+          OnlineStatusBar(text: sync.statusText, error: sync.error),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = 10.0;
+              const top = 6.0;
+              const bottom = 6.0;
+              final width = math.max(0.0, box.maxWidth - 24);
+              // The board is square and as wide as the page. On a tall phone
+              // that leaves room above and below: the cards grow into it,
+              // and anything past their largest is split above and below.
+              final slack = math.max(
+                  0.0,
+                  box.maxHeight -
+                      (width +
+                          2 * LudoPlayerCard.minHeight +
+                          2 * gap +
+                          top +
+                          bottom));
+              final cardH = (LudoPlayerCard.minHeight + slack / 2)
+                  .clamp(LudoPlayerCard.minHeight, LudoPlayerCard.maxHeight)
+                  .toDouble();
+              // A short screen shrinks the board instead.
+              final side = math.max(
+                0.0,
+                math.min(width,
+                    box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
+              );
+              // Card rows match the board on a phone, but never get so
+              // narrow that a card can't fit its avatar, name and die.
+              final rows = math.min(width, math.max(side, 340.0));
+              final die = DiceWidget(
+                key: _diceKey,
                 value: game.lastRoll,
-                accent: player.color,
-                onRoll: _sync != null
-                    ? (_sync!.canRoll ? _sync!.requestRoll : null)
-                    : (_session.isMyTurn(player.id) && !game.isMoving
-                        ? game.rollAndMove
-                        : null),
-                rollSignal: _sync?.rollSignal,
+                accent: current.color,
+                onRoll: _rollHandler,
+                rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short beat; a human keeps the
                 // longer inactivity anti-stall timeout.
                 autoRollAfter: _onHold
                     ? null
-                    : player.isBot
+                    : current.isBot
                         ? _botRollDelay
                         : _humanAutoRollDelay,
-                size: 54,
-              ),
-            ),
-          ],
-        );
-      },
+                size: LudoPlayerCard.dieSizeFor(cardH),
+                rollStyle: DiceRollStyle.toss,
+                showTimerRing: false,
+                showHint: false,
+                countdown: _rollCountdown,
+                celebrateSix: true,
+                celebrateFace: _extraRollFace,
+                onSettled: _onDieSettled,
+              );
+              Widget cardRow(Player? left, Player? right) =>
+                  // Rebuilt through the die's handoff (pop out, pop in).
+                  AnimatedBuilder(
+                    animation: _handoff,
+                    builder: (context, _) => PlayerCardRow(
+                      left: card(left, cardH, die, dieOnRight: true),
+                      right: card(right, cardH, die, dieOnRight: false),
+                      leftFlex: flex(left, right),
+                      rightFlex: flex(right, left),
+                    ),
+                  );
+              // Cards + board, centred in the height under the ad.
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: top, bottom: bottom),
+                  child: SizedBox(
+                    width: rows,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        cardRow(_seatAt(Alignment.topLeft),
+                            _seatAt(Alignment.topRight)),
+                        const SizedBox(height: gap),
+                        SizedBox.square(
+                          dimension: math.min(side, rows),
+                          child: SnakeLadderBoardView(
+                            positions: game.positions,
+                            // A seat that left (F15) has no piece on the
+                            // board.
+                            players: [
+                              for (final p in widget.players)
+                                if (!game.hasLeft(p.id)) p
+                            ],
+                            snakes: game.snakes,
+                            ladders: game.ladders,
+                            movingId: game.movingId,
+                            stepDuration: game.stepDelay,
+                            ladderDuration: game.ladderClimb,
+                            snakeDuration: game.snakeSlide,
+                          ),
+                        ),
+                        const SizedBox(height: gap),
+                        cardRow(_seatAt(Alignment.bottomLeft),
+                            _seatAt(Alignment.bottomRight)),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// How far up the board a player is (0–1), on their card. It fills from the
+/// card's outer edge, like the rest of the mirrored row.
+class _ProgressBar extends StatelessWidget {
+  final Color color;
+  final double value;
+  final bool fromLeft;
+
+  const _ProgressBar({
+    required this.color,
+    required this.value,
+    required this.fromLeft,
+  });
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        key: const ValueKey('snl-card-progress'),
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          height: 6,
+          width: double.infinity,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ColoredBox(color: color.withValues(alpha: 0.18)),
+              ),
+              AnimatedFractionallySizedBox(
+                duration: const Duration(milliseconds: 130),
+                alignment:
+                    fromLeft ? Alignment.centerLeft : Alignment.centerRight,
+                widthFactor: value.clamp(0.0, 1.0),
+                heightFactor: 1,
+                child: ColoredBox(color: color),
+              ),
+            ],
+          ),
+        ),
+      );
 }

@@ -29,6 +29,9 @@ import 'ludo_medal.dart';
 /// to [maxHeight]. From [richFrom] up it shows the "rich" row in place of
 /// the home dots: four token slots (filled = home, ring = on the board,
 /// faint = in the yard) and a captures tag.
+///
+/// Snakes & Ladders uses the same card (F19) with [idleLine] ("Square 41")
+/// for the dots and [richRow] (a progress bar) for the slots.
 class LudoPlayerCard extends StatelessWidget {
   /// The least a card takes (a short screen), and the default.
   static const double minHeight = 68;
@@ -99,6 +102,14 @@ class LudoPlayerCard extends StatelessWidget {
   /// Online: this seat was removed for being away too long.
   final bool hasLeft;
 
+  /// Snakes & Ladders (F19): a line shown where an idle Ludo card has its
+  /// home dots ("Square 41", "At start"), at every height.
+  final String? idleLine;
+
+  /// Snakes & Ladders (F19): the rich row, in place of Ludo's token slots
+  /// (a progress bar).
+  final Widget? richRow;
+
   const LudoPlayerCard({
     super.key,
     required this.name,
@@ -118,6 +129,8 @@ class LudoPlayerCard extends StatelessWidget {
     this.place,
     this.away,
     this.hasLeft = false,
+    this.idleLine,
+    this.richRow,
   });
 
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
@@ -244,6 +257,22 @@ class LudoPlayerCard extends StatelessWidget {
                 color: dark ? _light(c, 0.25) : _deep(c, 0.3),
               ),
             )
+          else if (idleLine != null)
+            // Shrinks a little on a narrow card instead of cutting "Square 81".
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                idleLine!,
+                key: const ValueKey('ludo-card-idle'),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: rich ? 12.5 : 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.inkSoft,
+                ),
+              ),
+            )
           else if (!rich)
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -267,8 +296,8 @@ class LudoPlayerCard extends StatelessWidget {
               ),
             ),
           if (rich && !hasLeft) ...[
-            const SizedBox(height: 6),
-            _slots(palette),
+            SizedBox(height: richRow != null ? 7 : 6),
+            richRow ?? _slots(palette),
           ],
         ],
       ),
@@ -540,4 +569,44 @@ class _CardEdgePainter extends CustomPainter {
       old.timer != timer ||
       old.total != total ||
       old.contrast != contrast;
+}
+
+/// Two player cards side by side (Ludo and Snakes & Ladders). The active card gets the larger share (3:2)
+/// and the split animates as the turn moves, so the die never feels cramped.
+class PlayerCardRow extends StatelessWidget {
+  final Widget left;
+  final Widget right;
+  final int leftFlex;
+  final int rightFlex;
+
+  const PlayerCardRow({
+    super.key,
+    required this.left,
+    required this.right,
+    required this.leftFlex,
+    required this.rightFlex,
+  });
+
+  static const double _gap = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final share = (box.maxWidth - _gap) * leftFlex / (leftFlex + rightFlex);
+        return Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: share,
+              child: left,
+            ),
+            const SizedBox(width: _gap),
+            Expanded(child: right),
+          ],
+        );
+      },
+    );
+  }
 }

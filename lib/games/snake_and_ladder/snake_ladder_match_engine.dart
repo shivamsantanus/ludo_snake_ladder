@@ -31,21 +31,24 @@ class SnakeLadderMatchEngine implements MatchEngine {
       _paced = [
         game.diceSettle,
         game.stepDelay,
-        game.slidePerCell,
+        game.ladderClimb,
+        game.snakeSlide,
         game.noMoveLinger,
       ];
       game
         ..diceSettle = Duration.zero
         ..stepDelay = Duration.zero
-        ..slidePerCell = Duration.zero // zero → jumps are instant
+        ..ladderClimb = Duration.zero // zero → jumps are instant
+        ..snakeSlide = Duration.zero
         ..noMoveLinger = Duration.zero;
     } else if (!on && _paced != null) {
       final p = _paced!;
       game
         ..diceSettle = p[0]
         ..stepDelay = p[1]
-        ..slidePerCell = p[2]
-        ..noMoveLinger = p[3];
+        ..ladderClimb = p[2]
+        ..snakeSlide = p[3]
+        ..noMoveLinger = p[4];
       _paced = null;
     }
   }

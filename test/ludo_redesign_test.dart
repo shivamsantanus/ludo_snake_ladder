@@ -7,7 +7,6 @@ import 'package:ludo_snake_ladder/games/ludo/ludo_game.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/widgets/dice_widget.dart';
-import 'package:ludo_snake_ladder/widgets/game_dock.dart';
 
 // F12 — Ludo screen redesign: corner player cards hold one shared die, the
 // card edge is the idle timer, a toss-and-bounce roll with a gold burst on a
@@ -123,7 +122,6 @@ void main() {
         (tester) async {
       await _open(tester);
 
-      expect(find.byType(GameDock), findsNothing);
       expect(find.text('Tap to roll'), findsNothing);
       expect(_redCard, findsOneWidget);
       expect(_yellowCard, findsOneWidget);
