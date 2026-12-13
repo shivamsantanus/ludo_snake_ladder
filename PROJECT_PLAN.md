@@ -240,7 +240,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       for 2/3/4 players on the Redmi (393×851), and a playable demo of the
       slide/climb motion; no `lib/` edits until a design is picked. May
       need two chats (cards + motion, then places).
-      **MOCKUPS RENDERED 2026-12-13, WAITING FOR THE USER'S PICKS** (no
+      **MOCKUPS RENDERED 2026-12-13, DESIGN PICKED** (no
       `lib/` change yet). `tool/screenshots/mockup_f19_test.dart` +
       `make_f19_demos.sh` → `screenshots/mockups/f19/`:
       Q1 card placement, 2/3/4 players each: `layout_a.png` **A · Corners,
@@ -258,8 +258,17 @@ rewrite. See the "Customization" and "Economy" chunks.
       Ladder and snake can be picked separately.
       Q4 (no picture): S&L's extra roll is on a **1**, so the gold burst +
       "Again!" should fire on a 1 here, not a 6 (Claude's recommendation).
-      NEXT CHAT: take the picks, then build parts 1, 2 and 4; part 3
-      (places) in the chat after if it doesn't fit.
+      **USER'S PICKS (2026-12-13):** Q1 = **A · Corners, as Ludo**; Q2 =
+      **Fan** (same as Ludo); Q3 = **B · Zip + Swallow** for both ladder
+      and snake, with the skip-per-cell walk. Q4: the user answered "B is
+      fine", but Q4 had no option B; taken as agreeing to the burst +
+      "Again!" on a **1** (Claude's reading, confirm at the start of the
+      build chat). The mock card (square line + progress bar, medal for a
+      finisher) drew no objection.
+      NEXT CHAT: build parts 1, 2 and 4 from these picks (timings and
+      shapes are in `mockup_f19_test.dart`: `_ladderZip`, `_snakeGulp`,
+      `_stepSkip`, `_fanned`, `_SnlCard`, `_corners`); part 3 (places) in
+      the chat after if it doesn't fit.
 - [ ] **F3 — Sound & haptics coverage.** (After F19, so S&L's new events are
       covered in one go.) Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
