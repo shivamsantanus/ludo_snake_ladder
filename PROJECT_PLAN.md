@@ -260,10 +260,8 @@ rewrite. See the "Customization" and "Economy" chunks.
       "Again!" should fire on a 1 here, not a 6 (Claude's recommendation).
       **USER'S PICKS (2026-12-13):** Q1 = **A · Corners, as Ludo**; Q2 =
       **Fan** (same as Ludo); Q3 = **B · Zip + Swallow** for both ladder
-      and snake, with the skip-per-cell walk. Q4: the user answered "B is
-      fine", but Q4 had no option B; taken as agreeing to the burst +
-      "Again!" on a **1** (Claude's reading, confirm at the start of the
-      build chat). The mock card (square line + progress bar, medal for a
+      and snake, with the skip-per-cell walk. Q4 = the burst + "Again!"
+      fire on a **1** (user confirmed). The mock card (square line + progress bar, medal for a
       finisher) drew no objection.
       NEXT CHAT: build parts 1, 2 and 4 from these picks (timings and
       shapes are in `mockup_f19_test.dart`: `_ladderZip`, `_snakeGulp`,
