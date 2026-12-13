@@ -370,6 +370,32 @@ rewrite. See the "Customization" and "Economy" chunks.
       `firebase deploy --only database` (the rules now accept `'forfeit'`
       actions; until then the host's forfeit write is rejected). Phone check
       goes with R1 (see that chunk's Open line).
+- [ ] **F18 — Ludo: 2 players sit diagonally + everyone keeps their own
+      colour** (asked 2026-12-12: "too much empty space in the bottom" on a
+      2-player game). **Layout: option C approved** (render:
+      `tool/screenshots/mockup_two_player_test.dart` →
+      `screenshots/mockups/two_player/`). 2 players take opposite corners
+      (top-left + bottom-right, as in real Ludo), so each card row holds one
+      card by its own yard (lone card keeps the 3:2 share), and the whole
+      stack (cards + board) is centred in the height left under the ad
+      instead of pinned to the top. Centring applies to 3–4 players too.
+      3 players: unchanged seats (bottom-left stays empty). Saved games:
+      don't care (user, 2026-12-13: "forget about saved games").
+      **Colours (user's idea, 2026-12-13):** a colour is paint only, not a
+      seat. Today the setup screen's per-seat colour picker is IGNORED by
+      Ludo (`LudoGame` seats red, green, yellow, blue in order; only S&L
+      uses it), and online has no picker (`Room` gives the next free colour;
+      `setSeatColor` exists in the backends but no UI calls it). Plan:
+      (1) local: Ludo honours the setup picker (it already swaps on a clash);
+      (2) online: each player picks their colour; two may pick the same.
+      Every phone paints its own player in their pick; the others keep
+      theirs unless it clashes, then get the next free colour **on that
+      phone only**. Rules, moves and the online log stay on seats; colour is
+      a per-device seat → colour map (board yards, lanes, tokens, cards,
+      die, medals). **NEEDS USER before code:** mockups for where the online
+      pick lives (a swatch row on your own lobby seat vs a "My colour" in
+      Settings used as the default), and whether your own yard should
+      always be at the bottom (board turned per phone; not asked, ask).
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
