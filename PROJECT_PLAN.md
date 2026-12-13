@@ -213,7 +213,35 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-- [ ] **F3 — Sound & haptics coverage.** Every event (roll, move, extra turn,
+**NEXT UP (user, 2026-12-13): F19, then F3.** The phone pass runs alongside.
+- [ ] **F19 — Snakes & Ladders: bring it level with Ludo** (asked
+      2026-12-13: "integrating same things in the snake board"; all four
+      parts picked). S&L already has F17's backdrop, slim header and gear
+      popover; it still has the bottom `GameDock` with the die, the plain
+      roll, and it ends at the first player on 100. Parts:
+      (1) **Player cards** instead of the dock: Ludo-style cards
+      (`lib/games/ludo/ludo_player_card.dart`; move it to `lib/widgets/` if
+      shared) round the board, the active one holding the one die (GlobalKey
+      reparent + pop handoff, as `ludo_screen.dart`), its edge running the
+      auto-roll timer (S&L: 5 s today, a ring round the die), "Thinking…"
+      for a bot. (2) **Dice + token motion:** `DiceRollStyle.toss` with the
+      6 burst, hop-per-cell token moves, a livelier snake slide and ladder
+      climb. (3) **Play on for places:** after the first player reaches 100
+      the rest play on for 2nd, 3rd… (engine: a `finishOrder` like
+      `LudoGame`'s; `winnerId` set only when the match is over; finished
+      players skip turns; medals on cards + results; online forfeit and the
+      `SnakeLadderMatchEngine` must stay in step on every device).
+      (4) **Colours:** tokens, cards and die all in the player's pick (the
+      room's "Your colour" row and `Room.playersAsSeenBy` already cover S&L
+      since F18; verify), and tokens sharing a square fan out so each shows.
+      Files: `lib/games/snake_and_ladder/*`, `lib/widgets/game_dock.dart`
+      (the dock goes; `PaperBackground` stays), tests + screenshots.
+      **MOCKUPS FIRST** (user's rule): card placement round a 10×10 board
+      for 2/3/4 players on the Redmi (393×851), and a playable demo of the
+      slide/climb motion; no `lib/` edits until a design is picked. May
+      need two chats (cards + motion, then places).
+- [ ] **F3 — Sound & haptics coverage.** (After F19, so S&L's new events are
+      covered in one go.) Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
       Since F17 the Music toggle exists (`SettingsController.musicEnabled`,
       key `settings.music`, default on; in Settings and the game screens'
