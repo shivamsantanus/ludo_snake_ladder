@@ -73,7 +73,8 @@ abstract class OnlineBackend {
   /// Host only: remove a seat (a bot, or a player being dropped).
   Future<Room> removeSeat(String code, int seatIndex);
 
-  /// Change a seat's colour. Swaps with whichever seat currently holds it.
+  /// Change a seat's colour (your own; the host may also set a bot's). Other
+  /// seats keep theirs, so two may hold the same colour (F18).
   Future<Room> setSeatColor(String code, int seatIndex, int colorValue);
 
   /// Host only: flip the room to [RoomStatus.inProgress] and fix its

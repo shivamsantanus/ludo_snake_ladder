@@ -31,6 +31,7 @@ import 'ludo_game.dart';
 import 'ludo_match_engine.dart';
 import 'ludo_models.dart';
 import 'ludo_player_card.dart';
+import 'ludo_view.dart';
 
 /// How long a human may leave the die untouched before it auto-rolls (the
 /// anti-stall so a match never freezes on someone not tapping). Matches
@@ -46,8 +47,11 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// automatically in [LudoGame].
 ///
 /// Layout (F12): four corner player cards ([LudoPlayerCard]), two above and
-/// two below the board, each beside its own yard (red top-left, green
-/// top-right, blue bottom-left, yellow bottom-right). The card of the player
+/// two below the board, each beside its own yard. Which yard is where, and
+/// what colour each is, is this device's [LudoView] (F18): the board is
+/// turned so its own player sits bottom-left, and every player is painted in
+/// the colour they picked. Two players sit on opposite corners (you
+/// bottom-left, the other top-right). The card of the player
 /// whose turn it is widens and holds the one shared die, which moves between
 /// cards with a [GlobalKey] so its roll and auto-roll state survive the move.
 /// On a turn change it pops across (F14): a copy shrinks out of the old card,
@@ -55,9 +59,10 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// edge.
 ///
 /// F17: the equipped backdrop runs behind the whole screen, under a slim
-/// header (back · Ludo · How to play · settings gear). The cards and board
-/// sit just under the ad, and on a tall phone the cards grow (68 → 96) into
-/// the room the width-bound board leaves, showing token slots and captures.
+/// header (back · Ludo · How to play · settings gear). On a tall phone the
+/// cards grow (68 → 96) into the room the width-bound board leaves, showing
+/// token slots and captures; the cards and board together are centred in
+/// what is left under the ad (F18).
 class LudoScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -87,6 +92,9 @@ class LudoScreen extends StatefulWidget {
 class _LudoScreenState extends State<LudoScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   late final LudoGame game;
+
+  /// How this device shows the seats: colours and the board's turn (F18).
+  late final LudoView _view;
 
   /// The one die. It reparents into whichever card is active, keeping its
   /// state (roll animation, auto-roll countdown, online roll signal).
@@ -136,6 +144,13 @@ class _LudoScreenState extends State<LudoScreen>
     game = widget.existingGame ?? LudoGame(widget.players);
     _shownRoll = game.lastRoll; // a restored roll is already on the die
     final online = widget.online;
+    // Online: this device's own seat. One shared phone: the first human, and
+    // the board stays put all game (user's pick, F18).
+    _view = LudoView.forMatch(
+      game.players,
+      game.playerColors,
+      me: online?.session.localPlayerId ?? widget.session.localPlayerId,
+    );
     if (online != null) {
       _sync = online.connect(
         LudoMatchEngine(game),
@@ -241,7 +256,7 @@ class _LudoScreenState extends State<LudoScreen>
         size: Size.square(size),
         painter: DicePainter(
           style: context.diceSkin.style,
-          color: context.boardSkin.tonePlayer(color.color),
+          color: context.boardSkin.tonePlayer(_view.colorOf(color)),
           face: 0,
         ),
       ),
@@ -282,7 +297,7 @@ class _LudoScreenState extends State<LudoScreen>
     try {
       return await confirmExitGame(
         context,
-        accent: game.currentColor.color,
+        accent: _view.colorOf(game.currentColor),
         resumable: hold,
       );
     } finally {
@@ -437,13 +452,13 @@ class _LudoScreenState extends State<LudoScreen>
               widget.players.firstWhere((p) => p.id == game.winnerId);
           return GameResultView(
             winnerName: winner.name,
-            accent: game.playerColors[game.winnerId]!.color,
+            accent: _view.colorOf(game.playerColors[game.winnerId]!),
             standings: [
               for (int i = 0; i < ranked.length; i++)
                 ResultStanding(
                   rank: i + 1,
                   name: ranked[i].name,
-                  color: game.playerColors[ranked[i].id]!.color,
+                  color: _view.colorOf(game.playerColors[ranked[i].id]!),
                   detail: game.hasLeft(ranked[i].id)
                       ? 'Left'
                       : game.placeOf(ranked[i].id) != null
@@ -462,14 +477,6 @@ class _LudoScreenState extends State<LudoScreen>
     );
   }
 
-  /// Which corner each colour's card (and yard) sits in.
-  static const Map<LudoColor, Alignment> _corner = {
-    LudoColor.red: Alignment.topLeft,
-    LudoColor.green: Alignment.topRight,
-    LudoColor.blue: Alignment.bottomLeft,
-    LudoColor.yellow: Alignment.bottomRight,
-  };
-
   /// The active card's status line, or null to show the home dots instead.
   /// Only steady prompts: no "Rolling…" / "Rolled N" while the die rolls and
   /// the token moves (user, 2026-12-11 on the phone: the line flipped too
@@ -487,11 +494,14 @@ class _LudoScreenState extends State<LudoScreen>
     final current = game.currentPlayer;
     final mine = _session.isMyTurn(current.id);
 
+    // [color] is a seat throughout; `_view` says how it looks and where.
+    Player? seated(LudoColor color) => [
+          for (final p in widget.players)
+            if (game.playerColors[p.id] == color) p,
+        ].firstOrNull;
+
     Widget card(LudoColor color, double height, Widget die) {
-      final player = [
-        for (final p in widget.players)
-          if (game.playerColors[p.id] == color) p,
-      ].firstOrNull;
+      final player = seated(color);
       // An empty seat (2–3 players) keeps its space so the board stays put.
       if (player == null) return SizedBox(height: height);
       final active = color == game.currentColor;
@@ -501,9 +511,9 @@ class _LudoScreenState extends State<LudoScreen>
         key: ValueKey('ludo-card-${color.name}'),
         name: player.name,
         isBot: player.isBot,
-        color: color.color,
+        color: _view.colorOf(color),
         active: active,
-        dieOnRight: _corner[color]!.x < 0,
+        dieOnRight: _view.cornerOf(color).x < 0,
         tokensHome: game.tokensHome(player.id),
         tokensInPlay: game.tokensInPlay(player.id),
         captures: game.captures[player.id] ?? 0,
@@ -529,7 +539,13 @@ class _LudoScreenState extends State<LudoScreen>
       );
     }
 
-    int flex(LudoColor color) => color == game.currentColor ? 3 : 2;
+    // The active card takes the larger share (3:2). A card alone in its row
+    // (2 players: one in each corner) keeps that share all game, so it
+    // doesn't resize when the turn moves.
+    int flex(LudoColor color, LudoColor other) {
+      if (seated(color) == null) return 2;
+      return color == game.currentColor || seated(other) == null ? 3 : 2;
+    }
 
     return Column(
       children: [
@@ -545,7 +561,8 @@ class _LudoScreenState extends State<LudoScreen>
               final width = math.max(0.0, box.maxWidth - 24);
               // The board is square and as wide as the page. On a tall phone
               // that leaves room above and below: the cards grow into it
-              // (F17), and anything past their largest stays at the foot.
+              // (F17), and anything past their largest is split above and
+              // below (F18).
               final slack = math.max(
                   0.0,
                   box.maxHeight -
@@ -569,7 +586,7 @@ class _LudoScreenState extends State<LudoScreen>
               final die = DiceWidget(
                 key: _diceKey,
                 value: game.lastRoll,
-                accent: game.currentColor.color,
+                accent: _view.colorOf(game.currentColor),
                 onRoll: _rollHandler,
                 rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short "thinking" beat; a human
@@ -594,21 +611,21 @@ class _LudoScreenState extends State<LudoScreen>
                     builder: (context, _) => _CardRow(
                       left: card(left, cardH, die),
                       right: card(right, cardH, die),
-                      leftFlex: flex(left),
-                      rightFlex: flex(right),
+                      leftFlex: flex(left, right),
+                      rightFlex: flex(right, left),
                     ),
                   );
-              // Pinned under the ad rather than centred (F17).
-              return Align(
-                alignment: Alignment.topCenter,
+              // Cards + board, centred in the height under the ad (F18).
+              return Center(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: top),
+                  padding: const EdgeInsets.only(top: top, bottom: bottom),
                   child: SizedBox(
                     width: rows,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        cardRow(LudoColor.red, LudoColor.green),
+                        cardRow(_view.seatAt(Alignment.topLeft),
+                            _view.seatAt(Alignment.topRight)),
                         const SizedBox(height: gap),
                         SizedBox.square(
                           dimension: math.min(side, rows),
@@ -616,10 +633,12 @@ class _LudoScreenState extends State<LudoScreen>
                             game: game,
                             onTokenTap: _onTokenTap,
                             activeColor: game.currentColor,
+                            view: _view,
                           ),
                         ),
                         const SizedBox(height: gap),
-                        cardRow(LudoColor.blue, LudoColor.yellow),
+                        cardRow(_view.seatAt(Alignment.bottomLeft),
+                            _view.seatAt(Alignment.bottomRight)),
                       ],
                     ),
                   ),

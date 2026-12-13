@@ -350,14 +350,16 @@ rewrite. See the "Customization" and "Economy" chunks.
       backdrop (Doodles for now, one constant:
       `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
       the phone pass below).
-- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16/F17** (next device build): look
+- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
       F17: a few backdrops on the phone (felt's 9,000 specks and the
       doodles are drawn once into their own layer, so they shouldn't cost
       frames, but check), the gear popover's position under the gear, and
-      whether the cards reach 96 on the Redmi.
+      whether the cards reach 96 on the Redmi. F18: a 2-player game (you
+      bottom-left, the other top-right, the block centred), a 4-player game
+      with swapped colours in setup, and the room's "Your colour" row.
 - [x] **F15 — Online: a player gone 2 minutes is out.** DONE 2026-12-12
       (339 tests, analyze clean). A guest whose device is away 2 min without
       a break is removed: the host appends a new `forfeit` log action, so
@@ -370,38 +372,23 @@ rewrite. See the "Customization" and "Economy" chunks.
       `firebase deploy --only database` (the rules now accept `'forfeit'`
       actions; until then the host's forfeit write is rejected). Phone check
       goes with R1 (see that chunk's Open line).
-- [ ] **F18 — Ludo: 2 players sit diagonally + everyone keeps their own
-      colour** (asked 2026-12-12: "too much empty space in the bottom" on a
-      2-player game). **Layout: option C approved** (render:
-      `tool/screenshots/mockup_two_player_test.dart` →
-      `screenshots/mockups/two_player/`). 2 players take opposite corners
-      (top-left + bottom-right, as in real Ludo), so each card row holds one
-      card by its own yard (lone card keeps the 3:2 share), and the whole
-      stack (cards + board) is centred in the height left under the ad
-      instead of pinned to the top. Centring applies to 3–4 players too.
-      3 players: unchanged seats (bottom-left stays empty). Saved games:
-      don't care (user, 2026-12-13: "forget about saved games").
-      **Colours (user's idea, 2026-12-13):** a colour is paint only, not a
-      seat. Today the setup screen's per-seat colour picker is IGNORED by
-      Ludo (`LudoGame` seats red, green, yellow, blue in order; only S&L
-      uses it), and online has no picker (`Room` gives the next free colour;
-      `setSeatColor` exists in the backends but no UI calls it). Plan:
-      (1) local: Ludo honours the setup picker (it already swaps on a clash);
-      (2) online: each player picks their colour; two may pick the same.
-      Every phone paints its own player in their pick; the others keep
-      theirs unless it clashes, then get the next free colour **on that
-      phone only**. Rules, moves and the online log stay on seats; colour is
-      a per-device seat → colour map (board yards, lanes, tokens, cards,
-      die, medals). **Your yard bottom-left (user, 2026-12-13: "player
-      should see him in bottom left"):** each phone turns the board so its
-      own player's yard is bottom-left (cards follow their yards: 2 players
-      → you bottom-left, opponent top-right). Turning is display only, like
-      colour. **NEEDS USER before code (mockups):** where the online pick
-      lives (a swatch row on your own lobby seat vs a "My colour" in
-      Settings used as the default), and what a shared phone (local, 2+
-      humans) does: keep the board still with player 1 bottom-left
-      (suggested; turning every turn would be confusing) or turn to the
-      current human.
+- [x] **F18 — Ludo: 2 players sit diagonally + everyone keeps their own
+      colour + your yard bottom-left.** DONE 2026-12-13 (356 tests, analyze
+      clean). Layout C. 2 players take opposite seats (red + yellow,
+      `LudoGame.seatsFor`). A `LudoColor` in the engine is a SEAT; what a
+      seat looks like on one device is `LudoView`
+      (`lib/games/ludo/ludo_view.dart`): seat → colour, and the board's
+      quarter turns so this device's player is bottom-left (shared phone:
+      the first human, and the board stays put all game; user's pick).
+      Local Ludo honours the setup picker. Online: a "Your colour" row on
+      your own seat in the room (user's pick A); two may pick the same, and
+      each phone shows its own player in their pick and moves the clashing
+      seat to a free colour (`lib/core/player_colors.dart`). Cards + board
+      are centred under the ad. Details: "Chunk: F18" in `PLAN_ARCHIVE.md`.
+      No rules deploy needed. **Open:** phone check (in the phone pass
+      below; online part with R1). Both phones in an online Ludo match must
+      run a build with F18 (an older build seats player 2 on green, so a
+      2-player match would drift apart).
 
 ## What's built (summary — full history in `PLAN_ARCHIVE.md`)
 
@@ -465,7 +452,14 @@ before re-deriving how something works.
   release** (it stripped
   WorkManager and crashed on launch; re-enabling needs keep rules, see the R8
   chunk in the archive).
-- **Tests:** 339 passing, analyze clean (as of 2026-12-12, after F15 Online).
+- **Ludo seats vs colours (F18):** the engine's `LudoColor` is a seat
+  (2 players: red + yellow, opposite corners). `LudoView` is one device's
+  look: each seat's colour (the player's own pick; local from setup, online
+  from the room's "Your colour" row, clashes moved to a free colour on that
+  device only) and the board's turn (own player bottom-left). `LudoBoard`
+  and `LudoScreen` take everything visual from it; keys stay seat names
+  (`ludo-card-red`, `red-0`).
+- **Tests:** 356 passing, analyze clean (as of 2026-12-13, after F18).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 

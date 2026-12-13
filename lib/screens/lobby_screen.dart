@@ -403,7 +403,9 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final online = OnlineMatch(backend: widget.backend, room: room, uid: uid);
-      final players = room.players;
+      // Each device paints its own player in their pick; a clashing seat
+      // gets a free colour here only (F18).
+      final players = room.playersAsSeenBy(uid);
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => room.gameType == GameStorage.ludo
             ? LudoScreen(players: players, online: online)
@@ -474,6 +476,8 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     final isHost = uid != null && room.isHost(uid);
     final mySeat = uid == null ? null : room.seatOf(uid);
     final started = room.status != RoomStatus.waiting;
+    // The colours as this device will show them in the match.
+    final shown = room.playersAsSeenBy(uid);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -498,8 +502,13 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
             padding: const EdgeInsets.only(bottom: 10),
             child: _SeatTile(
               seat: seat,
+              color: shown[seat.index].color,
               isHostSeat: seat.index == 0,
               isYou: mySeat != null && seat.index == mySeat.index,
+              onColor: !started && mySeat != null && seat.index == mySeat.index
+                  ? (c) => _act(() => widget.backend
+                      .setSeatColor(room.code, seat.index, c.toARGB32()))
+                  : null,
               onRemove: isHost && !started && seat.index != 0
                   ? () => _act(
                       () => widget.backend.removeSeat(room.code, seat.index))
@@ -599,18 +608,28 @@ class _CodeCard extends StatelessWidget {
   }
 }
 
-/// One row of the player list.
+/// One row of the player list. Your own seat also has a "Your colour" row
+/// while the room is waiting (F18): pick any colour, even one someone else
+/// has.
 class _SeatTile extends StatelessWidget {
   final RoomSeat seat;
+
+  /// The seat's colour as this device shows it (see `Room.playersAsSeenBy`).
+  final Color color;
   final bool isHostSeat;
   final bool isYou;
   final VoidCallback? onRemove;
 
+  /// Non-null on your own seat before the match starts: pick a colour.
+  final ValueChanged<Color>? onColor;
+
   const _SeatTile({
     required this.seat,
+    required this.color,
     required this.isHostSeat,
     required this.isYou,
     this.onRemove,
+    this.onColor,
   });
 
   @override
@@ -624,13 +643,40 @@ class _SeatTile extends StatelessWidget {
         boxShadow: kSoftShadow,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
+      child: Column(
+        children: [
+          _who(palette),
+          if (onColor case final pick?) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Your colour',
+                      style: AppTextStyles.body
+                          .copyWith(fontSize: 13, color: palette.inkSoft)),
+                ),
+                for (final c in AppColors.players)
+                  _Swatch(
+                    key: ValueKey('seat-colour-${AppColors.players.indexOf(c)}'),
+                    color: c,
+                    selected: c == color,
+                    onTap: () => pick(c),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _who(AppPalette palette) => Row(
         children: [
           Container(
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: seat.color,
+              color: color,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2),
             ),
@@ -664,6 +710,65 @@ class _SeatTile extends StatelessWidget {
               tooltip: 'Remove ${seat.name}',
             ),
         ],
+      );
+}
+
+/// One dot of the "Your colour" row, as on the local setup screen: the
+/// picked one is ringed and checked. The tap area is a full 40 dp.
+class _Swatch extends StatelessWidget {
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _Swatch({
+    super.key,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Colour ${AppColors.players.indexOf(color) + 1}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? context.palette.ink : Colors.white,
+                  width: selected ? 2 : 1.5,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.5),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: selected
+                  ? const Icon(Icons.check_rounded,
+                      color: Colors.white, size: 15)
+                  : null,
+            ),
+          ),
+        ),
       ),
     );
   }

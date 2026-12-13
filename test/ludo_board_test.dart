@@ -59,14 +59,14 @@ void main() {
 
   testWidgets('different colours on a safe cell fan out (each stays visible)',
       (tester) async {
-    final game = LudoGame(players); // seat 0 = red, seat 1 = green
+    final game = LudoGame(players); // seat 0 = red, seat 1 = yellow
 
-    // Land red-0 and green-0 on the SAME safe shared cell (index 8):
+    // Land red-0 and yellow-0 on the SAME safe shared cell (index 8):
     //   red   start 0  → steps 9  → (0+9-1)%52 = 8
-    //   green start 13 → steps 48 → (13+48-1)%52 = 8
+    //   yellow start 26 → steps 35 → (26+35-1)%52 = 8
     assert(safeCells.contains(8));
     game.tokens['a']![0].steps = 9;
-    game.tokens['b']![0].steps = 48;
+    game.tokens['b']![0].steps = 35;
 
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: LudoBoard(game: game, onTokenTap: (_) {})),
@@ -74,8 +74,8 @@ void main() {
 
     // Fanned → the two pieces sit at different positions so both are visible.
     final red = tester.getCenter(find.byKey(const ValueKey('red-0')));
-    final green = tester.getCenter(find.byKey(const ValueKey('green-0')));
-    expect(red, isNot(green));
+    final yellow = tester.getCenter(find.byKey(const ValueKey('yellow-0')));
+    expect(red, isNot(yellow));
   });
 
   Future<LudoGame> pumpBoard(WidgetTester tester, LudoGame game,
@@ -118,11 +118,11 @@ void main() {
     for (var i = 0; i < 3; i++) {
       game.tokens['a']![i].steps = 5; // red ×3 on shared index 4
     }
-    // 4 on a star: 2 red + 2 green on shared index 8.
+    // 4 on a star: 1 red + 3 yellow on shared index 8.
     game.tokens['a']![3].steps = 9;
-    game.tokens['b']![0].steps = 48;
-    game.tokens['b']![1].steps = 48;
-    game.tokens['b']![2].steps = 48;
+    game.tokens['b']![0].steps = 35;
+    game.tokens['b']![1].steps = 35;
+    game.tokens['b']![2].steps = 35;
     await pumpBoard(tester, game);
 
     final tri = [for (var i = 0; i < 3; i++) at(tester, 'red-$i')];
@@ -133,7 +133,7 @@ void main() {
 
     final sq = [
       at(tester, 'red-3'),
-      for (var i = 0; i < 3; i++) at(tester, 'green-$i'),
+      for (var i = 0; i < 3; i++) at(tester, 'yellow-$i'),
     ];
     expect(sq.map((o) => o.dx.round()).toSet().length, 2);
     expect(sq.map((o) => o.dy.round()).toSet().length, 2);
@@ -173,8 +173,8 @@ void main() {
     // Slots run top to bottom in the order they got home: 2, 0, 3, 1.
     final byOrder = [2, 0, 3, 1].map((i) => red[i].dy).toList();
     expect(byOrder, orderedEquals([...byOrder]..sort()));
-    // Green's one home token is above the medallion.
-    expect(at(tester, 'green-0').dy, lessThan(board.dy - 0.66 * 30));
+    // Yellow's one home token is right of the medallion.
+    expect(at(tester, 'yellow-0').dx, greaterThan(board.dx + 0.66 * 30));
   });
 
   testWidgets('a finished colour shows its place medal in the yard',
@@ -187,7 +187,7 @@ void main() {
     game.finishOrder.add('a');
     await pumpBoard(tester, game);
     expect(find.byKey(const ValueKey('ludo-medal-red')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ludo-medal-green')), findsNothing);
+    expect(find.byKey(const ValueKey('ludo-medal-yellow')), findsNothing);
     final medal = tester.widget<PlaceMedal>(find.descendant(
         of: find.byKey(const ValueKey('ludo-medal-red')),
         matching: find.byType(PlaceMedal)));

@@ -8,6 +8,7 @@ import '../../theme/board_skin.dart';
 import 'ludo_game.dart';
 import 'ludo_medal.dart';
 import 'ludo_models.dart';
+import 'ludo_view.dart';
 
 /// A classic cross-shaped Ludo board on a 15x15 grid.
 ///
@@ -38,11 +39,17 @@ class LudoBoard extends StatefulWidget {
   final void Function(LudoToken token) onTokenTap;
   final LudoColor? activeColor;
 
+  /// How this device shows the seats (F18): the colour each is painted in,
+  /// and the board's turn. The geometry below is the unturned board; every
+  /// point goes through [LudoView.turn] on its way to the screen.
+  final LudoView view;
+
   const LudoBoard({
     super.key,
     required this.game,
     required this.onTokenTap,
     this.activeColor,
+    this.view = LudoView.standard,
   });
 
   static const int _grid = 15;
@@ -189,8 +196,11 @@ class _LudoBoardState extends State<LudoBoard>
     };
   }
 
-  /// Center (in grid-cell units) a token currently occupies.
-  Offset _centerFor(LudoToken token) {
+  /// Center (in grid-cell units) a token currently occupies on screen.
+  Offset _centerFor(LudoToken token) => widget.view.turn(_cellFor(token));
+
+  /// Center (in grid-cell units) of [token]'s place on the unturned board.
+  Offset _cellFor(LudoToken token) {
     if (token.isHome) {
       final slot = (widget.game.homeSlot(token) ?? 0).clamp(0, 3);
       return const Offset(7.5, 7.5) + _turn(token.color, _homeArc[slot]);
@@ -287,7 +297,7 @@ class _LudoBoardState extends State<LudoBoard>
             // delay — a hop, the yard leap, the home leap or a knock-out.
             tokenWidgets.add(_TokenMover(
               key: ValueKey('${token.color.name}-${token.id}'),
-              color: token.color.color,
+              color: widget.view.colorOf(token.color),
               center: center,
               cell: cell,
               boxSize: boxSize,
@@ -360,6 +370,7 @@ class _LudoBoardState extends State<LudoBoard>
                         size: Size(side, side),
                         painter: _BoardPainter(
                           skin: skin,
+                          view: widget.view,
                           activeColor: widget.activeColor,
                           pulse: Curves.easeInOut.transform(_pulse.value),
                           finished: medals.keys.toSet(),
@@ -384,7 +395,8 @@ class _LudoBoardState extends State<LudoBoard>
                 for (final e in medals.entries)
                   _YardMedal(
                     key: ValueKey('ludo-medal-${e.key.name}'),
-                    color: e.key,
+                    at: widget.view.turn(_YardMedal.centerOf(e.key)),
+                    ribbon: widget.view.colorOf(e.key),
                     place: e.value,
                     cell: cell,
                     award: e.key == _awardColor ? _award : null,
@@ -398,7 +410,7 @@ class _LudoBoardState extends State<LudoBoard>
                         animation: _award,
                         builder: (context, _) => CustomPaint(
                           painter: _CelebratePainter(
-                            at: _YardMedal.centerOf(c),
+                            at: widget.view.turn(_YardMedal.centerOf(c)),
                             p: _YardMedal.celebration(_award.value),
                             cell: cell,
                           ),
@@ -874,6 +886,7 @@ class _MoveFxPainter extends CustomPainter {
 /// the active [BoardSkin] (classic = the F12 vivid look).
 class _BoardPainter extends CustomPainter {
   final BoardSkin skin;
+  final LudoView view;
   final LudoColor? activeColor;
 
   /// 0..1, the active yard ring's breathing (thickness + halo).
@@ -884,6 +897,7 @@ class _BoardPainter extends CustomPainter {
 
   _BoardPainter({
     required this.skin,
+    this.view = LudoView.standard,
     this.activeColor,
     this.pulse = 0,
     this.finished = const {},
@@ -892,7 +906,7 @@ class _BoardPainter extends CustomPainter {
   static const int grid = LudoBoard._grid;
 
   /// A player's colour as this skin paints it on the board.
-  Color _player(LudoColor c) => skin.tonePlayer(c.color);
+  Color _player(LudoColor c) => skin.tonePlayer(view.colorOf(c));
 
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
   static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
@@ -909,8 +923,10 @@ class _BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cell = size.width / grid;
-    Rect rect(List<int> rc) =>
-        Rect.fromLTWH(rc[1] * cell, rc[0] * cell, cell, cell);
+    Rect rect(List<int> rc) => Rect.fromCenter(
+        center: view.turn(Offset(rc[1] + 0.5, rc[0] + 0.5)) * cell,
+        width: cell,
+        height: cell);
     void fill(List<int> rc, Color color) =>
         canvas.drawRect(rect(rc), Paint()..color = color);
 
@@ -937,8 +953,8 @@ class _BoardPainter extends CustomPainter {
     for (final color in LudoColor.values) {
       final rc = LudoBoard._sharedPath[color.startIndex];
       fill(rc, _player(color));
-      _drawArrow(canvas, rect(rc).center, cell * 0.3, _startDir[color]!,
-          skin.ludoArrow);
+      _drawArrow(canvas, rect(rc).center, cell * 0.3,
+          view.turnDir(_startDir[color]!), skin.ludoArrow);
     }
 
     // Grid lines over the fills: every track and lane cell.
@@ -966,7 +982,10 @@ class _BoardPainter extends CustomPainter {
   void _paintYard(
       Canvas canvas, double cell, LudoColor color, int row0, int col0) {
     final base = _player(color);
-    final outer = Rect.fromLTWH(col0 * cell, row0 * cell, 6 * cell, 6 * cell);
+    // The yard as shown: its centre turned with the board, its box upright.
+    final mid = view.turn(Offset(col0 + 3.0, row0 + 3.0)) * cell;
+    final outer =
+        Rect.fromCenter(center: mid, width: 6 * cell, height: 6 * cell);
     canvas.drawRect(
       outer,
       Paint()
@@ -978,7 +997,7 @@ class _BoardPainter extends CustomPainter {
     );
 
     final inner = RRect.fromRectAndRadius(
-      Rect.fromLTWH((col0 + 1) * cell, (row0 + 1) * cell, 4 * cell, 4 * cell),
+      Rect.fromCenter(center: mid, width: 4 * cell, height: 4 * cell),
       Radius.circular(cell * 0.45),
     );
     // A crisp offset shadow (no blur) so the white box sits up off the yard.
@@ -1017,7 +1036,7 @@ class _BoardPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = cell * 0.08;
     for (final slot in LudoBoard._yardSlotCenters[color]!) {
-      final center = Offset(slot.dx * cell, slot.dy * cell);
+      final center = view.turn(slot) * cell;
       canvas.drawCircle(center, cell * 0.42, slotFill);
       canvas.drawCircle(center, cell * 0.42, slotRing);
     }
@@ -1029,6 +1048,8 @@ class _BoardPainter extends CustomPainter {
     final c = Offset(7.5 * cell, 7.5 * cell);
 
     void tri(Offset a, Offset b, LudoColor color) {
+      a = view.turn(a / cell) * cell;
+      b = view.turn(b / cell) * cell;
       final path = Path()
         ..moveTo(a.dx, a.dy)
         ..lineTo(b.dx, b.dy)
@@ -1108,6 +1129,7 @@ class _BoardPainter extends CustomPainter {
       oldDelegate.pulse != pulse ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.skin != skin ||
+      oldDelegate.view != view ||
       !setEquals(oldDelegate.finished, finished);
 }
 
@@ -1115,20 +1137,25 @@ class _BoardPainter extends CustomPainter {
 /// While [award] runs it pops in (after a beat for the home leap's burst);
 /// otherwise it rests there for the rest of the match.
 class _YardMedal extends StatelessWidget {
-  final LudoColor color;
+  /// The medal's centre on screen (cells).
+  final Offset at;
+
+  /// The ribbon's colour: the one this seat is painted in.
+  final Color ribbon;
   final int place;
   final double cell;
   final Animation<double>? award;
 
   const _YardMedal({
     super.key,
-    required this.color,
+    required this.at,
+    required this.ribbon,
     required this.place,
     required this.cell,
     this.award,
   });
 
-  /// The yard's inner-box centre (cells).
+  /// The yard's inner-box centre on the unturned board (cells).
   static Offset centerOf(LudoColor c) => switch (c) {
         LudoColor.red => const Offset(3, 3),
         LudoColor.green => const Offset(12, 3),
@@ -1154,11 +1181,11 @@ class _YardMedal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = cell * 3.2;
-    final c = centerOf(color) * cell;
+    final c = at * cell;
     final medal = PlaceMedal(
       place: place,
       size: size,
-      ribbon: context.boardSkin.tonePlayer(color.color),
+      ribbon: context.boardSkin.tonePlayer(ribbon),
     );
     final a = award;
     return Positioned(

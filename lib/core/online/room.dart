@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../models/player.dart';
+import '../player_colors.dart' as colors;
 
 /// Where an online room is in its lifecycle: [waiting] while players gather in
 /// the lobby, [inProgress] once the host starts the match, [finished] when it
@@ -198,27 +199,22 @@ class Room {
     return copyWith(seats: _reindexed(remaining));
   }
 
-  /// Give seat [index] a colour. If another seat holds it the two **swap**, so
-  /// every colour stays owned by exactly one seat — the same rule the local
-  /// setup screen's swatch row follows.
-  Room withSeatColor(int index, int colorValue) {
-    final target = seats.firstWhere((s) => s.index == index);
-    RoomSeat? holder;
-    for (final s in seats) {
-      if (s.colorValue == colorValue && s.index != index) holder = s;
-    }
-    return copyWith(
-      seats: [
-        for (final s in seats)
-          if (s.index == index)
-            s.copyWith(colorValue: colorValue)
-          else if (holder != null && s.index == holder.index)
-            s.copyWith(colorValue: target.colorValue)
-          else
-            s,
-      ],
-    );
-  }
+  /// Give seat [index] the colour its player picked. Nobody else's changes:
+  /// a colour is paint, not a seat, so two seats may hold the same one (F18).
+  /// Each device then shows its own player in their pick and moves a
+  /// clashing seat to a free colour, on that device only (see
+  /// `resolvePlayerColors`).
+  Room withSeatColor(int index, int colorValue) => copyWith(
+        seats: [
+          for (final s in seats)
+            if (s.index == index) s.copyWith(colorValue: colorValue) else s,
+        ],
+      );
+
+  /// The roster as [uid]'s device shows it: that player in their own pick,
+  /// every seat a different colour.
+  List<Player> playersAsSeenBy(String? uid) => colors.playersAsSeenBy(
+      players, uid == null ? null : seatOf(uid)?.playerId);
 
   Room withStatus(RoomStatus next) => copyWith(status: next);
 

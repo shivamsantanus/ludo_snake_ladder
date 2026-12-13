@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/material.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ludo_snake_ladder/core/game_storage.dart';
@@ -91,16 +92,38 @@ void main() {
   });
 
   group('Room colours', () {
-    test('taking a colour another seat holds swaps the two', () {
+    test('two seats may pick the same colour (F18): nobody is displaced', () {
       final room = _room(seats: 2);
       final hostColor = room.seats[0].colorValue;
-      final guestColor = room.seats[1].colorValue;
 
-      final swapped = room.withSeatColor(1, hostColor);
+      final same = room.withSeatColor(1, hostColor);
 
-      expect(swapped.seats[1].colorValue, hostColor);
-      expect(swapped.seats[0].colorValue, guestColor,
-          reason: 'the displaced seat takes the other colour, never none');
+      expect(same.seats[1].colorValue, hostColor);
+      expect(same.seats[0].colorValue, hostColor);
+    });
+
+    test('each device shows its own player in their pick, the clash moved',
+        () {
+      // Host (seat 0) and guest (seat 1) both picked the first colour.
+      final base = _room(seats: 3);
+      final room = base.withSeatColor(1, base.seats[0].colorValue);
+      final pick = Color(room.seats[0].colorValue);
+      final host = room.seats[0].occupantUid;
+      final guest = room.seats[1].occupantUid;
+
+      final onHost = room.playersAsSeenBy(host);
+      final onGuest = room.playersAsSeenBy(guest);
+
+      expect(onHost[0].color, pick);
+      expect(onHost[1].color, isNot(pick));
+      expect(onGuest[1].color, pick);
+      expect(onGuest[0].color, isNot(pick));
+      for (final seen in [onHost, onGuest]) {
+        expect({for (final p in seen) p.color}.length, 3,
+            reason: 'every seat a different colour');
+        // The third seat's own colour was never in the clash: it keeps it.
+        expect(seen[2].color, Color(room.seats[2].colorValue));
+      }
     });
 
     test('taking a free colour leaves every other seat alone', () {

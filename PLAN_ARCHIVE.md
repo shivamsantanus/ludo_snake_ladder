@@ -2164,3 +2164,59 @@ Roadmap entry as it stood when the work started (verbatim):
   phone > 2 min: its card counts down then "Left" / the 2-player result;
   unlock: "You left the match"; lock the HOST > 2 min: guest sees "The host
   left").
+
+### Chunk: F18 Ludo — diagonal seats, own colours, own yard bottom-left ✅ done + tested (2026-12-13)
+- **Asked** (2026-12-12/13): "too much empty space in the bottom" on a
+  2-player game; then "a colour is paint only, not a seat" and "player should
+  see him in bottom left". Saved games: "forget about saved games".
+- **Picks (mockups):** layout C of `tool/screenshots/mockup_two_player_test.dart`
+  (diagonal seats, corner cards, the block centred). From
+  `tool/screenshots/mockup_f18_test.dart` → `screenshots/mockups/f18/`:
+  Q1 online colour pick = **A**, a swatch row on your own seat in the room
+  (not a Settings "My colour"); Q2 shared phone = **1**, the board stays put
+  with the first human bottom-left (not turning to whoever's turn it is).
+  The same file's `built.png` sheet renders the real screen (2/3/4 players).
+- **Seats** (`ludo_game.dart`): `LudoGame.seatsFor(count)`: 2 players → red +
+  yellow (opposite corners), 3–4 → in order. `playerColors` is player → SEAT.
+  An old 2-player save loads with player 2's steps on the yellow seat
+  (accepted). Online: both devices must run this build (seat of player 2
+  changed), else a 2-player match drifts apart.
+- **View** (`ludo_view.dart`): `LudoView(paint, quarterTurns)`, display only.
+  `LudoView.forMatch(players, seats, me:)`: `me` = the online session's
+  `localPlayerId`; null (shared phone) = first human, else seat 0. Paint: the
+  resolved player colours (below) mapped `AppColors.players[i]` →
+  `LudoColor.values[i]`; empty seats take the colours left, so the board
+  always shows four. Turn: `(blue.index - mySeat.index) % 4` clockwise
+  quarter turns. `turn(Offset)` / `turnDir(Offset)` map unturned board cells
+  to the screen; `cornerOf(seat)` / `seatAt(corner)` place the cards.
+- **Board** (`ludo_board.dart`): `LudoBoard.view`. The geometry tables stay
+  unturned; every point goes through `view.turn` (cells, yards, slots, centre
+  triangles, start arrows via `turnDir`, token centres, medals, celebration).
+  So the LAYOUT turns, not the picture: stars, tokens, the yard gradient and
+  box shadow stay upright. (The first mockup used a `RotatedBox`, which lays
+  them on their side.) Colours via `view.colorOf(seat)`.
+- **Screen** (`ludo_screen.dart`): `_view` built once in `initState`. Card
+  rows are `seatAt(topLeft/topRight)` and `seatAt(bottomLeft/bottomRight)`;
+  a card alone in its row keeps the 3:2 share all game; the stack is
+  `Center`ed (was pinned under the ad, F17). Die, ghost die, exit dialog and
+  result colours come from the view. Widget keys stay SEAT names
+  (`ludo-card-yellow`, `yellow-0`, `ludo-medal-red`) whatever the paint.
+- **Colours** (`lib/core/player_colors.dart`): `resolvePlayerColors(picks,
+  me:)`: my pick first, then seat order, first claim wins; losers get the
+  first palette colour nobody holds (never one somebody else picked).
+  `playersAsSeenBy(players, me)` / `Room.playersAsSeenBy(uid)` return the
+  roster recoloured for one device; the lobby launches BOTH games with it
+  (so S&L online never shows two same-coloured tokens) and paints its seat
+  avatars with it. `Room.withSeatColor` no longer swaps: two seats may hold
+  one colour. `Player.copyWith(color:)` added. Rules file unchanged (`color`
+  was already any number).
+- **Lobby** (`lobby_screen.dart`): `_SeatTile.onColor` shows "Your colour" +
+  four `_Swatch` dots (keys `seat-colour-0..3`, 40 dp tap area) on your own
+  seat while the room is waiting → `backend.setSeatColor`.
+- **Tests:** `test/ludo_f18_test.dart` (16: seats, resolver, view, turned
+  board, 2- and 4-player screen, lobby row, both phones of an online match).
+  Updated for the yellow seat / centring / no swap: `ludo_board_test`,
+  `ludo_cards_grow_test`, `ludo_motion_test`, `ludo_redesign_test`,
+  `online_room_test`. 356 pass.
+- **Open:** phone check (2-player look, setup colours, the room's colour
+  row; online with R1).

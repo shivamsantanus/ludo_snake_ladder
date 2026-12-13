@@ -89,12 +89,12 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       final game = _game(3);
       game.tokens['a']![0].steps = 25; // red, lands on shared cell 27
-      final victim = game.tokens['b']![0]..steps = 15; // green on cell 27
+      final victim = game.tokens['b']![0]..steps = 2; // yellow on cell 27
       game.rollDice();
       await tester.pump(_ms);
       await tester.pump(game.stepDelay * 2); // hops 2 and 3
       expect(game.tokens['a']![0].steps, 28);
-      expect(victim.steps, 15, reason: 'hit only once the capturer lands');
+      expect(victim.steps, 2, reason: 'hit only once the capturer lands');
 
       await tester.pump(game.stepDelay);
       expect(victim.steps, 0, reason: 'knocked straight to the yard');
@@ -177,27 +177,27 @@ void main() {
     testWidgets('a captured token jolts on its cell, then flies home spinning',
         (tester) async {
       final game = await board(tester);
-      move(game, 'b', 15, moving: false); // already out there
+      move(game, 'b', 2, moving: false); // already out there
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      final hit = tester.getCenter(piece('green-0'));
+      final hit = tester.getCenter(piece('yellow-0'));
 
       move(game, 'b', 0);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(tester.getCenter(piece('green-0')), hit,
+      expect(tester.getCenter(piece('yellow-0')), hit,
           reason: 'still on the cell it was hit on');
-      expect(pose(tester, 'green-0').shake, isNot(0));
+      expect(pose(tester, 'yellow-0').shake, isNot(0));
 
       await tester.pump(const Duration(milliseconds: 350));
-      final flying = pose(tester, 'green-0');
+      final flying = pose(tester, 'yellow-0');
       expect(flying.lift, greaterThan(1));
       expect(flying.turn, greaterThan(0));
 
       await tester.pump(game.captureDelay);
       await tester.pump(const Duration(seconds: 1));
-      expect(pose(tester, 'green-0'), TokenPose.rest);
-      expect(tester.getCenter(piece('green-0')), isNot(hit));
+      expect(pose(tester, 'yellow-0'), TokenPose.rest);
+      expect(tester.getCenter(piece('yellow-0')), isNot(hit));
     });
 
     testWidgets('zero delays (online catch-up) snap with no motion',
@@ -238,7 +238,7 @@ void main() {
     Finder inCard(String color) => find.descendant(
         of: find.byKey(ValueKey('ludo-card-$color')), matching: dice);
 
-    // A 2 with every token in the yard: no move, the turn passes to green.
+    // A 2 with every token in the yard: no move, the turn passes to yellow.
     await tester.tap(find.byKey(const ValueKey('dice-tap')));
     for (var i = 0; i < 60 && game.currentPlayerIndex == 0; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -247,7 +247,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     expect(inCard('red'), findsOneWidget,
         reason: 'a copy shrinks out of the card it left');
-    expect(inCard('green'), findsOneWidget);
+    expect(inCard('yellow'), findsOneWidget);
     // The scale the real die pops in with.
     double popScale() => tester
         .widget<Transform>(find.byKey(const ValueKey('ludo-die-pop')))
@@ -257,7 +257,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 450));
     expect(inCard('red'), findsNothing);
-    expect(inCard('green'), findsOneWidget);
+    expect(inCard('yellow'), findsOneWidget);
     expect(popScale(), closeTo(1, 0.001));
 
     await tester.pumpWidget(const SizedBox());

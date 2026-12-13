@@ -26,7 +26,7 @@ const _humans = [
 ];
 
 final _redCard = find.byKey(const ValueKey('ludo-card-red'));
-final _greenCard = find.byKey(const ValueKey('ludo-card-green'));
+final _yellowCard = find.byKey(const ValueKey('ludo-card-yellow'));
 final _die = find.byType(DiceWidget);
 final _status = find.byKey(const ValueKey('ludo-card-status'));
 
@@ -126,9 +126,10 @@ void main() {
       expect(find.byType(GameDock), findsNothing);
       expect(find.text('Tap to roll'), findsNothing);
       expect(_redCard, findsOneWidget);
-      expect(_greenCard, findsOneWidget);
+      expect(_yellowCard, findsOneWidget);
+      // 2 players sit on opposite corners (F18): no green, no blue.
       expect(find.byKey(const ValueKey('ludo-card-blue')), findsNothing);
-      expect(find.byKey(const ValueKey('ludo-card-yellow')), findsNothing);
+      expect(find.byKey(const ValueKey('ludo-card-green')), findsNothing);
       // Names live on the cards now.
       expect(find.text('Asha'), findsOneWidget);
       expect(find.text('Ben'), findsOneWidget);
@@ -153,7 +154,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1400)); // linger ends
       expect(game.currentPlayer.id, 'b');
       expect(_die, findsOneWidget);
-      expect(find.descendant(of: _greenCard, matching: _die), findsOneWidget);
+      expect(find.descendant(of: _yellowCard, matching: _die), findsOneWidget);
       expect(find.descendant(of: _redCard, matching: _die), findsNothing);
       expect(identical(tester.state(_die), before), isTrue,
           reason: 'GlobalKey reparents the same die state');

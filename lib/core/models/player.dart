@@ -18,10 +18,10 @@ class Player {
     this.isBot = false,
   });
 
-  Player copyWith({String? name, bool? isBot}) => Player(
+  Player copyWith({String? name, Color? color, bool? isBot}) => Player(
         id: id,
         name: name ?? this.name,
-        color: color,
+        color: color ?? this.color,
         isBot: isBot ?? this.isBot,
       );
 

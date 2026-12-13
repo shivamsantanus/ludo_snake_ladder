@@ -22,6 +22,10 @@ import 'ludo_strategy.dart';
 /// first finish ends it, as before.
 class LudoGame extends ChangeNotifier {
   final List<Player> players;
+
+  /// Each player's seat. A [LudoColor] here is a place on the board (entry
+  /// cell, home lane, yard), not what the player looks like: the colour a
+  /// seat is painted in is the screen's business (`LudoView`, F18).
   final Map<String, LudoColor> playerColors;
   final Map<String, List<LudoToken>> tokens;
   final Dice dice;
@@ -118,7 +122,8 @@ class LudoGame extends ChangeNotifier {
   LudoGame(this.players, {Dice? dice})
       : dice = dice ?? Dice(),
         playerColors = {
-          for (var i = 0; i < players.length; i++) players[i].id: LudoColor.values[i],
+          for (var i = 0; i < players.length; i++)
+            players[i].id: seatsFor(players.length)[i],
         },
         tokens = {} {
     for (final p in players) {
@@ -129,6 +134,14 @@ class LudoGame extends ChangeNotifier {
     }
     message = "${currentPlayer.name}'s turn — roll the dice";
   }
+
+  /// The seats a match of [count] players takes, in player order. Two
+  /// players sit on opposite corners (red and yellow), as in real Ludo, so
+  /// neither starts right behind the other (F18); three or four fill the
+  /// seats in order.
+  static List<LudoColor> seatsFor(int count) => count == 2
+      ? const [LudoColor.red, LudoColor.yellow]
+      : LudoColor.values.sublist(0, count.clamp(0, 4));
 
   Player get currentPlayer => players[currentPlayerIndex];
 

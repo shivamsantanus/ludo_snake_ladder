@@ -25,14 +25,15 @@ const _players = [
 ];
 
 /// Red's token at steps 5 rolls a 3 onto shared cell 7 (not safe), where
-/// green's token (steps 47: 13 + 46 = 59 → cell 7) sits.
+/// yellow's token (steps 34: 26 + 33 = 59 → cell 7) sits. (2 players sit on
+/// opposite corners: red and yellow.)
 LudoGame _captureSetup() {
   final game = LudoGame(_players, dice: Dice(seed: _seedForFirstRoll(3)))
     ..rollRevealDelay = Duration.zero
     ..stepDelay = Duration.zero
     ..captureDelay = Duration.zero;
   game.tokens['a']![0].steps = 5;
-  game.tokens['b']![0].steps = 47;
+  game.tokens['b']![0].steps = 34;
   return game;
 }
 
@@ -160,15 +161,22 @@ void main() {
   });
 
   group('screen layout', () {
-    testWidgets('a tall phone: cards grow to 96, pinned under the ad',
+    testWidgets('a tall phone: cards grow to 96, the stack is centred (F18)',
         (tester) async {
       _phone(tester, const Size(360, 800));
       await _openScreen(tester, LudoGame(_players));
       expect(tester.getSize(_redCard).height, LudoPlayerCard.maxHeight);
       expect(find.byKey(const ValueKey('ludo-card-slots')), findsNWidgets(2));
-      // Pinned: the top card sits just under the ad, not centred lower.
+      // Centred: the room left over is split above and below. Asha (red,
+      // this phone's player) is under the board, Ben above it.
       final adBottom = tester.getBottomLeft(find.byType(BannerAdSlot)).dy;
-      expect(tester.getTopLeft(_redCard).dy - adBottom, closeTo(6, 0.01));
+      final above = tester
+              .getTopLeft(find.byKey(const ValueKey('ludo-card-yellow')))
+              .dy -
+          adBottom;
+      final below = 800 - tester.getBottomLeft(_redCard).dy;
+      expect(above, closeTo(below, 0.01));
+      expect(above, greaterThan(6), reason: 'not pinned under the ad');
       expect(tester.takeException(), isNull);
       await _close(tester);
     });
