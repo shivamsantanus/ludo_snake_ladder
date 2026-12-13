@@ -214,7 +214,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
 **NEXT UP (user, 2026-12-13): F19, then F3.** The phone pass runs alongside.
-- [ ] **F19 — Snakes & Ladders: bring it level with Ludo** (asked
+- [~] **F19 — Snakes & Ladders: bring it level with Ludo** (asked
       2026-12-13: "integrating same things in the snake board"; all four
       parts picked). S&L already has F17's backdrop, slim header and gear
       popover; it still has the bottom `GameDock` with the die, the plain
@@ -240,6 +240,26 @@ rewrite. See the "Customization" and "Economy" chunks.
       for 2/3/4 players on the Redmi (393×851), and a playable demo of the
       slide/climb motion; no `lib/` edits until a design is picked. May
       need two chats (cards + motion, then places).
+      **MOCKUPS RENDERED 2026-12-13, WAITING FOR THE USER'S PICKS** (no
+      `lib/` change yet). `tool/screenshots/mockup_f19_test.dart` +
+      `make_f19_demos.sh` → `screenshots/mockups/f19/`:
+      Q1 card placement, 2/3/4 players each: `layout_a.png` **A · Corners,
+      as Ludo** (rows above and below the board, die moves to the active
+      card), `layout_b.png` **B · All below** (board under the ad, cards in
+      a grid beneath), `layout_c.png` **C · Chips + turn card** (slim chips
+      above, one big card with a fixed die below). The mock card shows
+      "Square N" / "At start" and a 0–100 progress bar where Ludo has token
+      slots, and a medal + "1st place" for a finisher.
+      Q2 `fan.png`: today's ring vs Ludo's fan (0.46-cell discs).
+      Q3 `demo_motion.mp4` / `_slow.mp4` / `.gif`: **Now** vs **A · Rungs +
+      Ride** (skip per cell, hop up rung by rung + sparks, ride the snake's
+      curves spinning) vs **B · Zip + Swallow** (skip per cell, shoot up
+      with a trail + ripple, swallowed and a lump travels to the tail).
+      Ladder and snake can be picked separately.
+      Q4 (no picture): S&L's extra roll is on a **1**, so the gold burst +
+      "Again!" should fire on a 1 here, not a 6 (Claude's recommendation).
+      NEXT CHAT: take the picks, then build parts 1, 2 and 4; part 3
+      (places) in the chat after if it doesn't fit.
 - [ ] **F3 — Sound & haptics coverage.** (After F19, so S&L's new events are
       covered in one go.) Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
@@ -894,6 +914,12 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   Use it to review a new backdrop before adding it. The main harness has
   `17_ludo_settings_popover`, `18_ludo_backdrop_walnut`, `19_ludo_backdrop_none`
   (its `shot()` takes a `backdrop:`; `_app` adds a `SettingsScope`).
+- S&L level with Ludo (F19): `flutter test tool/screenshots/mockup_f19_test.dart`
+  (~30 s) then `sh tool/screenshots/make_f19_demos.sh` renders the three
+  card-placement options, the fan sheet and the walk/ladder/snake motion
+  demo (50 fps frames → MP4 + GIF) to `screenshots/mockups/f19/`. The board
+  is the real `SnakeLadderBoardView` with no players; tokens, cards and
+  effects are mock widgets drawn over it.
 - Dice (F10): `flutter test tool/screenshots/mockup_dice_skins_test.dart`
   renders the dice-skin candidates (three per theme, picked ones in lib/)
   to `screenshots/mockups/dice_skins/<theme>.png`. The board-skins render
