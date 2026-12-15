@@ -435,6 +435,13 @@ void main() {
       build: (t, m) async =>
           SnakeLadderScreen(players: _players4, existingGame: _snlMidGame()));
 
+  // F19: Bot 4 reached 100 first; the rest play on.
+  shot('22_snakes_places', build: (t, m) async {
+    final game = _snlMidGame()..positions['p3'] = 100;
+    game.finishOrder.add('p3');
+    return SnakeLadderScreen(players: _players4, existingGame: game);
+  });
+
   // --- Result --------------------------------------------------------------
   shot('30_result',
       settleMs: 1500,

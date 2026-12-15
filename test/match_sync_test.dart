@@ -582,6 +582,51 @@ void main() {
     });
   });
 
+  group('Snakes & Ladders play on for places online (F19)', () {
+    test('3 seats: places and play-on stay identical on both devices',
+        () async {
+      final (backend, room) =
+          await startedRoom(GameStorage.snakeLadder, bots: 1);
+      final hostGame = fastSnl(room);
+      final guestGame = fastSnl(room);
+      // Start everyone near the top on both devices so the match runs on
+      // past the first finish quickly.
+      for (final g in [hostGame, guestGame]) {
+        for (final id in g.positions.keys) {
+          g.positions[id] = 94;
+        }
+      }
+      final host =
+          syncFor(backend, room, 'host', SnakeLadderMatchEngine(hostGame));
+      final guest = syncFor(
+          backend, room, 'guest', SnakeLadderMatchEngine(guestGame),
+          seed: 42);
+      await settle();
+
+      var sawPlayOn = false;
+      await playOut([host, guest], () => hostGame.winnerId != null, () {
+        expect(guestGame.toJson(), hostGame.toJson());
+        if (hostGame.finishOrder.length == 1 && hostGame.winnerId == null) {
+          sawPlayOn = true;
+          expect(hostGame.turnManager.currentPlayer.id,
+              isNot(hostGame.finishOrder.first));
+        }
+      }, maxSteps: 2000);
+
+      expect(sawPlayOn, isTrue, reason: 'the match went on after 1st place');
+      expect(hostGame.finishOrder, hasLength(2));
+      expect(guestGame.finishOrder, hostGame.finishOrder);
+      expect(hostGame.winnerId, hostGame.finishOrder.first);
+      expect(guestGame.ranking.map((p) => p.id),
+          hostGame.ranking.map((p) => p.id));
+
+      host.dispose();
+      guest.dispose();
+      hostGame.dispose();
+      guestGame.dispose();
+    });
+  });
+
   group('Ludo play on for places online (F16)', () {
     test('3 seats: places and play-on stay identical on both devices',
         () async {

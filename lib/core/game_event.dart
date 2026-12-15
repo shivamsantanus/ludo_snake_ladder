@@ -23,7 +23,8 @@ enum GameEvent {
   /// Either game: someone just won.
   win,
 
-  /// Ludo (F16): a player got all 4 tokens home and took a place (1st, 2nd,
-  /// …) while the others play on. The match-ending finish emits [win] instead.
+  /// A player took a place (1st, 2nd, …) while the others play on: Ludo
+  /// (F16) all 4 tokens home, Snakes & Ladders (F19) reached 100. The
+  /// match-ending finish emits [win] instead.
   placed,
 }

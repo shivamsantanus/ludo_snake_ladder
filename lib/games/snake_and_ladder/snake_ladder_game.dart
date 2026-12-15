@@ -12,14 +12,56 @@ import 'snake_ladder_board.dart';
 
 /// Game state for Snakes & Ladders. Ludo-style entry: roll a 1 to leave the
 /// start house; rolling a 1 also grants an extra turn. Landing past 100 is
-/// ignored (you must land exactly on 100 to win). The board is randomised per
-/// match.
+/// ignored (you must land exactly on 100 to finish). The board is randomised
+/// per match.
+///
+/// Places (F19, as Ludo's F16): the first player to reach 100 takes 1st place
+/// ([finishOrder]), their token stays on 100 and they drop out of the turn
+/// order; the rest play on for 2nd, 3rd… until one is left, who comes last.
+/// [winnerId] (1st place) is set only when the match is over, so
+/// [winnerId] != null still means "finished". With 2 players the first to
+/// 100 ends it at once, as before.
 class SnakeLadderGame extends ChangeNotifier {
   final TurnManager turnManager;
   final Dice dice;
   final Map<String, int> positions;
   int lastRoll = 0;
   String? winnerId;
+
+  /// Players who reached 100, in the order they got there (1st, 2nd, …).
+  /// A player who left never finishes, so is not in here (see [ranking]).
+  final List<String> finishOrder = [];
+
+  /// [playerId]'s place (1 = first) once they have finished, else null.
+  int? placeOf(String playerId) {
+    final i = finishOrder.indexOf(playerId);
+    return i < 0 ? null : i + 1;
+  }
+
+  /// Whether [playerId]'s seat is out of the turn order: it has finished (has
+  /// a place) or left the match ([forfeit]).
+  bool isOut(String playerId) =>
+      finishOrder.contains(playerId) || forfeited.contains(playerId);
+
+  /// Every player, best first: the finishers in [finishOrder], then the rest
+  /// furthest up the board first (seat order breaks a tie), then those who
+  /// left the match, the last to leave first.
+  List<Player> get ranking {
+    Player byId(String id) => players.firstWhere((p) => p.id == id);
+    final seat = {for (var i = 0; i < players.length; i++) players[i].id: i};
+    final rest = [
+      for (final p in players)
+        if (!isOut(p.id)) p
+    ]..sort((a, b) {
+        final by = positions[b.id]!.compareTo(positions[a.id]!);
+        return by != 0 ? by : seat[a.id]!.compareTo(seat[b.id]!);
+      });
+    return [
+      for (final id in finishOrder) byId(id),
+      ...rest,
+      for (final id in forfeited.reversed) byId(id),
+    ];
+  }
 
   /// Seats removed from an online match for being away too long (F15), in
   /// the order they left. Their piece leaves the board and they skip every
@@ -141,8 +183,18 @@ class SnakeLadderGame extends ChangeNotifier {
 
     final finalPos = positions[player.id]!;
     if (finalPos == boardSize) {
-      winnerId = player.id;
-      _events.add(GameEvent.win);
+      finishOrder.add(player.id);
+      final left = players.where((p) => !isOut(p.id)).length;
+      if (left <= 1) {
+        // Only one (or nobody) left to play: the match is over.
+        winnerId = finishOrder.first;
+        _events.add(GameEvent.win);
+      } else {
+        // A place, and the rest play on. A finishing 1's extra roll is
+        // dropped: the turn passes.
+        _events.add(GameEvent.placed);
+        _nextTurn();
+      }
     } else if (lastRoll != 1) {
       // A 1 grants an extra turn (like a 6 in Ludo); anything else ends it.
       _nextTurn();
@@ -153,31 +205,39 @@ class SnakeLadderGame extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pass the turn to the next seat still in the match. The die goes blank
-  /// for them (as in Ludo), so nobody starts on the last player's number.
+  /// Pass the turn to the next seat still playing (not finished, not
+  /// left). The die goes blank for them (as in Ludo), so nobody starts on
+  /// the last player's number.
   void _nextTurn() {
     lastRoll = 0;
     for (var i = 0; i < players.length; i++) {
       turnManager.nextTurn();
-      if (!hasLeft(turnManager.currentPlayer.id)) return;
+      if (!isOut(turnManager.currentPlayer.id)) return;
     }
   }
 
   /// Remove [playerId] from the match (online, F15: their device was away
   /// too long). Their piece leaves the board, the turn order skips them, and
-  /// if they held the turn it passes on. When one player is left, they win.
+  /// if they held the turn it passes on. A player who has finished keeps
+  /// their place and can't leave. When only one player is left playing the
+  /// match ends: the first finisher wins, or that last player if nobody has
+  /// finished.
   ///
   /// Only call it between moves (`canRoll`), as `MatchSync` does.
   void forfeit(String playerId) {
     if (winnerId != null ||
-        hasLeft(playerId) ||
+        isOut(playerId) ||
         !positions.containsKey(playerId)) {
       return;
     }
     forfeited.add(playerId);
-    final left = [for (final p in players) if (!hasLeft(p.id)) p];
+    final left = [for (final p in players) if (!isOut(p.id)) p];
     if (left.length <= 1) {
-      winnerId = left.isNotEmpty ? left.first.id : playerId;
+      winnerId = finishOrder.isNotEmpty
+          ? finishOrder.first
+          : left.isNotEmpty
+              ? left.first.id
+              : playerId; // unreachable: a match always has 2+ seats
       _events.add(GameEvent.win);
     } else if (turnManager.currentPlayer.id == playerId) {
       _nextTurn();
@@ -207,6 +267,7 @@ class SnakeLadderGame extends ChangeNotifier {
     }
     lastRoll = 0;
     winnerId = null;
+    finishOrder.clear();
     forfeited.clear();
     isMoving = false;
     movingId = null;
@@ -226,6 +287,7 @@ class SnakeLadderGame extends ChangeNotifier {
         'positions': positions,
         'lastRoll': lastRoll,
         'winnerId': winnerId,
+        'finishOrder': finishOrder,
         'currentIndex': turnManager.currentIndex,
         'forfeited': forfeited,
         'layout': _layout.toJson(),
@@ -251,6 +313,18 @@ class SnakeLadderGame extends ChangeNotifier {
           !game.forfeited.contains(id)) {
         game.forfeited.add(id);
       }
+    }
+    for (final id in (json['finishOrder'] as List?) ?? const []) {
+      if (id is String &&
+          game.positions.containsKey(id) &&
+          !game.finishOrder.contains(id) &&
+          !game.forfeited.contains(id)) {
+        game.finishOrder.add(id);
+      }
+    }
+    // A save from before places: its winner was the one finisher.
+    if (game.finishOrder.isEmpty && game.winnerId != null) {
+      game.finishOrder.add(game.winnerId!);
     }
     final layout = json['layout'];
     if (layout is Map) {

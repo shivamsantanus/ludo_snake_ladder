@@ -227,19 +227,21 @@ class LudoPlayerCard extends StatelessWidget {
               ),
             )
           else if (place != null)
-            Text(
-              '${PlaceMedal.ordinal(place)} place',
-              key: const ValueKey('ludo-card-place'),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              textAlign: textAlign,
-              style: TextStyle(
-                fontSize: rich ? 12.5 : 11.5,
-                fontWeight: FontWeight.w800,
-                color: dark
-                    ? _light(medal!, 0.2)
-                    : Color.lerp(medal, Colors.black, 0.35),
+            // Shrinks a little on a narrow card instead of cutting the word.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${PlaceMedal.ordinal(place)} place',
+                key: const ValueKey('ludo-card-place'),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: rich ? 12.5 : 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: dark
+                      ? _light(medal!, 0.2)
+                      : Color.lerp(medal, Colors.black, 0.35),
+                ),
               ),
             )
           else if (active && line != null)

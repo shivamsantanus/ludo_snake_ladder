@@ -53,6 +53,8 @@ const int _extraRollFace = 1;
 /// on a turn change, tosses when rolled, and bursts gold on a 1 (roll
 /// again). That card's edge is the auto-roll timer. A card shows the
 /// player's square and, when there is room, how far up the board they are.
+/// A player who reaches 100 takes a place (medal + "1st place" on their
+/// card) and the rest play on; the results come when one is left.
 class SnakeLadderScreen extends StatefulWidget {
   final List<Player> players;
 
@@ -376,16 +378,9 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
           }
         }
         if (game.winnerId != null) {
-          // Furthest along first; anyone who left (F15) last, the last to
-          // leave first.
-          final ranked = [
-            ...[
-              for (final p in widget.players)
-                if (!game.hasLeft(p.id)) p
-            ]..sort((a, b) =>
-                game.positions[b.id]!.compareTo(game.positions[a.id]!)),
-            for (final id in game.forfeited.reversed) _player(id),
-          ];
+          // Finish order, then the rest furthest up the board first, then
+          // anyone who left (F15), the last to leave first.
+          final ranked = game.ranking;
           final winner = _player(game.winnerId!);
           return GameResultView(
             winnerName: winner.name,
@@ -398,7 +393,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                   color: ranked[i].color,
                   detail: game.hasLeft(ranked[i].id)
                       ? 'Left'
-                      : game.positions[ranked[i].id] == boardSize
+                      : game.placeOf(ranked[i].id) != null
                           ? 'Finished'
                           : 'Square ${game.positions[ranked[i].id]}',
                   isWinner: ranked[i].id == game.winnerId,
@@ -466,6 +461,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         dieOnRight: dieOnRight,
         tokensHome: 0,
         height: height,
+        place: game.placeOf(player.id),
         hasLeft: game.hasLeft(player.id),
         away: switch (sync?.awayLeft(player.id)) {
           final left? => awayLabel(left),

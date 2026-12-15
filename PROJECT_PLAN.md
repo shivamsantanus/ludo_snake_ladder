@@ -213,114 +213,18 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP (user, 2026-12-13): F19, then F3.** The phone pass runs alongside.
-- [~] **F19 — Snakes & Ladders: bring it level with Ludo** (asked
-      2026-12-13: "integrating same things in the snake board"; all four
-      parts picked). S&L already has F17's backdrop, slim header and gear
-      popover; it still has the bottom `GameDock` with the die, the plain
-      roll, and it ends at the first player on 100. Parts:
-      (1) **Player cards** instead of the dock: Ludo-style cards
-      (`lib/games/ludo/ludo_player_card.dart`; move it to `lib/widgets/` if
-      shared) round the board, the active one holding the one die (GlobalKey
-      reparent + pop handoff, as `ludo_screen.dart`), its edge running the
-      auto-roll timer (S&L: 5 s today, a ring round the die), "Thinking…"
-      for a bot. (2) **Dice + token motion:** `DiceRollStyle.toss` with the
-      6 burst, hop-per-cell token moves, a livelier snake slide and ladder
-      climb. (3) **Play on for places:** after the first player reaches 100
-      the rest play on for 2nd, 3rd… (engine: a `finishOrder` like
-      `LudoGame`'s; `winnerId` set only when the match is over; finished
-      players skip turns; medals on cards + results; online forfeit and the
-      `SnakeLadderMatchEngine` must stay in step on every device).
-      (4) **Colours:** tokens, cards and die all in the player's pick (the
-      room's "Your colour" row and `Room.playersAsSeenBy` already cover S&L
-      since F18; verify), and tokens sharing a square fan out so each shows.
-      Files: `lib/games/snake_and_ladder/*`, `lib/widgets/game_dock.dart`
-      (the dock goes; `PaperBackground` stays), tests + screenshots.
-      **MOCKUPS FIRST** (user's rule): card placement round a 10×10 board
-      for 2/3/4 players on the Redmi (393×851), and a playable demo of the
-      slide/climb motion; no `lib/` edits until a design is picked. May
-      need two chats (cards + motion, then places).
-      **MOCKUPS RENDERED 2026-12-13, DESIGN PICKED** (no
-      `lib/` change yet). `tool/screenshots/mockup_f19_test.dart` +
-      `make_f19_demos.sh` → `screenshots/mockups/f19/`:
-      Q1 card placement, 2/3/4 players each: `layout_a.png` **A · Corners,
-      as Ludo** (rows above and below the board, die moves to the active
-      card), `layout_b.png` **B · All below** (board under the ad, cards in
-      a grid beneath), `layout_c.png` **C · Chips + turn card** (slim chips
-      above, one big card with a fixed die below). The mock card shows
-      "Square N" / "At start" and a 0–100 progress bar where Ludo has token
-      slots, and a medal + "1st place" for a finisher.
-      Q2 `fan.png`: today's ring vs Ludo's fan (0.46-cell discs).
-      Q3 `demo_motion.mp4` / `_slow.mp4` / `.gif`: **Now** vs **A · Rungs +
-      Ride** (skip per cell, hop up rung by rung + sparks, ride the snake's
-      curves spinning) vs **B · Zip + Swallow** (skip per cell, shoot up
-      with a trail + ripple, swallowed and a lump travels to the tail).
-      Ladder and snake can be picked separately.
-      Q4 (no picture): S&L's extra roll is on a **1**, so the gold burst +
-      "Again!" should fire on a 1 here, not a 6 (Claude's recommendation).
-      **USER'S PICKS (2026-12-13):** Q1 = **A · Corners, as Ludo**; Q2 =
-      **Fan** (same as Ludo); Q3 = **B · Zip + Swallow** for both ladder
-      and snake, with the skip-per-cell walk. Q4 = the burst + "Again!"
-      fire on a **1** (user confirmed). The mock card (square line + progress bar, medal for a
-      finisher) drew no objection.
-      **PARTS 1, 2 AND 4 BUILT 2026-12-13** (370 tests, analyze clean;
-      NOT yet on a phone). Part 3 (places) is the next chat.
-      (1) Cards: `snake_ladder_screen.dart` is laid out as the Ludo screen.
-      It reuses `LudoPlayerCard` (still in `lib/games/ludo/`, not moved)
-      with two new optional fields: `idleLine` ("Square 41" / "At start",
-      where Ludo has home dots) and `richRow` (the 0–100 progress bar, where
-      Ludo has token slots). `PlayerCardRow` (was `_CardRow` in
-      `ludo_screen.dart`) now lives in `ludo_player_card.dart` and both
-      screens use it. Seats: this device's own player bottom-left (online:
-      its seat; one shared phone: seat 1), the rest clockwise in turn
-      order; 2 players sit diagonally. The one die reparents with a
-      `GlobalKey` and pops across on a turn change; the active card's edge
-      is the 5 s auto-roll timer (own human only); a bot shows "Thinking…";
-      status is "Your roll" / "Their roll" / "Roll a 1" (in the start
-      house; shortened from the mock's "Roll a 1 to start", which did not
-      fit the card). Online, "Away · 1:45" and "Left" are on the cards, so
-      the second status line is gone. `GameDock`, `TurnBanner` and
-      `turn_banner_test.dart` are deleted (`PaperBackground` stays in
-      `game_dock.dart`).
-      (2) Dice + motion: the die is the Ludo one (`DiceRollStyle.toss`);
-      `DiceWidget.celebrateFace` (default 6) is 1 here, so the gold burst
-      and "Again!" fire on a 1. Engine (`snake_ladder_game.dart`):
-      `stepDelay` 240 → 130 ms, `diceSettle` 650 → 800 ms (the toss),
-      `ladderClimb` 710 ms and `snakeSlide` 1150 ms replace
-      `slidePerCell` / `minSlide` / `maxSlide` / `tokenAnimDuration`
-      (fixed times, as the approved demo; zero = instant, used by
-      fast-forward and tests), new `movingId` (the token walking or
-      jumping), and `lastRoll` resets to 0 when the turn passes (blank die
-      for the next player, as Ludo). `SnakeLadderBoardView` is now stateful
-      and works out each token's move from how its square changed: +1 = a
-      skip, foot → top = the zip (crouch, flight with a trail, bounce +
-      ripple), head → tail = the swallow (shrinks into the head, a lump in
-      the snake's colour travels the body's curve, pops out spinning),
-      anything else = instant. "Remove animations" makes every move
-      instant.
-      (4) Colours + fan: tokens, cards and die all use `Player.color`
-      (online that is already `Room.playersAsSeenBy`, verified in
-      `lobby_screen.dart`). Sharing tokens fan as Ludo (2 side by side, 3 a
-      triangle, 4 a square, 0.46 of a cell; `fanOffset`); the mover stays
-      out of the fan, full size and on top, until it lands, and the others
-      shuffle over 160 ms.
-      Tests: `test/snake_ladder_f19_test.dart` (16). Screenshots
-      `20_snakes_2p_start`, `21_snakes_mid_game`, `44_online_snakes`
-      re-rendered and checked (light + dark).
-      Not done / to judge on the phone: the feel of the zip and swallow at
-      real speed; a short ladder or snake takes the same time as a long
-      one; no "No move" line on the card after an overshoot (Ludo has
-      one). The F19 mockup file still draws its own mock cards.
-      **NEXT CHAT: part 3, play on for places.** Engine: a `finishOrder`
-      like `LudoGame`'s (`placeOf`, `ranking`); `winnerId` set only when
-      the match is over (one player left); finished players skip turns
-      (`_nextTurn`) and their token stays on 100; `forfeit` and
-      `SnakeLadderMatchEngine.isFinished` / `isOut` stay in step on every
-      device; save/restore the order. Screen: pass `place:` to the card
-      (medal + "1st place" are already in `LudoPlayerCard`), results from
-      the ranking.
-- [ ] **F3 — Sound & haptics coverage.** (After F19, so S&L's new events are
-      covered in one go.) Every event (roll, move, extra turn,
+**NEXT UP: F3** (F19 done 2026-12-15). The phone pass runs alongside.
+- [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
+      2026-12-15 (381 tests, analyze clean). Corner player cards holding
+      the die (as Ludo), the toss die with the burst + "Again!" on a 1,
+      skip / ladder zip / snake swallow motion, tokens fanned on a shared
+      square, own colours, and play on for places (medals, ranked
+      results). Details: "Chunk: F19" in `PLAN_ARCHIVE.md`. NOT yet
+      checked on a phone: judge the zip and swallow at real speed, the
+      cards on the Redmi, and a 3–4 player match playing on after 1st.
+- [ ] **F3 — Sound & haptics coverage.** (S&L's F19 events to cover: the
+      skip per square, the ladder zip, the snake swallow, the burst on a 1,
+      a place taken (`GameEvent.placed`, today the win sound).) Every event (roll, move, extra turn,
       token home), haptics on the same events, optional music + volume.
       Since F17 the Music toggle exists (`SettingsController.musicEnabled`,
       key `settings.music`, default on; in Settings and the game screens'
