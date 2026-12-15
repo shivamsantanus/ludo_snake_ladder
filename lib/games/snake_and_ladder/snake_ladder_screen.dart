@@ -10,6 +10,7 @@ import '../../core/game_event.dart';
 import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
+import '../../core/music_service.dart';
 import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
@@ -150,6 +151,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
     }
     _audioSub = game.events.listen(_onEvent);
+    MusicService.instance.enterGame();
     game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
     // A match is starting — get a post-match interstitial ready.
@@ -243,7 +245,12 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   }
 
   void _onDieSettled(int face) {
-    if (mounted) setState(() => _shownRoll = face);
+    if (!mounted) return;
+    setState(() => _shownRoll = face);
+    // The die's gold burst on a 1 (another roll): its sound lands with it.
+    if (face == _extraRollFace && game.lastRoll == _extraRollFace) {
+      _onEvent(GameEvent.bonusRoll);
+    }
   }
 
   @override
@@ -270,7 +277,17 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     } else {
       AudioService.instance.play(event);
     }
-    HapticsService.instance.feedback(event);
+    // Routine beats (roll, hops, …) buzz only for a turn played here: a
+    // bot's or a remote player's walk would keep the phone humming.
+    if (event.turningPoint || _playedHere) {
+      HapticsService.instance.feedback(event);
+    }
+  }
+
+  /// Whether the turn in progress is a human's on this device.
+  bool get _playedHere {
+    final current = game.turnManager.currentPlayer;
+    return !current.isBot && _session.isMyTurn(current.id);
   }
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
@@ -320,6 +337,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     _handoff.dispose();
     _rollCountdown.dispose();
     _audioSub.cancel();
+    MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
     _sync?.dispose();
     game.dispose();

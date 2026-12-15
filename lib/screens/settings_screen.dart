@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/ads_service.dart';
+import '../core/audio_service.dart';
+import '../core/game_event.dart';
 import '../core/settings_controller.dart';
 import '../cosmetics/backdrops.dart';
 import '../cosmetics/board_theme_preview.dart';
@@ -62,6 +64,17 @@ class SettingsScreen extends StatelessWidget {
                           value: settings.soundEnabled,
                           onChanged: settings.setSoundEnabled,
                         ),
+                        if (settings.soundEnabled)
+                          _VolumeRow(
+                            key: const ValueKey('sound-volume'),
+                            label: 'Sound effects volume',
+                            value: settings.soundVolume,
+                            onChanged: (v) {
+                              settings.setSoundVolume(v);
+                              // A sample at the new level.
+                              AudioService.instance.play(GameEvent.tokenHome);
+                            },
+                          ),
                         Divider(height: 1, color: context.palette.surfaceLine),
                         _SwitchRow(
                           icon: Icons.music_note_rounded,
@@ -69,6 +82,13 @@ class SettingsScreen extends StatelessWidget {
                           value: settings.musicEnabled,
                           onChanged: settings.setMusicEnabled,
                         ),
+                        if (settings.musicEnabled)
+                          _VolumeRow(
+                            key: const ValueKey('music-volume'),
+                            label: 'Music volume',
+                            value: settings.musicVolume,
+                            onChanged: settings.setMusicVolume,
+                          ),
                         Divider(height: 1, color: context.palette.surfaceLine),
                         _SwitchRow(
                           icon: Icons.vibration_rounded,
@@ -472,6 +492,56 @@ class _SwitchRow extends StatelessWidget {
             ),
           ),
           Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// A volume slider under its switch row, indented to the label. It follows
+/// the finger locally and reports once, on release, so a drag saves one
+/// value instead of dozens.
+class _VolumeRow extends StatefulWidget {
+  final String label;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  const _VolumeRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  State<_VolumeRow> createState() => _VolumeRowState();
+}
+
+class _VolumeRowState extends State<_VolumeRow> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 38, bottom: 4),
+      child: Row(
+        children: [
+          Icon(Icons.volume_down_rounded,
+              color: context.palette.inkSoft, size: 18),
+          Expanded(
+            child: Slider(
+              value: _dragging ?? widget.value,
+              semanticFormatterCallback: (v) =>
+                  '${widget.label} ${(v * 100).round()}%',
+              onChanged: (v) => setState(() => _dragging = v),
+              onChangeEnd: (v) {
+                setState(() => _dragging = null);
+                widget.onChanged(v);
+              },
+            ),
+          ),
+          Icon(Icons.volume_up_rounded,
+              color: context.palette.inkSoft, size: 18),
         ],
       ),
     );

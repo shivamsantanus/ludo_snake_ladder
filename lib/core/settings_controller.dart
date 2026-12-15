@@ -27,11 +27,19 @@ class SettingsController extends ChangeNotifier {
   static const boardThemeKey = 'settings.boardTheme';
   static const musicKey = 'settings.music';
   static const backdropKey = 'settings.backdrop';
+  static const soundVolumeKey = 'settings.soundVolume';
+  static const musicVolumeKey = 'settings.musicVolume';
+
+  /// Starting volumes (0–1). Music sits under the effects by default.
+  static const defaultSoundVolume = 1.0;
+  static const defaultMusicVolume = 0.5;
 
   ThemeMode _themeMode;
   bool _soundEnabled;
   bool _musicEnabled;
   bool _hapticsEnabled;
+  double _soundVolume;
+  double _musicVolume;
   String _boardThemeId;
   String _backdropId;
   final bool _persist;
@@ -42,6 +50,8 @@ class SettingsController extends ChangeNotifier {
     bool soundEnabled = true,
     bool musicEnabled = true,
     bool hapticsEnabled = true,
+    double soundVolume = defaultSoundVolume,
+    double musicVolume = defaultMusicVolume,
     String boardThemeId = CosmeticCatalog.defaultBoardId,
     String backdropId = CosmeticCatalog.defaultBackdropId,
   }) : this._(
@@ -49,6 +59,8 @@ class SettingsController extends ChangeNotifier {
           sound: soundEnabled,
           music: musicEnabled,
           haptics: hapticsEnabled,
+          soundVolume: _clampVolume(soundVolume, defaultSoundVolume),
+          musicVolume: _clampVolume(musicVolume, defaultMusicVolume),
           boardThemeId: CosmeticCatalog.board(boardThemeId).id,
           backdropId: CosmeticCatalog.backdrop(backdropId).id,
           persist: false,
@@ -59,6 +71,8 @@ class SettingsController extends ChangeNotifier {
     required bool sound,
     required bool music,
     required bool haptics,
+    required double soundVolume,
+    required double musicVolume,
     required String boardThemeId,
     required String backdropId,
     required bool persist,
@@ -66,6 +80,8 @@ class SettingsController extends ChangeNotifier {
         _soundEnabled = sound,
         _musicEnabled = music,
         _hapticsEnabled = haptics,
+        _soundVolume = soundVolume,
+        _musicVolume = musicVolume,
         _boardThemeId = boardThemeId,
         _backdropId = backdropId,
         _persist = persist;
@@ -77,6 +93,8 @@ class SettingsController extends ChangeNotifier {
     var sound = true;
     var music = true;
     var haptics = true;
+    var soundVolume = defaultSoundVolume;
+    var musicVolume = defaultMusicVolume;
     var boardTheme = CosmeticCatalog.defaultBoardId;
     var backdrop = CosmeticCatalog.defaultBackdropId;
     try {
@@ -85,6 +103,8 @@ class SettingsController extends ChangeNotifier {
       sound = prefs.getBool(soundKey) ?? true;
       music = prefs.getBool(musicKey) ?? true;
       haptics = prefs.getBool(hapticsKey) ?? true;
+      soundVolume = _readVolume(prefs, soundVolumeKey, defaultSoundVolume);
+      musicVolume = _readVolume(prefs, musicVolumeKey, defaultMusicVolume);
       // An unknown or removed id falls back to the default item.
       boardTheme = CosmeticCatalog.board(prefs.getString(boardThemeKey)).id;
       backdrop = CosmeticCatalog.backdrop(prefs.getString(backdropKey)).id;
@@ -96,6 +116,8 @@ class SettingsController extends ChangeNotifier {
       sound: sound,
       music: music,
       haptics: haptics,
+      soundVolume: soundVolume,
+      musicVolume: musicVolume,
       boardThemeId: boardTheme,
       backdropId: backdrop,
       persist: true,
@@ -109,13 +131,31 @@ class SettingsController extends ChangeNotifier {
     return ThemeMode.system;
   }
 
+  /// A saved or passed-in volume kept to 0–1; a missing or broken value
+  /// (null, NaN) falls back to [fallback].
+  static double _clampVolume(double? v, double fallback) =>
+      v == null || v.isNaN ? fallback : v.clamp(0.0, 1.0).toDouble();
+
+  /// A saved volume, or [fallback] when it is missing or not a number (a
+  /// wrong type must not reset the other settings with it).
+  static double _readVolume(
+      SharedPreferences prefs, String key, double fallback) {
+    final v = prefs.get(key);
+    return _clampVolume(v is num ? v.toDouble() : null, fallback);
+  }
+
   ThemeMode get themeMode => _themeMode;
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
 
-  /// Background music on/off. The toggle exists ahead of the music itself:
-  /// no track plays yet (F3 adds one and should honour this).
+  /// Background music on/off (the game screens' loop, `MusicService`).
   bool get musicEnabled => _musicEnabled;
+
+  /// Sound-effects volume, 0–1 (applies while [soundEnabled]).
+  double get soundVolume => _soundVolume;
+
+  /// Background-music volume, 0–1 (applies while [musicEnabled]).
+  double get musicVolume => _musicVolume;
 
   /// The equipped board theme's catalog id (always a known id).
   String get boardThemeId => _boardThemeId;
@@ -170,6 +210,25 @@ class SettingsController extends ChangeNotifier {
     _musicEnabled = value;
     notifyListeners();
     _save((prefs) => prefs.setBool(musicKey, value));
+  }
+
+  /// Sets the effects volume (kept to 0–1). Saved on every call, so a
+  /// slider should call it on release, not on every drag tick.
+  void setSoundVolume(double value) {
+    final v = _clampVolume(value, _soundVolume);
+    if (v == _soundVolume) return;
+    _soundVolume = v;
+    notifyListeners();
+    _save((prefs) => prefs.setDouble(soundVolumeKey, v));
+  }
+
+  /// Sets the music volume (kept to 0–1). Saved on every call.
+  void setMusicVolume(double value) {
+    final v = _clampVolume(value, _musicVolume);
+    if (v == _musicVolume) return;
+    _musicVolume = v;
+    notifyListeners();
+    _save((prefs) => prefs.setDouble(musicVolumeKey, v));
   }
 
   void setHapticsEnabled(bool value) {

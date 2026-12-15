@@ -113,7 +113,8 @@ class LudoGame extends ChangeNotifier {
 
   Timer? _autoMoveTimer;
 
-  /// Fire-once "turning point" signals (capture, win) for the audio layer.
+  /// Fire-once signals (roll, each hop, out of the yard, home, capture,
+  /// place, win) for the audio and haptics layer.
   /// Broadcast so a screen can listen without the game caring who's attached.
   final StreamController<GameEvent> _events =
       StreamController<GameEvent>.broadcast();
@@ -269,6 +270,7 @@ class LudoGame extends ChangeNotifier {
     if (!canRoll) return;
 
     lastRoll = forceRoll ?? dice.roll();
+    _events.add(GameEvent.diceRoll);
 
     // One thing at a time: hold while the die finishes rolling and visibly
     // settles on the number before any token reacts. `isAnimating` blocks a
@@ -393,6 +395,7 @@ class LudoGame extends ChangeNotifier {
 
     if (wasInYard) {
       token.steps = 1;
+      _events.add(GameEvent.tokenOut);
       notifyListeners();
       await Future<void>.delayed(enterDelay);
     } else {
@@ -400,6 +403,8 @@ class LudoGame extends ChangeNotifier {
         token.steps = s;
         // Its home slot is known as it leaps, so the leap lands on it.
         if (s == totalStepsToFinish) homeOrder[currentPlayer.id]!.add(token.id);
+        _events.add(
+            s == totalStepsToFinish ? GameEvent.tokenHome : GameEvent.step);
         notifyListeners();
         await Future<void>.delayed(
             s == totalStepsToFinish ? homeLeapDelay : stepDelay);

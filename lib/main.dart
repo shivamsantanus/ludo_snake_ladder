@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'core/ads_service.dart';
 import 'core/audio_service.dart';
 import 'core/haptics_service.dart';
+import 'core/music_service.dart';
 import 'core/settings_controller.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
@@ -16,6 +17,7 @@ Future<void> main() async {
   final settings = await SettingsController.load();
   AudioService.instance.configure(settings);
   HapticsService.instance.configure(settings);
+  MusicService.instance.configure(settings);
   // Fire-and-forget: gathers ad consent (Google's form for EEA/UK users), then
   // starts the Mobile Ads SDK on Android/iOS (no-op elsewhere). Not awaited:
   // the UI shouldn't wait on it, and banners load once ads are allowed.

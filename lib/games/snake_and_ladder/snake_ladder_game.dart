@@ -106,8 +106,8 @@ class SnakeLadderGame extends ChangeNotifier {
   /// gets this "reading time" for free from the step-by-step walk.
   Duration noMoveLinger = const Duration(milliseconds: 900);
 
-  /// Fire-once "turning point" signals (snake, ladder, win) for the audio
-  /// layer. Broadcast so a screen can listen without the game tracking who's
+  /// Fire-once signals (roll, each step, snake, ladder, place, win) for the
+  /// audio and haptics layer. Broadcast so a screen can listen without the game tracking who's
   /// attached.
   final StreamController<GameEvent> _events =
       StreamController<GameEvent>.broadcast();
@@ -138,6 +138,7 @@ class SnakeLadderGame extends ChangeNotifier {
     isMoving = true;
 
     lastRoll = forceRoll ?? dice.roll();
+    _events.add(GameEvent.diceRoll);
     notifyListeners(); // reveal the roll
     await Future<void>.delayed(diceSettle); // let the dice animation play out
 
@@ -155,6 +156,7 @@ class SnakeLadderGame extends ChangeNotifier {
         positions[player.id] = 1;
         moved = true;
         movingId = player.id;
+        _events.add(GameEvent.tokenOut);
         notifyListeners();
         await Future<void>.delayed(stepDelay);
         await _resolveSnakeOrLadder(player.id, 1);
@@ -166,6 +168,7 @@ class SnakeLadderGame extends ChangeNotifier {
         movingId = player.id;
         for (var pos = start + 1; pos <= landing; pos++) {
           positions[player.id] = pos;
+          _events.add(GameEvent.step);
           notifyListeners();
           await Future<void>.delayed(stepDelay);
         }

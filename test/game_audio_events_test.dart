@@ -76,7 +76,9 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(game.positions['p1'], 7);
-    expect(events, isEmpty);
+    expect(events.where((e) => e.turningPoint), isEmpty);
+    // The routine beats (F3): the roll, then one hop per square.
+    expect(events, [GameEvent.diceRoll, GameEvent.step, GameEvent.step]);
   });
 
   test('must roll a 1 to leave the start house', () async {

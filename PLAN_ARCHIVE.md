@@ -2347,3 +2347,65 @@ Roadmap entry as it stood when the work started (verbatim):
       Tests: `test/snake_ladder_places_test.dart` (10) + an online
       3-seat places test in `match_sync_test.dart`. Screenshot
       `22_snakes_places` (Bot 4 finished 1st, light + dark) checked.
+
+### Chunk: F3 Sound & haptics coverage ✅ done + tested (2026-12-15)
+- **Events** (`lib/core/game_event.dart`): added `diceRoll`, `step`,
+  `tokenOut`, `tokenHome`, `bonusRoll`. The older five (capture, snakeBite,
+  ladderClimb, win, placed) are flagged `turningPoint: true`; tests that
+  compared whole event lists now compare `events.where((e) => e.turningPoint)`.
+  - Ludo engine: `diceRoll` as `rollDice` sets `lastRoll` (the die's toss
+    starts on that notify); `tokenOut` at the yard leap; one `step` per cell
+    and `tokenHome` instead of the last step on the home leap.
+  - S&L engine: `diceRoll`, `tokenOut` on the 1 out of the start house, one
+    `step` per square of the walk.
+  - `bonusRoll` is NOT from the engine: the screens' `_onDieSettled` cue it
+    when the die settles on the bonus face (Ludo 6, S&L 1), because Ludo's
+    `rollRevealDelay` (950 ms) outlasts the 800 ms toss and the sound would
+    trail the gold burst.
+- **Audio** (`audio_service.dart`): `AudioService.clips` maps every event to
+  an `SfxClip(asset, gain, quick)`. Quick clips (roll, step, out, home,
+  bonus) play from a pool of 3 `PlayerMode.lowLatency` players (Android
+  SoundPool; the normal player prepares the file each play and would lag a
+  130 ms hop). `AudioCache.instance.loadAll` warms them at start. Volume =
+  clip gain × `settings.soundVolume` (step gain 0.45 so hops stay quiet).
+  GOTCHA: audioplayers' default Android audio context asks for exclusive
+  focus (`AUDIOFOCUS_GAIN`) on every play, which would pause the music player
+  at each hop. `configure` sets `AudioPlayer.global` to
+  `AudioContextConfigFocus.mixWithOthers` (focus none), so effects and music
+  mix, and the app no longer pauses the user's own music app either.
+- **Haptics** (`haptics_service.dart`): `HapticsService.patterns` maps every
+  event to a `HapticPattern` (vibrator pattern, amplitude where the motor
+  supports it, and a fallback `HapticWeight` for `HapticFeedback`). Routine
+  beats are short and soft (step 10 ms at 45/255); turning points keep the
+  pre-F3 buzzes. The screens send routine beats only when the turn is a human's
+  on this device (`!isBot && session.isMyTurn`); turning points always buzz.
+- **Music** (`music_service.dart`): `MusicService.instance`, configured in
+  `main`. Plays `assets/audio/music.mp3` looped while ≥1 game screen has
+  called `enterGame` (Ludo + S&L `initState`; `leaveGame` in `dispose`),
+  music is on, `musicVolume > 0`, and the app is in front (its own
+  `WidgetsBindingObserver`: paused/hidden/detached pause it; `inactive`
+  doesn't). Pauses and resumes rather than restarting. Changes are queued so
+  plugin calls never interleave. A `MusicPort` interface (fake in tests,
+  `AudioplayersMusicPort` in the app). Unconfigured (widget tests) it does
+  nothing. Home/settings are silent by design.
+- **Settings**: `soundVolume` (default 1.0) and `musicVolume` (default 0.5),
+  keys `settings.soundVolume` / `settings.musicVolume`, clamped to 0–1; a
+  non-number saved value falls back to its default without resetting the
+  rest. Settings screen: a `_VolumeRow` slider under "Sound effects" and
+  under "Music", shown only while that switch is on; it follows the finger
+  locally and saves once on release (and plays the home chime as a sample
+  for the effects slider). The game screens' gear popover has no sliders (just
+  the switches).
+- **Clips**: `tool/audio/make_sounds.py` (stdlib only + ffmpeg for the MP3)
+  synthesises roll, step, token_out, token_home, bonus, placed (.wav, 22 kHz
+  mono, 3–44 KB each) and music.mp3 (16 bars at 96 bpm in C, I–vi–IV–V…,
+  40 s, 64 kbps, 313 KB). Original, so free to ship. To swap any of them for a
+  recorded clip, drop a file with the same name into `assets/audio/`.
+- **Tests**: `test/sound_haptics_test.dart` (17): every event has a clip on
+  disk and a pattern; placed ≠ win clip; the turning-point set; Ludo out /
+  steps / home and S&L out / no-move sequences; volume defaults, clamping,
+  reload and bad saved values; the Settings sliders; music play / pause /
+  resume / switch / volume / lifecycle / two screens / unconfigured.
+  Screenshot `08_settings` checked in light + dark.
+- Not phone-checked: see the phone-pass item in the Roadmap (SoundPool tick
+  timing, mixing, loop seam, buzz strength, levels).

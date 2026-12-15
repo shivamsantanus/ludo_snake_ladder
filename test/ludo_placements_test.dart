@@ -56,7 +56,7 @@ void main() {
         reason: 'the finisher\'s extra roll (token home) is dropped');
     expect(g.message, contains('finished 1st'));
     await tester.pump();
-    expect(events, [GameEvent.placed]);
+    expect(events.where((e) => e.turningPoint), [GameEvent.placed]);
 
     // b and c have nothing out: no-move rolls pass the turn, skipping a.
     await _roll(tester, g, 3);
@@ -75,7 +75,7 @@ void main() {
     expect(g.message, 'A wins!');
     expect(g.ranking.map((p) => p.id), ['a', 'b', 'c']);
     await tester.pump();
-    expect(events, [GameEvent.placed, GameEvent.win]);
+    expect(events.where((e) => e.turningPoint), [GameEvent.placed, GameEvent.win]);
     unawaited(sub.cancel());
   });
 

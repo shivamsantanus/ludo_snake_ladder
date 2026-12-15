@@ -213,7 +213,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F3** (F19 done 2026-12-15). The phone pass runs alongside.
+**NEXT UP: F4** (F3 done 2026-12-15). The phone pass runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -222,13 +222,19 @@ rewrite. See the "Customization" and "Economy" chunks.
       results). Details: "Chunk: F19" in `PLAN_ARCHIVE.md`. NOT yet
       checked on a phone: judge the zip and swallow at real speed, the
       cards on the Redmi, and a 3–4 player match playing on after 1st.
-- [ ] **F3 — Sound & haptics coverage.** (S&L's F19 events to cover: the
-      skip per square, the ladder zip, the snake swallow, the burst on a 1,
-      a place taken (`GameEvent.placed`, today the win sound).) Every event (roll, move, extra turn,
-      token home), haptics on the same events, optional music + volume.
-      Since F17 the Music toggle exists (`SettingsController.musicEnabled`,
-      key `settings.music`, default on; in Settings and the game screens'
-      gear popover): a background track must honour it.
+- [x] **F3 — Sound & haptics coverage.** DONE 2026-12-15 (398 tests,
+      analyze clean). New `GameEvent`s: `diceRoll`, `step` (each hop, both
+      games), `tokenOut` (Ludo yard / S&L start house), `tokenHome`,
+      `bonusRoll` (the burst on Ludo's 6 / S&L's 1, cued by the screen when
+      the die settles), plus `placed` now has its own smaller fanfare. Each
+      has a clip and a buzz; routine beats buzz only on a turn played on this
+      device (not bots or remote players). Background music: one 40 s loop
+      on the game screens (`MusicService`), follows the Music switch, pauses
+      in the background. Volume sliders for effects and music under their
+      switches in Settings (saved). The new clips and the music are
+      synthesised by `tool/audio/make_sounds.py` (original, replaceable).
+      Details: "Chunk: F3" in `PLAN_ARCHIVE.md`. NOT yet checked on a phone
+      (see the phone pass below).
 - [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
       (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
       a bot's turn a tap on the die still rolls for the bot. Ludo (F12) now
@@ -362,7 +368,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       backdrop (Doodles for now, one constant:
       `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
       the phone pass below).
-- [ ] **Phone pass over F1/F2/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
+- [ ] **Phone pass over F1/F2/F3/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
@@ -372,6 +378,14 @@ rewrite. See the "Customization" and "Economy" chunks.
       whether the cards reach 96 on the Redmi. F18: a 2-player game (you
       bottom-left, the other top-right, the block centred), a 4-player game
       with swapped colours in setup, and the room's "Your colour" row.
+      F3: listen and feel. Does the per-hop tick keep up at 130 ms (it plays
+      through SoundPool, which hasn't been tried on a device yet)? Do the
+      effects play over the music without stopping it? Does the loop have an
+      audible gap at the seam (it's an MP3)? Does music stop on HOME and
+      when the phone locks? Are the step/roll buzzes too weak or too strong on
+      the Redmi? Are the volume levels right (effects 100%, music 50%)? The
+      user may want to swap the synth clips or music for recorded ones (same
+      file names in `assets/audio/`).
 - [x] **F15 — Online: a player gone 2 minutes is out.** DONE 2026-12-12
       (339 tests, analyze clean). A guest whose device is away 2 min without
       a break is removed: the host appends a new `forfeit` log action, so
@@ -445,8 +459,11 @@ before re-deriving how something works.
   arc in their home triangle (F16), auto-roll and auto-pick on inactivity (S&L: 5 s, ring round the die;
   Ludo: 10 s, run down round the active player card's edge), a pause on a
   no-move roll, exit guard + immersive full-screen.
-- **SFX + haptics** on capture/snake/ladder/win (`audio_service.dart`,
-  `haptics_service.dart`; `audioplayers`, `vibration`).
+- **SFX + haptics** on every game event (F3: roll, each hop, out, home,
+  bonus burst, capture, snake, ladder, place, win; `audio_service.dart`,
+  `haptics_service.dart`; `audioplayers`, `vibration`), background music on
+  the game screens (`music_service.dart`), effects + music volume in
+  Settings. Clips made by `tool/audio/make_sounds.py`.
 - **Persistence:** single-slot save/resume of a local game (`game_storage.dart`,
   `shared_preferences`), plus a Resume card on home.
 - **Bots:** `Player.isBot`. The Ludo token pick is a priority ladder in
@@ -472,7 +489,7 @@ before re-deriving how something works.
   device only) and the board's turn (own player bottom-left). `LudoBoard`
   and `LudoScreen` take everything visual from it; keys stay seat names
   (`ludo-card-red`, `red-0`).
-- **Tests:** 356 passing, analyze clean (as of 2026-12-13, after F18).
+- **Tests:** 398 passing, analyze clean (as of 2026-12-15, after F3).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 

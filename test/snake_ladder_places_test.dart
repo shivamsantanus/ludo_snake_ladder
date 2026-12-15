@@ -43,7 +43,7 @@ void main() {
       expect(g.placeOf('a'), 1);
       expect(g.winnerId, isNull, reason: 'two are still playing');
       expect(g.positions['a'], 100, reason: 'the token stays on 100');
-      expect(events, [GameEvent.placed]);
+      expect(events.where((e) => e.turningPoint), [GameEvent.placed]);
       expect(g.turnManager.currentPlayer.id, 'b');
 
       // The finisher is skipped from now on.
@@ -68,7 +68,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(g.finishOrder, ['a', 'b']);
       expect(g.winnerId, 'a', reason: '1st place wins');
-      expect(events, [GameEvent.win]);
+      expect(events.where((e) => e.turningPoint), [GameEvent.win]);
       expect(g.canRoll, isFalse);
       expect(g.ranking.map((p) => p.id), ['a', 'b', 'c']);
       g.dispose();

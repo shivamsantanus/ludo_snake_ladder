@@ -10,6 +10,7 @@ import '../../core/game_event.dart';
 import '../../core/game_session.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
+import '../../core/music_service.dart';
 import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
@@ -168,6 +169,7 @@ class _LudoScreenState extends State<LudoScreen>
     _rollCountdown.addListener(_updateTurnTimer);
     _sync?.addListener(_syncPickTimer);
     _audioSub = game.events.listen(_onEvent);
+    MusicService.instance.enterGame();
     game.addListener(_onGameChanged);
     WidgetsBinding.instance.addObserver(this);
     // A match is starting — get a post-match interstitial ready.
@@ -279,8 +281,16 @@ class _LudoScreenState extends State<LudoScreen>
     // capture sound of the last ten minutes in one burst.
     if (_sync?.isCatchingUp ?? false) return;
     AudioService.instance.play(event);
-    HapticsService.instance.feedback(event);
+    // Routine beats (roll, hops, …) buzz only for a turn played here: a
+    // bot's or a remote player's walk would keep the phone humming.
+    if (event.turningPoint || _playedHere) {
+      HapticsService.instance.feedback(event);
+    }
   }
+
+  /// Whether the turn in progress is a human's on this device.
+  bool get _playedHere =>
+      !game.currentPlayer.isBot && _session.isMyTurn(game.currentPlayer.id);
 
   /// Guard against a mis-tapped back destroying an in-progress match. A finished
   /// game (winner shown), or an online one that ended for this device (room
@@ -359,7 +369,11 @@ class _LudoScreenState extends State<LudoScreen>
   }
 
   void _onDieSettled(int face) {
-    if (mounted) setState(() => _shownRoll = face);
+    if (!mounted) return;
+    setState(() => _shownRoll = face);
+    // The die's gold burst on a 6: its sound lands with the burst, which
+    // the engine's own (longer) roll wait would miss.
+    if (face == 6 && game.lastRoll == 6) _onEvent(GameEvent.bonusRoll);
   }
 
   @override
@@ -372,6 +386,7 @@ class _LudoScreenState extends State<LudoScreen>
     _rollCountdown.dispose();
     _turnTimer.dispose();
     _audioSub.cancel();
+    MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
     _sync?.dispose();
     game.dispose();
