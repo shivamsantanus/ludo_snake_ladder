@@ -2409,6 +2409,15 @@ Roadmap entry as it stood when the work started (verbatim):
   Screenshot `08_settings` checked in light + dark.
 - Not phone-checked: see the phone-pass item in the Roadmap (SoundPool tick
   timing, mixing, loop seam, buzz strength, levels).
+- **Device-found fix (2026-12-16): the Ludo capture sound was ~1.1 s late.**
+  The engine emitted `capture` after `captureDelay` (720 ms, the whole F14
+  knock-out flight), and `capture.wav` began with 0.36 s of silence. The
+  event now fires as the hit lands (sound and buzz), the lead-in is cut (the
+  audible part is unchanged), and the clip plays from the quick pool. Two
+  tests: the event comes before the flight ends, and no quick clip may start
+  with over 20 ms of silence. `original/capture.wav` still has the silence,
+  so trim the start too if it is ever re-cut. `win.wav` has a 0.25 s lead-in
+  (left alone: nobody found it late).
 
 ### Chunk: F4 Bot difficulty + taps ignored on bot turns ✅ done + tested (2026-12-16)
 - **Model:** `enum BotLevel { easy, normal, hard }` in

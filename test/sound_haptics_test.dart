@@ -2,6 +2,7 @@
 // background music's play/pause rules.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,26 @@ Future<void> _roll(WidgetTester tester, LudoGame g, int face) async {
   g.rollDice(forceRoll: face);
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
+}
+
+/// How long a 16-bit PCM WAV stays below 5% of its peak at the start.
+double _leadInMs(String path) {
+  final bytes = File(path).readAsBytesSync();
+  final data = ByteData.sublistView(bytes);
+  final channels = data.getUint16(22, Endian.little);
+  final rate = data.getUint32(24, Endian.little);
+  var at = 12; // walk the chunks to "data"
+  while (String.fromCharCodes(bytes, at, at + 4) != 'data') {
+    at += 8 + data.getUint32(at + 4, Endian.little);
+  }
+  final length = data.getUint32(at + 4, Endian.little);
+  final samples = [
+    for (var i = at + 8; i + 1 < at + 8 + length; i += 2)
+      data.getInt16(i, Endian.little).abs()
+  ];
+  final peak = samples.reduce((a, b) => a > b ? a : b);
+  final first = samples.indexWhere((s) => s >= peak * 0.05);
+  return first / channels / rate * 1000;
 }
 
 class _FakePort implements MusicPort {
@@ -147,6 +168,47 @@ void main() {
       expect(events,
           [GameEvent.diceRoll, GameEvent.step, GameEvent.tokenHome]);
       unawaited(sub.cancel());
+    });
+  });
+
+  // Device-found: the capture sound came about a second late, because the
+  // event waited out the knock-out flight and the clip began with silence.
+  group('the capture sound is on time', () {
+    testWidgets('it fires as the hit lands, not after the knock-out',
+        (tester) async {
+      final g = _fastLudo()..captureDelay = const Duration(milliseconds: 720);
+      final a = g.tokens['a']![0]..steps = 2;
+      final b = g.tokens['b']![0];
+      // Put b's token three cells ahead of a's, on an unsafe cell.
+      a.steps = 5;
+      final target = a.sharedIndex;
+      a.steps = 2;
+      b.steps = [for (var s = 1; s < 52; s++) s].firstWhere((s) {
+        b.steps = s;
+        return b.sharedIndex == target;
+      });
+      final events = <GameEvent>[];
+      final sub = g.events.listen(events.add);
+
+      g.rollDice(forceRoll: 3);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      expect(b.isInYard, isTrue, reason: 'the hit has landed');
+      expect(g.isAnimating, isTrue, reason: 'still flying home');
+      expect(events.last, GameEvent.capture);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(events.where((e) => e == GameEvent.capture), hasLength(1));
+      unawaited(sub.cancel());
+    });
+
+    test('quick clips start within 20 ms (no silent lead-in)', () {
+      for (final clip in AudioService.clips.values.where((c) => c.quick)) {
+        expect(_leadInMs('assets/${clip.asset}'), lessThan(20),
+            reason: '${clip.asset} starts with silence');
+      }
+      expect(AudioService.clips[GameEvent.capture]!.quick, isTrue);
     });
   });
 

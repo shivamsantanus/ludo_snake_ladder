@@ -17,9 +17,10 @@ class SfxClip {
   /// the per-hop tick quiet next to a capture.
   final double gain;
 
-  /// Short, frequent clips (a hop every 130 ms, the roll) play through
-  /// Android's SoundPool (`PlayerMode.lowLatency`), which starts at once;
-  /// the regular player prepares the file on every play and lags.
+  /// Short clips that must land on the beat (a hop, the roll, a capture's
+  /// hit) play through Android's SoundPool (`PlayerMode.lowLatency`), which
+  /// starts at once; the regular player prepares the file on every play and
+  /// lags.
   final bool quick;
 
   const SfxClip(this.asset, {this.gain = 1, this.quick = false});
@@ -48,7 +49,7 @@ class AudioService {
     GameEvent.tokenOut: SfxClip('audio/token_out.wav', gain: 0.8, quick: true),
     GameEvent.tokenHome: SfxClip('audio/token_home.wav', quick: true),
     GameEvent.bonusRoll: SfxClip('audio/bonus.wav', gain: 0.85, quick: true),
-    GameEvent.capture: SfxClip('audio/capture.wav'),
+    GameEvent.capture: SfxClip('audio/capture.wav', quick: true),
     GameEvent.snakeBite: SfxClip('audio/snake.wav'),
     GameEvent.ladderClimb: SfxClip('audio/ladder.wav'),
     GameEvent.win: SfxClip('audio/win.wav'),

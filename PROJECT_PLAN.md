@@ -387,7 +387,10 @@ first). The phone pass runs alongside.
       whether the cards reach 96 on the Redmi. F18: a 2-player game (you
       bottom-left, the other top-right, the block centred), a 4-player game
       with swapped colours in setup, and the room's "Your colour" row.
-      F3: listen and feel. Does the per-hop tick keep up at 130 ms (it plays
+      F3: user's first listen 2026-12-16, debug build: both games sound
+      good, except the Ludo capture sound came late. FIXED the same day (it
+      now fires as the hit lands, and the clip's 0.36 s of leading silence is
+      gone; 400 tests): re-check it on the next build. Still to confirm: does the per-hop tick keep up at 130 ms (it plays
       through SoundPool, which hasn't been tried on a device yet)? Do the
       effects play over the music without stopping it? Does the loop have an
       audible gap at the seam (it's an MP3)? Does music stop on HOME and
