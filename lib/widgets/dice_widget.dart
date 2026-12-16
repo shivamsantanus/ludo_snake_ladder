@@ -79,6 +79,10 @@ class DiceWidget extends StatefulWidget {
   /// ends (a tap, an auto-roll, or another device's roll).
   final ValueChanged<int>? onSettled;
 
+  /// Whether a tap rolls the die. False on a bot's turn (F4): the die still
+  /// rolls itself after [autoRollAfter], but nobody can roll for the bot.
+  final bool tapEnabled;
+
   const DiceWidget({
     super.key,
     required this.value,
@@ -94,6 +98,7 @@ class DiceWidget extends StatefulWidget {
     this.celebrateSix = false,
     this.celebrateFace = 6,
     this.onSettled,
+    this.tapEnabled = true,
   });
 
   @override
@@ -410,7 +415,7 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
     final tap = GestureDetector(
       key: const ValueKey('dice-tap'),
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? _handleRoll : null,
+      onTap: enabled && widget.tapEnabled ? _handleRoll : null,
       child: SizedBox(
         width: ringSize,
         height: ringSize,

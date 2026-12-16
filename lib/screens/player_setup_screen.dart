@@ -25,6 +25,15 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
   /// flipped via the per-row Human/Bot toggle.
   late final List<bool> isBot;
 
+  /// How well the bots play (F4): one level for every bot seat (user's pick
+  /// from the mockups). Ludo only, as S&L has no choice for a bot to make.
+  BotLevel botLevel = BotLevel.normal;
+
+  /// Whether the "Bot level" switch shows: Ludo, with a bot among the seats
+  /// in play.
+  bool get _showBotLevel =>
+      _isLudo && isBot.take(playerCount).any((bot) => bot);
+
   /// Per-seat colour, independently swappable regardless of [playerCount] —
   /// starts as the same red/green/amber/blue default order as before.
   late List<Color> seatColors;
@@ -93,6 +102,7 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
             : controllers[i].text.trim(),
         color: seatColors[i],
         isBot: isBot[i],
+        botLevel: botLevel,
       ),
     );
 
@@ -173,6 +183,19 @@ class _PlayerSetupScreenState extends State<PlayerSetupScreen> {
                         ),
                       );
                     }),
+                    if (_showBotLevel) ...[
+                      const SizedBox(height: 16),
+                      Text('Bot level',
+                          style: AppTextStyles.title.copyWith(
+                              fontSize: 18, color: context.palette.ink)),
+                      const SizedBox(height: 12),
+                      _BotLevelSelector(
+                        level: botLevel,
+                        accent: _accent,
+                        onChanged: (v) => setState(() => botLevel = v),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   ],
                 ),
               ),
@@ -289,6 +312,63 @@ class _CountSelector extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       color:
                           n == count ? Colors.white : context.palette.inkSoft,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Easy / Normal / Hard for the bots, in the Human/Bot toggle's style.
+class _BotLevelSelector extends StatelessWidget {
+  final BotLevel level;
+  final Color accent;
+  final ValueChanged<BotLevel> onChanged;
+
+  const _BotLevelSelector({
+    required this.level,
+    required this.accent,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: context.palette.paperDeep,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: context.palette.surfaceLine),
+      ),
+      child: Row(
+        children: [
+          for (final l in BotLevel.values)
+            Expanded(
+              child: GestureDetector(
+                key: ValueKey('bot-level-${l.name}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: l == level ? null : () => onChanged(l),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: l == level ? accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    l.label,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: l == level
+                          ? Colors.white
+                          : context.palette.inkSoft,
                     ),
                   ),
                 ),

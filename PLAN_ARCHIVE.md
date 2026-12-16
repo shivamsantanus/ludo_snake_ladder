@@ -2409,3 +2409,43 @@ Roadmap entry as it stood when the work started (verbatim):
   Screenshot `08_settings` checked in light + dark.
 - Not phone-checked: see the phone-pass item in the Roadmap (SoundPool tick
   timing, mixing, loop seam, buzz strength, levels).
+
+### Chunk: F4 Bot difficulty + taps ignored on bot turns ✅ done + tested (2026-12-16)
+- **Model:** `enum BotLevel { easy, normal, hard }` in
+  `lib/core/models/player.dart`, on `Player.botLevel` (default normal, in
+  `toJson`; absent or unknown → normal, so older saves load). Ignored for a
+  human seat.
+- **Strategy** (`chooseLudoToken(level:, random:)` in `ludo_strategy.dart`):
+  - normal: the priority ladder, unchanged. An idle human's auto-pick always
+    uses it, whatever level is on the seat.
+  - easy: a random legal token `easyRandomShare` (75%) of the time, else the
+    ladder. `LudoGame.botRandom` feeds it (seedable in tests).
+  - hard: `_hardScore` per move, best wins (first of equals): capture
+    45 + victim's steps; home 50; into the home lane 26; out of the yard 24
+    (40 when no token is out); onto a star 14; minus `_threats × _stake` for
+    landing in reach (an opponent 1–6 cells behind that doesn't turn into
+    its lane first; stake = 6 + 0.45 × steps), plus the same for leaving a
+    cell in reach; +12 per opponent left 1–6 cells ahead off a star
+    (hunting); + 0.1 × landing steps as the tie-break.
+- **Tuning** (`tool/sim/bot_levels_test.dart`, real engine, delays zero,
+  the starting seat alternates): without danger terms hard was BELOW normal
+  (47%); danger + escape gave 56%; hunting lifted it to ~62% (flat from +8
+  to +22). Home/star/yard weights barely move the result. Ludo is mostly
+  dice, so ~62% in a 2-player match is about what one-move look-ahead buys.
+  Final run: hard–normal 61.8%, normal–easy 81.5%, hard–easy 90.8%.
+- **Setup UI:** mockups A (row per bot card) / B (beside the colours) / C
+  (one switch for all) in `tool/screenshots/mockup_f4_test.dart`; user picked
+  **C**. `_BotLevelSelector` in `player_setup_screen.dart` (keys
+  `bot-level-easy|normal|hard`), under the cards, only for Ludo with a bot
+  among the seats in play. Every `Player` gets the level (humans ignore it).
+- **Taps:** `DiceWidget.tapEnabled` (false on a bot's turn on both screens;
+  the auto-roll still fires), and `LudoScreen._onTokenTap` returns on a
+  bot's turn. Covers the online host too (it owns the bot seats).
+- **Not done / open:** online bots have no level (the room's `Seat` has only
+  `isBot`), so they play normal; adding it means a seat field + lobby UI.
+  The level isn't remembered between matches (setup starts at Normal). No
+  new "thinking" animation: the card's "Thinking…" line is the indicator.
+- **Tests:** `test/bot_levels_test.dart` (13): serialisation, easy misses a
+  capture ~3 in 8, hard avoids reach / escapes / hunts, the game uses the
+  seat's level, die + both screens ignore a tap on a bot's turn, the setup
+  switch (shown, hidden, sets the players, absent on S&L).

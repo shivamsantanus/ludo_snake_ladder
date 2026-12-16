@@ -405,6 +405,8 @@ class _LudoScreenState extends State<LudoScreen>
   }
 
   void _onTokenTap(LudoToken token) {
+    // A bot picks its own token (F4).
+    if (game.currentPlayer.isBot) return;
     final sync = _sync;
     if (sync != null) {
       sync.requestSelect(token.id);
@@ -603,6 +605,8 @@ class _LudoScreenState extends State<LudoScreen>
                 value: game.lastRoll,
                 accent: _view.colorOf(game.currentColor),
                 onRoll: _rollHandler,
+                // Nobody rolls for a bot (F4): its die rolls itself.
+                tapEnabled: !current.isBot,
                 rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short "thinking" beat; a human
                 // keeps the longer inactivity anti-stall timeout.

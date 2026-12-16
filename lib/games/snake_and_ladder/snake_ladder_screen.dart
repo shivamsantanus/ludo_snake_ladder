@@ -555,6 +555,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                 value: game.lastRoll,
                 accent: current.color,
                 onRoll: _rollHandler,
+                // Nobody rolls for a bot (F4): its die rolls itself.
+                tapEnabled: !current.isBot,
                 rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short beat; a human keeps the
                 // longer inactivity anti-stall timeout.

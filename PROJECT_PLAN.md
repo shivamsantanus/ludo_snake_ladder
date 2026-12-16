@@ -213,7 +213,8 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F4** (F3 done 2026-12-15). The phone pass runs alongside.
+**NEXT UP: F5 or F6** (F4 done 2026-12-16; F11 needs the user's answers
+first). The phone pass runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -235,39 +236,21 @@ rewrite. See the "Customization" and "Economy" chunks.
       synthesised by `tool/audio/make_sounds.py` (original, replaceable).
       Details: "Chunk: F3" in `PLAN_ARCHIVE.md`. NOT yet checked on a phone
       (see the phone pass below).
-- [ ] **F4 — Bot difficulty + "thinking" indicator.** Easy/normal/hard tiers
-      (see the deferred notes in the "Bot / AI opponents" chunk). From R2: on
-      a bot's turn a tap on the die still rolls for the bot. Ludo (F12) now
-      shows "Thinking…" on the bot's card and no "Tap to roll", but the tap
-      still works there. S&L has the same cards since F19 ("Thinking…", no
-      "Tap to roll"), and the tap works there too. Make bot turns ignore
-      taps on both.
-- [ ] **F20 — Pause button for offline games.** Requested 2026-12-16, planned
-      only. Today the only way to stop a local match is back → "Leave the
-      game?" → home. Add a pause button to both game screens. LOCAL matches
-      only: online, the other seats keep playing, so the button is hidden.
-      Start after F4 is committed (it edits the same two screens).
-      1. **Mockups first**, for the user's pick: a pause icon in `GameHeader`
-         beside How to play, and the paused view as A a centred card, B a
-         full-screen cover, or C a bottom sheet. Light and dark, Ludo and S&L.
-      2. **Paused view:** Resume, How to play, Quit to home. Quit keeps the
-         resume slot, so it needs no second "Leave the game?". System back
-         while paused = Resume.
-      3. **Hold:** reuse the hold that "Leave the game?" and How to play
-         already use (`_onHold` in `ludo_screen.dart` /
-         `snake_ladder_screen.dart`, plus `LudoGame.autoMovePaused`). It stops
-         auto-roll, auto-pick and bots. It does NOT stop a move already under
-         way: the token finishes its walk, then everything waits. Timers
-         restart from full on Resume.
-      4. **Watch for:** pausing during the winning move (close the paused view
-         and show the results; no interstitial on top of it); How to play
-         opened from the paused view must not release the hold on return.
-      5. **Tests:** nothing rolls, picks or moves while paused (human and bot
-         turns, both games); Resume continues; Quit leaves a resumable save;
-         no pause button online. See `leave_dialog_hold_test.dart`.
-      ASK THE USER with the mockups: should music pause too, should the
-      match pause itself when the app goes to the background, and is a
-      "Restart" button wanted?
+- [x] **F4 — Bot difficulty + "thinking" indicator.** DONE 2026-12-16
+      (411 tests, analyze clean). `BotLevel` easy / normal / hard on
+      `Player.botLevel` (saved; an older save is normal). Ludo only, as S&L
+      has no choice for a bot to make. Easy plays a random token 75% of the
+      time, normal is the old ladder, hard scores every move (stays out of
+      opponents' reach, runs from danger, closes in behind them). Measured
+      over 400 two-player matches: hard beats normal ~62%, normal beats easy
+      ~82%, hard beats easy ~91% (`flutter test tool/sim/bot_levels_test.dart`).
+      Setup: one "Bot level" switch for all bots under the player list
+      (user's pick C from `mockup_f4_test.dart`), shown on Ludo when a seat
+      in play is a bot. Bot turns ignore taps on both games
+      (`DiceWidget.tapEnabled`; Ludo token taps too). The indicator stays
+      the card's "Thinking…" line (F12/F19). Online bots stay normal (no
+      level in the room). Details: "Chunk: F4" in `PLAN_ARCHIVE.md`. NOT
+      yet checked on a phone: play a match against each level.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
@@ -394,7 +377,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       backdrop (Doodles for now, one constant:
       `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
       the phone pass below).
-- [ ] **Phone pass over F1/F2/F3/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
+- [ ] **Phone pass over F1/F2/F3/F4/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
@@ -412,6 +395,8 @@ rewrite. See the "Customization" and "Economy" chunks.
       the Redmi? Are the volume levels right (effects 100%, music 50%)? The
       user may want to swap the synth clips or music for recorded ones (same
       file names in `assets/audio/`).
+      F4: a Ludo match against each bot level. Does Easy feel beatable
+      and Hard feel sharper, without either looking broken?
 - [x] **F15 — Online: a player gone 2 minutes is out.** DONE 2026-12-12
       (339 tests, analyze clean). A guest whose device is away 2 min without
       a break is removed: the host appends a new `forfeit` log action, so
@@ -492,9 +477,11 @@ before re-deriving how something works.
   Settings. Clips made by `tool/audio/make_sounds.py`.
 - **Persistence:** single-slot save/resume of a local game (`game_storage.dart`,
   `shared_preferences`), plus a Resume card on home.
-- **Bots:** `Player.isBot`. The Ludo token pick is a priority ladder in
-  `ludo_strategy.dart` (capture > release > safe/home > advance), shared with
-  idle-human auto-pick.
+- **Bots:** `Player.isBot` + `Player.botLevel` (F4: easy / normal / hard,
+  one level for all bots, picked in Ludo setup). The Ludo token pick is in
+  `ludo_strategy.dart`: normal is a priority ladder (capture > release >
+  safe/home > advance), shared with idle-human auto-pick; easy is mostly
+  random; hard scores each move. Bot turns ignore taps.
 - **Ads:** AdMob banner (`banner_ad_slot.dart` in `ad_banner_slot.dart`) +
   one post-match interstitial (`ads_service.dart`). Release builds use real
   unit ids, debug always uses Google test ids. UMP consent runs first
@@ -515,7 +502,7 @@ before re-deriving how something works.
   device only) and the board's turn (own player bottom-left). `LudoBoard`
   and `LudoScreen` take everything visual from it; keys stay seat names
   (`ludo-card-red`, `red-0`).
-- **Tests:** 398 passing, analyze clean (as of 2026-12-15, after F3).
+- **Tests:** 411 passing, analyze clean (as of 2026-12-16, after F4).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -932,6 +919,12 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   renders the dice-skin candidates (three per theme, picked ones in lib/)
   to `screenshots/mockups/dice_skins/<theme>.png`. The board-skins render
   above now draws each theme's real die on the game screens too.
+- Bot level picker (F4): `flutter test tool/screenshots/mockup_f4_test.dart`
+  renders the three placements on a stand-in setup screen to
+  `screenshots/mockups/f4/{light,dark}.png`.
+- Not a render, but the same idea: `flutter test tool/sim/bot_levels_test.dart`
+  (~20 s) plays 400 matches per pair of bot levels on the real engine and
+  prints who won. Run it after changing `chooseLudoToken`.
 - Diffing renders: compare as RGB (`.convert('RGB')`). Pillow's `getbbox()`
   on an RGBA difference image only looks at alpha, so it reports identical
   images whatever the colours.

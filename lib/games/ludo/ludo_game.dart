@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -110,6 +111,9 @@ class LudoGame extends ChangeNotifier {
   /// short "thinking" beat rather than the full human [autoMoveAfter]. Mutable
   /// so tests can zero it out.
   Duration botMoveDelay = const Duration(milliseconds: 700);
+
+  /// The chance in an easy bot's picks (F4). Replace it to seed a test.
+  math.Random botRandom = math.Random();
 
   Timer? _autoMoveTimer;
 
@@ -365,13 +369,15 @@ class LudoGame extends ChangeNotifier {
       .where((e) => e.key != currentPlayer.id)
       .expand((e) => e.value);
 
-  /// Picks which of [candidates] to auto-play (bot turn or idle human), by the
-  /// shared priority ladder (capture › release › cross home › advance) — see
-  /// [chooseLudoToken].
+  /// Picks which of [candidates] to auto-play: a bot at its own level (F4),
+  /// an idle human by the normal priority ladder (capture › release › cross
+  /// home › advance) — see [chooseLudoToken].
   LudoToken _autoPickToken(List<LudoToken> candidates) => chooseLudoToken(
         movable: candidates,
         roll: lastRoll,
         opponentTokens: _opponentTokens,
+        level: currentPlayer.isBot ? currentPlayer.botLevel : BotLevel.normal,
+        random: botRandom,
       );
 
   List<LudoToken> _movableTokensFor(List<LudoToken> tokens, int roll) {
@@ -433,13 +439,14 @@ class LudoGame extends ChangeNotifier {
       }
       captures[currentPlayer.id] =
           (captures[currentPlayer.id] ?? 0) + capturedTokens.length;
+      // Now, as the hit lands: after [captureDelay] the sound and the buzz
+      // would trail the whole knock-out flight.
+      _events.add(GameEvent.capture);
       notifyListeners();
       await Future<void>.delayed(captureDelay);
     }
 
     isAnimating = false;
-
-    if (captured) _events.add(GameEvent.capture);
 
     if (currentTokens.every((t) => t.isHome)) {
       finishOrder.add(currentPlayer.id);
