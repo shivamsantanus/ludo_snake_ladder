@@ -242,6 +242,32 @@ rewrite. See the "Customization" and "Economy" chunks.
       still works there. S&L has the same cards since F19 ("Thinking…", no
       "Tap to roll"), and the tap works there too. Make bot turns ignore
       taps on both.
+- [ ] **F20 — Pause button for offline games.** Requested 2026-12-16, planned
+      only. Today the only way to stop a local match is back → "Leave the
+      game?" → home. Add a pause button to both game screens. LOCAL matches
+      only: online, the other seats keep playing, so the button is hidden.
+      Start after F4 is committed (it edits the same two screens).
+      1. **Mockups first**, for the user's pick: a pause icon in `GameHeader`
+         beside How to play, and the paused view as A a centred card, B a
+         full-screen cover, or C a bottom sheet. Light and dark, Ludo and S&L.
+      2. **Paused view:** Resume, How to play, Quit to home. Quit keeps the
+         resume slot, so it needs no second "Leave the game?". System back
+         while paused = Resume.
+      3. **Hold:** reuse the hold that "Leave the game?" and How to play
+         already use (`_onHold` in `ludo_screen.dart` /
+         `snake_ladder_screen.dart`, plus `LudoGame.autoMovePaused`). It stops
+         auto-roll, auto-pick and bots. It does NOT stop a move already under
+         way: the token finishes its walk, then everything waits. Timers
+         restart from full on Resume.
+      4. **Watch for:** pausing during the winning move (close the paused view
+         and show the results; no interstitial on top of it); How to play
+         opened from the paused view must not release the hold on return.
+      5. **Tests:** nothing rolls, picks or moves while paused (human and bot
+         turns, both games); Resume continues; Quit leaves a resumable save;
+         no pause button online. See `leave_dialog_hold_test.dart`.
+      ASK THE USER with the mockups: should music pause too, should the
+      match pause itself when the app goes to the background, and is a
+      "Restart" button wanted?
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
