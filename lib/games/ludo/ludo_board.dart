@@ -3,8 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../cosmetics/board_look.dart';
+import '../../cosmetics/move_effects.dart';
 import '../../cosmetics/token_piece.dart';
 import '../../theme/board_skin.dart';
+import '../../theme/board_surface.dart';
+import '../../widgets/still_paint.dart';
 import 'ludo_game.dart';
 import 'ludo_medal.dart';
 import 'ludo_models.dart';
@@ -32,8 +36,9 @@ import 'ludo_view.dart';
 /// band of its own colour, signalling whose turn it is. Player names are not
 /// drawn on the board; the Ludo screen's player cards carry them.
 ///
-/// The look is the F12 "clean" frame: vivid colours, rounded corners, a soft
-/// shadow and a hairline edge, no wooden border.
+/// The board lies on its theme's [BoardSurface] (F22), whose frame is drawn
+/// just outside the board's own square. A capture plays the theme's
+/// [MoveEffects].
 class LudoBoard extends StatefulWidget {
   final LudoGame game;
   final void Function(LudoToken token) onTokenTap;
@@ -112,8 +117,22 @@ class _LudoBoardState extends State<LudoBoard>
     duration: const Duration(milliseconds: 1100),
   );
 
-  /// Corner radius of the board's clean frame.
-  static const double _radius = 14;
+  /// The theme's small effects where a token is captured (F22).
+  late final MoveFx _fx;
+
+  /// A token was knocked out on the square centred on [hit] and goes home to
+  /// [home] over [time].
+  void _onKnock(MoveEffects look, Color color, Offset hit, Offset home,
+      Duration time) {
+    _fx.hit(look, hit, color);
+    // A token that doesn't fly home makes a second, matching entrance there.
+    final wait = switch (look.knock) {
+      KnockMotion.fly => null,
+      KnockMotion.sink => _TokenMoverState._surfaces,
+      KnockMotion.flicker => _TokenMoverState._flickersIn,
+    };
+    if (wait != null) _fx.hit(look, home, color, after: time * wait);
+  }
 
   /// The medal pop + celebration for a colour that just finished (F16).
   late final AnimationController _award = AnimationController(
@@ -131,6 +150,7 @@ class _LudoBoardState extends State<LudoBoard>
   @override
   void initState() {
     super.initState();
+    _fx = MoveFx(this);
     if (widget.activeColor != null) _pulse.repeat(reverse: true);
   }
 
@@ -149,6 +169,7 @@ class _LudoBoardState extends State<LudoBoard>
   void dispose() {
     _pulse.dispose();
     _award.dispose();
+    _fx.dispose();
     super.dispose();
   }
 
@@ -277,6 +298,7 @@ class _LudoBoardState extends State<LudoBoard>
           const defaultDisc = 0.72;
           final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
           final game = widget.game;
+          final effects = context.boardLook.effects;
           final tokenWidgets = <Widget>[];
           for (final token in ordered) {
             final off = fanOffset[token] ?? Offset.zero;
@@ -307,6 +329,9 @@ class _LudoBoardState extends State<LudoBoard>
               timing: still ? _MoveTiming.instant : _MoveTiming.of(game),
               movable: movable,
               tapRadius: fanned ? discSize * 0.55 : null,
+              knock: effects.knock,
+              onKnock: (hit, home, time) => _onKnock(effects,
+                  widget.view.colorOf(token.color), hit, home, time),
               onTap: movable ? () => widget.onTokenTap(token) : null,
             ));
           }
@@ -331,8 +356,9 @@ class _LudoBoardState extends State<LudoBoard>
               game.playerColors[finished[i]]!: i + 1,
           };
 
-          const radius = BorderRadius.all(Radius.circular(_radius));
           final skin = context.boardSkin;
+          final size = Size.square(side);
+          final rim = BoardSurface.rimFor(side);
           return SizedBox(
             width: side,
             height: side,
@@ -341,11 +367,16 @@ class _LudoBoardState extends State<LudoBoard>
               // pointer) may reach a little past the board's edge; let it.
               clipBehavior: Clip.none,
               children: [
-                // Clean frame: soft drop shadow under the rounded board.
-                Positioned.fill(
+                // The surface and its frame, on a soft drop shadow.
+                Positioned(
+                  left: -rim,
+                  top: -rim,
+                  width: side + 2 * rim,
+                  height: side + 2 * rim,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: radius,
+                      borderRadius: BorderRadius.circular(
+                          BoardSurface.frameRadius(side)),
                       boxShadow: [
                         BoxShadow(
                           color: skin.ludoShadow,
@@ -356,6 +387,11 @@ class _LudoBoardState extends State<LudoBoard>
                     ),
                   ),
                 ),
+                StillPaint(
+                  size: size,
+                  bleed: rim,
+                  painter: _SurfacePainter(skin.surface),
+                ),
                 // Isolate the static board in its own layer, same fix as the
                 // Snake & Ladder board: without it the CustomPaint layer is
                 // shared with the AnimatedPositioned tokens, and a moved
@@ -363,7 +399,8 @@ class _LudoBoardState extends State<LudoBoard>
                 // "ghost" behind.
                 RepaintBoundary(
                   child: ClipRRect(
-                    borderRadius: radius,
+                    borderRadius:
+                        BorderRadius.circular(BoardSurface.boardRadius),
                     child: AnimatedBuilder(
                       animation: _pulse,
                       builder: (context, _) => CustomPaint(
@@ -379,19 +416,11 @@ class _LudoBoardState extends State<LudoBoard>
                     ),
                   ),
                 ),
-                // Hairline edge, over the paint, under the tokens.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: radius,
-                        border: Border.fromBorderSide(
-                          BorderSide(color: skin.ludoEdge),
-                        ),
-                      ),
-                    ),
+                if (skin.surface.hasOver)
+                  StillPaint(
+                    size: size,
+                    painter: _SurfacePainter(skin.surface, over: true),
                   ),
-                ),
                 for (final e in medals.entries)
                   _YardMedal(
                     key: ValueKey('ludo-medal-${e.key.name}'),
@@ -401,7 +430,9 @@ class _LudoBoardState extends State<LudoBoard>
                     cell: cell,
                     award: e.key == _awardColor ? _award : null,
                   ),
+                MoveFxLayer(fx: _fx, cell: cell, front: false),
                 ...tokenWidgets,
+                MoveFxLayer(fx: _fx, cell: cell, front: true),
                 // The celebration's sparks and confetti fly over the tokens.
                 if (_awardColor case final c? when medals.containsKey(c))
                   Positioned.fill(
@@ -467,7 +498,8 @@ enum _Move {
   home,
 
   /// Captured ("Knock-out"): a jolt on its cell, then one spinning arc
-  /// straight back to its yard slot, with a puff where it was hit.
+  /// straight back to its yard slot. Some themes sink it or fade it home
+  /// instead ([KnockMotion]), in the same time.
   knock,
 }
 
@@ -492,6 +524,11 @@ class _TokenMover extends StatefulWidget {
   /// token); null = its whole box.
   final double? tapRadius;
 
+  /// How a capture sends it home, and who to tell: the square it was hit on,
+  /// its place at home, and how long the trip takes.
+  final KnockMotion knock;
+  final void Function(Offset hit, Offset home, Duration time) onKnock;
+
   const _TokenMover({
     super.key,
     required this.color,
@@ -505,6 +542,8 @@ class _TokenMover extends StatefulWidget {
     required this.movable,
     this.onTap,
     this.tapRadius,
+    required this.knock,
+    required this.onKnock,
   });
 
   @override
@@ -528,11 +567,6 @@ class _TokenMoverState extends State<_TokenMover>
       vsync: this, duration: const Duration(milliseconds: 600))
     ..value = 1;
 
-  /// The puff where a knocked-out token was hit.
-  late final AnimationController _puff = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 450))
-    ..value = 1;
-
   late Offset _from = widget.center;
   late Offset _to = widget.center;
 
@@ -542,7 +576,6 @@ class _TokenMoverState extends State<_TokenMover>
   _Move _kind = _Move.glide;
   _Move _landKind = _Move.glide;
   Offset _landAt = Offset.zero;
-  Offset _hitAt = Offset.zero;
 
   /// Height left over from a hop cut short by the next one, faded out over
   /// the new hop so the disc never drops a few pixels between cells.
@@ -553,6 +586,11 @@ class _TokenMoverState extends State<_TokenMover>
 
   static const double _hopLift = 0.18;
   static const double _knockJolt = 120 / 720; // share of the knock-out
+
+  // Shares of the knock-out for the looks that don't fly home: gone under,
+  // and back up at home; or faded out, and back in.
+  static const double _sunk = 200 / 720, _surfaces = 400 / 720;
+  static const double _flickersOut = 80 / 720, _flickersIn = 550 / 720;
 
   @override
   void didUpdateWidget(covariant _TokenMover old) {
@@ -582,8 +620,11 @@ class _TokenMoverState extends State<_TokenMover>
       ..duration = duration
       ..forward(from: 0);
     if (kind == _Move.knock) {
-      _hitAt = here;
-      _puff.forward(from: 0);
+      // The middle of its square, not its place in a fan.
+      widget.onKnock(
+          Offset(here.dx.floorToDouble() + 0.5, here.dy.floorToDouble() + 0.5),
+          _to,
+          duration);
     }
   }
 
@@ -613,7 +654,6 @@ class _TokenMoverState extends State<_TokenMover>
     _move.dispose();
     _settle.dispose();
     _land.dispose();
-    _puff.dispose();
     super.dispose();
   }
 
@@ -635,6 +675,8 @@ class _TokenMoverState extends State<_TokenMover>
       _Move.glide => Curves.easeOut.transform(u),
       _Move.hop => u,
       _Move.enter || _Move.home => Curves.easeInOutSine.transform(u),
+      _Move.knock when widget.knock != KnockMotion.fly =>
+        u < _sunk ? 0.0 : 1.0,
       _Move.knock => u < _knockJolt
           ? 0.0
           : Curves.easeInOutSine.transform((u - _knockJolt) / (1 - _knockJolt)),
@@ -678,6 +720,16 @@ class _TokenMoverState extends State<_TokenMover>
             lift: 0.9 * _arc(u) + carry,
             scale: 1 + 0.2 * _bump(u),
             squash: 0.4 * settle);
+      case _Move.knock when widget.knock == KnockMotion.sink:
+        if (u < _surfaces) {
+          return TokenPose(
+              scale: 1 - 0.55 * Curves.easeInOut.transform(math.min(1, u / _sunk)));
+        }
+        final w = (u - _surfaces) / (1 - _surfaces);
+        return TokenPose(
+            lift: 1.1 * _bump(w), scale: 0.4 + 0.6 * Curves.easeOut.transform(w));
+      case _Move.knock when widget.knock == KnockMotion.flicker:
+        return TokenPose.rest;
       case _Move.knock:
         if (u < _knockJolt) {
           final v = u / _knockJolt;
@@ -695,10 +747,26 @@ class _TokenMoverState extends State<_TokenMover>
     }
   }
 
+  /// How solid the token is: it leaves and comes back when a look doesn't fly
+  /// it home.
+  double get _opacity {
+    final u = _move.value;
+    if (_kind != _Move.knock || u >= 1) return 1;
+    final (out, back, shown) = switch (widget.knock) {
+      KnockMotion.fly => (1.0, 0.0, 0.0),
+      KnockMotion.sink => (_sunk, _surfaces, _surfaces + 0.1),
+      KnockMotion.flicker => (_flickersOut, _flickersIn, 1.0),
+    };
+    if (widget.knock == KnockMotion.fly) return 1;
+    return u < back
+        ? 1 - math.min(1, u / out)
+        : math.min(1, (u - back) / (shown - back));
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_move, _settle, _land, _puff]),
+      animation: Listenable.merge([_move, _settle, _land]),
       builder: (context, _) {
         final cell = widget.cell;
         final here = _centerAt(_move.value);
@@ -711,8 +779,6 @@ class _TokenMoverState extends State<_TokenMover>
           landKind: _landKind,
           land: _land.value,
           landAt: (_landAt - here) * cell,
-          puff: _puff.value,
-          hitAt: (_hitAt - here) * cell,
         );
         return Positioned(
           left: c.dx - box / 2,
@@ -728,13 +794,16 @@ class _TokenMoverState extends State<_TokenMover>
                 ),
               ),
               Positioned.fill(
-                child: TokenPiece(
-                  color: widget.color,
-                  movable: widget.movable,
-                  discSize: disc,
-                  pose: _pose(),
-                  onTap: widget.onTap,
-                  tapRadius: widget.tapRadius,
+                child: Opacity(
+                  opacity: _opacity,
+                  child: TokenPiece(
+                    color: widget.color,
+                    movable: widget.movable,
+                    discSize: disc,
+                    pose: _pose(),
+                    onTap: widget.onTap,
+                    tapRadius: widget.tapRadius,
+                  ),
                 ),
               ),
               Positioned.fill(
@@ -758,21 +827,18 @@ class _MoveFx {
   final _Move landKind;
   final double land;
   final Offset landAt;
-  final double puff;
-  final Offset hitAt;
   const _MoveFx({
     required this.color,
     required this.cell,
     required this.landKind,
     required this.land,
     required this.landAt,
-    required this.puff,
-    required this.hitAt,
   });
 }
 
 /// The motion effects: behind the disc the ripple, rings and glow; in front
-/// the sparks and the puff. Solid fills and gradients only, no blur (see
+/// the sparks. (Where a token is hit, the theme's [MoveEffects] play.) Solid
+/// fills and gradients only, no blur (see
 /// [TokenPiece]).
 class _MoveFxPainter extends CustomPainter {
   final _MoveFx fx;
@@ -806,10 +872,6 @@ class _MoveFxPainter extends CustomPainter {
         case _Move.glide:
           break;
       }
-    }
-    if (front && fx.puff < 1) {
-      _sparks(canvas, mid + fx.hitAt, fx.puff, 7, 1.0, 0.16,
-          const [Color(0xFFB0B0B0), Colors.white]);
     }
   }
 
@@ -879,6 +941,25 @@ class _MoveFxPainter extends CustomPainter {
   bool shouldRepaint(_MoveFxPainter old) => true;
 }
 
+/// The theme's surface and frame under the board, or ([over]) its light over
+/// the board's fills.
+class _SurfacePainter extends CustomPainter {
+  final BoardSurface surface;
+  final bool over;
+  _SurfacePainter(this.surface, {this.over = false});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (over) return surface.paintOver(canvas, size);
+    surface.paintFrame(canvas, size.width);
+    surface.paint(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(_SurfacePainter old) =>
+      old.surface != surface || old.over != over;
+}
+
 /// Paints the static board (everything but the tokens) in the F12 layout:
 /// a track with grid lines, solid home lanes deepening toward the centre, solid
 /// start squares with an arrow, tinted safe squares with a star, colour yards
@@ -911,6 +992,9 @@ class _BoardPainter extends CustomPainter {
   static Color _deep(Color c, double t) => Color.lerp(c, Colors.black, t)!;
   static Color _light(Color c, double t) => Color.lerp(c, Colors.white, t)!;
 
+  /// [c] as one of the board's fills: the surface shows through a little.
+  Color _sheer(Color c) => c.withValues(alpha: skin.playerFillOpacity);
+
   /// Unit direction each color's token travels when leaving its start cell,
   /// used to point the start-cell arrow the right way.
   static const Map<LudoColor, Offset> _startDir = {
@@ -930,14 +1014,19 @@ class _BoardPainter extends CustomPainter {
     void fill(List<int> rc, Color color) =>
         canvas.drawRect(rect(rc), Paint()..color = color);
 
-    canvas.drawRect(Offset.zero & size, Paint()..color = skin.ludoTrack);
+    // The track's cells only: the yards, lanes and start squares are
+    // see-through too, and must show the surface, not the track.
+    for (var i = 0; i < LudoBoard._sharedPath.length; i++) {
+      if (i % 13 != 0) fill(LudoBoard._sharedPath[i], skin.ludoTrack);
+    }
 
     // Home lanes: solid colour, deepening toward the centre. (The last lane
-    // cell sits under the centre triangles, which paint over it.)
+    // cell sits under the centre triangles, so it isn't painted: they are a
+    // little see-through.)
     for (final color in LudoColor.values) {
       final lane = LudoBoard._homeStretch[color]!;
-      for (var i = 0; i < lane.length; i++) {
-        fill(lane[i], _deep(_player(color), math.min(i, 4) / 4 * 0.18));
+      for (var i = 0; i < lane.length - 1; i++) {
+        fill(lane[i], _sheer(_deep(_player(color), i / 4 * 0.18)));
       }
     }
 
@@ -952,7 +1041,7 @@ class _BoardPainter extends CustomPainter {
     // Start squares: solid colour with a white directional arrow.
     for (final color in LudoColor.values) {
       final rc = LudoBoard._sharedPath[color.startIndex];
-      fill(rc, _player(color));
+      fill(rc, _sheer(_player(color)));
       _drawArrow(canvas, rect(rc).center, cell * 0.3,
           view.turnDir(_startDir[color]!), skin.ludoArrow);
     }
@@ -992,7 +1081,7 @@ class _BoardPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_light(base, 0.08), _deep(base, 0.18)],
+          colors: [_sheer(_light(base, 0.08)), _sheer(_deep(base, 0.18))],
         ).createShader(outer),
     );
 
@@ -1060,7 +1149,7 @@ class _BoardPainter extends CustomPainter {
         path,
         Paint()
           ..shader = RadialGradient(
-            colors: [_deep(base, 0.15), base],
+            colors: [_sheer(_deep(base, 0.15)), _sheer(base)],
             radius: 0.8,
           ).createShader(Rect.fromCircle(center: c, radius: cell * 1.5)),
       );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart' show AppPalette;
+import 'board_surface.dart';
 
 /// Every colour the two game boards paint with, in one place.
 ///
@@ -31,6 +32,16 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
   /// dialogs) in place of the app's stock light/dark palette, so the panels
   /// match the table. Null = the stock palette for [chrome]'s mode.
   final AppPalette? palette;
+
+  // ---- What the boards are made of (F22) ----------------------------------
+  /// The picture under both boards' squares, and the frame round them. The
+  /// track, safe squares, yard boxes and S&L squares below are see-through to
+  /// let it show.
+  final BoardSurface surface;
+
+  /// How solid the player colours are on the Ludo board's fills. Keep it
+  /// high: what shows through shifts the colour.
+  final double playerFillOpacity;
 
   // ---- Ludo ---------------------------------------------------------------
   final Color ludoTrack;
@@ -68,9 +79,6 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
   final Color snlFinishText;
   final Color snlNumber;
   final Color snlNumberHalo;
-  final Color snlLadderRail;
-  final Color snlLadderRung;
-  final Color snlLadderShadow;
 
   /// Snake body colours, used in turn.
   final List<Color> snlSnakes;
@@ -80,6 +88,8 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     this.tableTop,
     this.tableBottom,
     this.palette,
+    required this.surface,
+    this.playerFillOpacity = 1,
     required this.ludoTrack,
     required this.ludoLine,
     required this.ludoSafeFill,
@@ -102,37 +112,32 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     required this.snlFinishText,
     required this.snlNumber,
     required this.snlNumberHalo,
-    required this.snlLadderRail,
-    required this.snlLadderRung,
-    required this.snlLadderShadow,
     required this.snlSnakes,
   });
 
   /// The F12 vivid look and the original S&L board, colour for colour.
   static const BoardSkin classic = BoardSkin(
-    ludoTrack: Color(0xFFFFFFFF),
-    ludoLine: Color(0xFFDCD3C1),
-    ludoSafeFill: Color(0xFFF1EADB),
-    ludoSafeStar: Color(0xFFB3A68C),
-    ludoYardBox: Color(0xFFFFFFFF),
+    surface: BoardSurface.card,
+    ludoTrack: Color(0x99FFFFFF),
+    ludoLine: Color(0xFFDCCBA4),
+    ludoSafeFill: Color(0xB3F3DFAE),
+    ludoSafeStar: Color(0xFFC79A3B),
+    ludoYardBox: Color(0xEBFFFFFF),
     ludoArrow: Color(0xFFFFFFFF),
     ludoMedallion: Color(0xFFFFFFFF),
     ludoMedallionRing: Color(0xFFE0B13A),
     ludoMedallionStar: Color(0xFFF2B705),
     ludoShadow: Color(0x2E3A342B),
     ludoEdge: Color(0x22000000),
-    snlCellLight: Color(0xFFFDFBF4),
-    snlCellDark: Color(0xFFEFEADB),
-    snlCellLine: Color(0xFFE0E0E0),
+    snlCellLight: Color(0xBFFFFFFF),
+    snlCellDark: Color(0x66EAD9B0),
+    snlCellLine: Color(0xFFE2D3B0),
     snlStartFill: Color(0xFFCDECCB),
     snlFinishFill: Color(0xFFFCE7A1),
     snlStartText: Color(0xFF2E7D32),
     snlFinishText: Color(0xFF9A7D00),
     snlNumber: Color(0xDD000000),
     snlNumberHalo: Color(0xE6FFFFFF),
-    snlLadderRail: Color(0xFF8D6E63),
-    snlLadderRung: Color(0xFFBCAAA4),
-    snlLadderShadow: Color(0x26000000),
     snlSnakes: [
       Color(0xFF43A047),
       Color(0xFF00897B),
@@ -146,11 +151,12 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
   /// Classic as it paints in dark mode: warm charcoal track, dark yard
   /// boxes, player colours sat down a touch.
   static const BoardSkin classicNight = BoardSkin(
-    ludoTrack: Color(0xFF2B2721),
-    ludoLine: Color(0xFF423B31),
-    ludoSafeFill: Color(0xFF39332A),
-    ludoSafeStar: Color(0xFF9A8E78),
-    ludoYardBox: Color(0xFF221E19),
+    surface: BoardSurface.cardNight,
+    ludoTrack: Color(0x99332D25),
+    ludoLine: Color(0xFF4A4236),
+    ludoSafeFill: Color(0xB3463D2E),
+    ludoSafeStar: Color(0xFFB79C63),
+    ludoYardBox: Color(0xE6221E19),
     ludoArrow: Color(0xFFFFFFFF),
     ludoMedallion: Color(0xFF221E19),
     ludoMedallionRing: Color(0xFFE0B13A),
@@ -158,18 +164,15 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     ludoShadow: Color(0x80000000),
     ludoEdge: Color(0x1FFFFFFF),
     playerToneAmount: 0.16,
-    snlCellLight: Color(0xFF2E2A23),
-    snlCellDark: Color(0xFF26221C),
-    snlCellLine: Color(0xFF3D362C),
+    snlCellLight: Color(0x99383127),
+    snlCellDark: Color(0x801E1A15),
+    snlCellLine: Color(0xFF453D31),
     snlStartFill: Color(0xFF24452A),
     snlFinishFill: Color(0xFF574816),
     snlStartText: Color(0xFF9BDDA0),
     snlFinishText: Color(0xFFF2CF5B),
     snlNumber: Color(0xDDF2ECDD),
     snlNumberHalo: Color(0xCC1E1B16),
-    snlLadderRail: Color(0xFFB8957D),
-    snlLadderRung: Color(0xFF85705F),
-    snlLadderShadow: Color(0x59000000),
     snlSnakes: [
       Color(0xFF4CAF50),
       Color(0xFF26A69A),
@@ -185,11 +188,13 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     chrome: Brightness.light,
     tableTop: Color(0xFFF1DFC0),
     tableBottom: Color(0xFFC99A64),
-    ludoTrack: Color(0xFFF6E7CB),
-    ludoLine: Color(0xFFCBA77A),
-    ludoSafeFill: Color(0xFFE8CFA2),
-    ludoSafeStar: Color(0xFF9C7448),
-    ludoYardBox: Color(0xFFFAEFDA),
+    surface: BoardSurface.planks,
+    playerFillOpacity: 0.8,
+    ludoTrack: Color(0x8CFFEFD2),
+    ludoLine: Color(0xCC8A5A2C),
+    ludoSafeFill: Color(0x99E2B878),
+    ludoSafeStar: Color(0xFF7A4A1E),
+    ludoYardBox: Color(0xA6FFF1D8),
     ludoArrow: Color(0xFFFFF6E6),
     ludoMedallion: Color(0xFFFAEFDA),
     ludoMedallionRing: Color(0xFF8A5626),
@@ -198,18 +203,15 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     ludoEdge: Color(0x408A5626),
     playerToneTarget: Color(0xFF6B4423),
     playerToneAmount: 0.2,
-    snlCellLight: Color(0xFFF7E8CC),
-    snlCellDark: Color(0xFFEBD3A9),
-    snlCellLine: Color(0xFFD1B185),
+    snlCellLight: Color(0xA6FFF0D4),
+    snlCellDark: Color(0x33E8C48C),
+    snlCellLine: Color(0x998A5A2C),
     snlStartFill: Color(0xFFD5E3B4),
     snlFinishFill: Color(0xFFF5D68A),
     snlStartText: Color(0xFF4E7A27),
     snlFinishText: Color(0xFF8A6100),
     snlNumber: Color(0xDD4A2F17),
     snlNumberHalo: Color(0xCCFFF6E6),
-    snlLadderRail: Color(0xFF6B4423),
-    snlLadderRung: Color(0xFFA77B4E),
-    snlLadderShadow: Color(0x335A3A1C),
     snlSnakes: [
       Color(0xFF558B2F),
       Color(0xFF00796B),
@@ -227,29 +229,28 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     tableTop: Color(0xFF1B2140),
     tableBottom: Color(0xFF0A0D1C),
     palette: AppPalette.neon,
-    ludoTrack: Color(0xFF141A2E),
-    ludoLine: Color(0xFF2B3866),
-    ludoSafeFill: Color(0xFF1D2547),
-    ludoSafeStar: Color(0xFF5FD3F3),
-    ludoYardBox: Color(0xFF0E1324),
+    surface: BoardSurface.circuit,
+    playerFillOpacity: 0.8,
+    ludoTrack: Color(0x80101630),
+    ludoLine: Color(0xB33E57A8),
+    ludoSafeFill: Color(0x805FD3F3),
+    ludoSafeStar: Color(0xFFE6FBFF),
+    ludoYardBox: Color(0xA60B1022),
     ludoArrow: Color(0xFFFFFFFF),
     ludoMedallion: Color(0xFF0E1324),
     ludoMedallionRing: Color(0xFF5FD3F3),
     ludoMedallionStar: Color(0xFFFFD84D),
     ludoShadow: Color(0x99000000),
     ludoEdge: Color(0x665FD3F3),
-    snlCellLight: Color(0xFF161C33),
-    snlCellDark: Color(0xFF1D2442),
-    snlCellLine: Color(0xFF2B3866),
+    snlCellLight: Color(0x99161C38),
+    snlCellDark: Color(0x4D2A3468),
+    snlCellLine: Color(0x995A74C8),
     snlStartFill: Color(0xFF0F3D35),
     snlFinishFill: Color(0xFF3F3612),
     snlStartText: Color(0xFF4DF0B0),
     snlFinishText: Color(0xFFFFD84D),
     snlNumber: Color(0xE6DDE6FF),
     snlNumberHalo: Color(0xCC0A0D1C),
-    snlLadderRail: Color(0xFF5FD3F3),
-    snlLadderRung: Color(0xFF3A86A0),
-    snlLadderShadow: Color(0x66000000),
     snlSnakes: [
       Color(0xFF39E07A),
       Color(0xFF00D5EE),
@@ -265,11 +266,13 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     chrome: Brightness.light,
     tableTop: Color(0xFFFFF2F8),
     tableBottom: Color(0xFFF4D2E3),
-    ludoTrack: Color(0xFFFFF8FB),
-    ludoLine: Color(0xFFF0D2E1),
-    ludoSafeFill: Color(0xFFFBE2EE),
-    ludoSafeStar: Color(0xFFE48AB4),
-    ludoYardBox: Color(0xFFFFFFFF),
+    surface: BoardSurface.icing,
+    playerFillOpacity: 0.86,
+    ludoTrack: Color(0xA6FFFFFF),
+    ludoLine: Color(0xCCF2A3C4),
+    ludoSafeFill: Color(0xB3FFD3E4),
+    ludoSafeStar: Color(0xFFE0558F),
+    ludoYardBox: Color(0xB8FFFFFF),
     ludoArrow: Color(0xFFFFFFFF),
     ludoMedallion: Color(0xFFFFFFFF),
     ludoMedallionRing: Color(0xFFF39AC0),
@@ -278,18 +281,15 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     ludoEdge: Color(0x26C05A8A),
     playerToneTarget: Color(0xFFFFFFFF),
     playerToneAmount: 0.28,
-    snlCellLight: Color(0xFFFFF8FB),
-    snlCellDark: Color(0xFFFBE6F0),
-    snlCellLine: Color(0xFFF0D2E1),
+    snlCellLight: Color(0xC7FFFFFF),
+    snlCellDark: Color(0x73FFE3EE),
+    snlCellLine: Color(0xB3F2A3C4),
     snlStartFill: Color(0xFFD6F5E3),
     snlFinishFill: Color(0xFFFFF0BF),
     snlStartText: Color(0xFF3BA776),
     snlFinishText: Color(0xFFC48A00),
     snlNumber: Color(0xCC5A3550),
     snlNumberHalo: Color(0xE6FFFFFF),
-    snlLadderRail: Color(0xFFC98BB0),
-    snlLadderRung: Color(0xFFF0C6DB),
-    snlLadderShadow: Color(0x1F5A3550),
     snlSnakes: [
       Color(0xFF66BB6A),
       Color(0xFF4DB6AC),
@@ -305,11 +305,13 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     chrome: Brightness.light,
     tableTop: Color(0xFFE3F4F9),
     tableBottom: Color(0xFF9CCFE0),
-    ludoTrack: Color(0xFFF4FBFD),
-    ludoLine: Color(0xFFBEDCE6),
-    ludoSafeFill: Color(0xFFDDEFF5),
-    ludoSafeStar: Color(0xFF5EA3B8),
-    ludoYardBox: Color(0xFFFAFEFF),
+    surface: BoardSurface.sea,
+    playerFillOpacity: 0.88,
+    ludoTrack: Color(0x73F4FDFF),
+    ludoLine: Color(0xCCFFFFFF),
+    ludoSafeFill: Color(0x99FFF0B8),
+    ludoSafeStar: Color(0xFF0B6E96),
+    ludoYardBox: Color(0x80F4FDFF),
     ludoArrow: Color(0xFFFFFFFF),
     ludoMedallion: Color(0xFFFAFEFF),
     ludoMedallionRing: Color(0xFF2B8BB0),
@@ -318,18 +320,15 @@ class BoardSkin extends ThemeExtension<BoardSkin> {
     ludoEdge: Color(0x332B8BB0),
     playerToneTarget: Color(0xFF0B3C5D),
     playerToneAmount: 0.1,
-    snlCellLight: Color(0xFFF4FBFD),
-    snlCellDark: Color(0xFFDFF0F6),
-    snlCellLine: Color(0xFFC2DDE6),
+    snlCellLight: Color(0x99F4FDFF),
+    snlCellDark: Color(0x33DDF6FB),
+    snlCellLine: Color(0x99FFFFFF),
     snlStartFill: Color(0xFFC9F0DC),
     snlFinishFill: Color(0xFFFFEDAD),
     snlStartText: Color(0xFF2E8B57),
     snlFinishText: Color(0xFF9A7400),
     snlNumber: Color(0xDD0B3C5D),
     snlNumberHalo: Color(0xE6FFFFFF),
-    snlLadderRail: Color(0xFF8A6A4A),
-    snlLadderRung: Color(0xFFC9AE8E),
-    snlLadderShadow: Color(0x260B3C5D),
     snlSnakes: [
       Color(0xFF2E9D5B),
       Color(0xFF00838F),

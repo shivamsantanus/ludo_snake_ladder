@@ -3,13 +3,22 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/models/player.dart';
+import '../../cosmetics/board_look.dart';
+import '../../cosmetics/move_effects.dart';
+import '../../cosmetics/snake_styles.dart';
 import '../../cosmetics/token_skin.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/board_skin.dart';
+import '../../theme/board_surface.dart';
+import '../../widgets/still_paint.dart';
 import 'snake_ladder_board.dart';
 
 /// The 10x10 Snakes & Ladders board: a numbered boustrophedon grid with the
 /// snakes and ladders drawn as real graphics on top, and the player tokens.
+///
+/// The board lies on its theme's [BoardSurface] (F22), whose frame is drawn
+/// just outside the board's own square, and its snakes and ladders are one of
+/// the theme's pairs (F21, [BoardLook.pairFor]).
 ///
 /// Motion (F19, the user's picks). The board works out what a token is doing
 /// from how its square changed:
@@ -17,10 +26,10 @@ import 'snake_ladder_board.dart';
 ///  * one square on: a low **skip** to the next square, [stepDuration] long,
 ///    so a walk is a run of skips with no rest between them;
 ///  * from a ladder's foot to its top: the **zip**: a crouch, a shot up the
-///    ladder with a fading trail, then a bounce and a ripple at the top;
+///    ladder, then a bounce at the top, with the theme's trail and ring;
 ///  * from a snake's head to its tail: the **swallow**: the token shrinks
 ///    into the head, a lump travels down the snake's body, and the token pops
-///    out of the tail, spinning;
+///    out of the tail, spinning, with the theme's hit effect;
 ///  * anything else (a rematch, a restored game, a rejoining device catching
 ///    up): it is simply there.
 ///
@@ -89,13 +98,24 @@ class SnakeLadderBoardView extends StatefulWidget {
   State<SnakeLadderBoardView> createState() => _SnakeLadderBoardViewState();
 }
 
-class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView> {
+class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView>
+    with SingleTickerProviderStateMixin {
   /// The token that moved last: drawn over the others.
   String? _top;
+
+  /// The theme's small effects on a climb and at a snake's tail (F22).
+  late final MoveFx _fx;
+
+  @override
+  void dispose() {
+    _fx.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    _fx = MoveFx(this);
     _top = widget.movingId;
   }
 
@@ -107,15 +127,17 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView> {
 
   /// The colour the snake with its head on [head] is painted in (as
   /// [_BoardPainter] picks it), for the lump travelling down its body.
-  Color _snakeColor(int head, BoardSkin skin) {
+  Color _snakeColor(int head, BoardSkin skin, SnakeStyle style) {
     final heads = widget.snakes.keys.toList()..sort();
     final i = math.max(0, heads.indexOf(head));
-    return skin.snlSnakes[i % skin.snlSnakes.length];
+    return style.bodyColor(skin.snlSnakes[i % skin.snlSnakes.length]);
   }
 
   @override
   Widget build(BuildContext context) {
     final skin = context.boardSkin;
+    final look = context.boardLook;
+    final pair = look.pairFor(widget.snakes, widget.ladders);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return AspectRatio(
       aspectRatio: 1,
@@ -123,6 +145,7 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView> {
         builder: (context, constraints) {
           final side = math.min(constraints.maxWidth, constraints.maxHeight);
           final cell = side / 10;
+          final rim = BoardSurface.rimFor(side);
 
           // Group the resting tokens by square so they can be fanned out.
           // Off-board players (position 0) wait in the START cell (square 1)
@@ -166,7 +189,9 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView> {
                 stepDuration: widget.stepDuration,
                 ladderDuration: widget.ladderDuration,
                 snakeDuration: widget.snakeDuration,
-                snakeColor: (head) => _snakeColor(head, skin),
+                snakeColor: (head) => _snakeColor(head, skin, pair.snake),
+                fx: _fx,
+                effects: look.effects,
                 still: still,
               ),
             ));
@@ -178,19 +203,39 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView> {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Isolate the static board in its own layer. Without this the
-                // token widgets share the board's (shouldRepaint:false) layer,
-                // and a moved token's old cell isn't cleared — leaving a bare
-                // number "ghost". The RepaintBoundary makes the token layer
-                // repaint fully each frame, erasing the previous position.
-                RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size(side, side),
-                    painter:
-                        _BoardPainter(widget.snakes, widget.ladders, skin),
+                // A soft drop shadow under the frame.
+                Positioned(
+                  left: -rim,
+                  top: -rim,
+                  width: side + 2 * rim,
+                  height: side + 2 * rim,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                          BoardSurface.frameRadius(side)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: skin.ludoShadow,
+                          blurRadius: 22,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                // The static board is its own layer ([StillPaint] has a
+                // RepaintBoundary). Without one the token widgets share the
+                // board's (shouldRepaint:false) layer, and a moved token's
+                // old cell isn't cleared, leaving a bare number "ghost".
+                StillPaint(
+                  size: Size.square(side),
+                  bleed: rim,
+                  painter:
+                      _BoardPainter(widget.snakes, widget.ladders, skin, pair),
+                ),
+                MoveFxLayer(fx: _fx, cell: cell, front: false),
                 ...tokens,
+                MoveFxLayer(fx: _fx, cell: cell, front: true),
               ],
             ),
           );
@@ -236,31 +281,8 @@ class _Blob extends _Fx {
   const _Blob(this.at, this.r, this.color);
 }
 
-/// A fading copy of the token behind a fast move.
-class _Ghost extends _Fx {
-  final Offset at;
-  final double alpha;
-  final Color color;
-  const _Ghost(this.at, this.alpha, this.color);
-}
-
 double _easeOut(double u) => 1 - (1 - u) * (1 - u);
 double _smooth(double u) => u * u * (3 - 2 * u);
-
-/// A point [s] (0 head → 1 tail) along the centreline of the snake drawn from
-/// [head] to [tail] (cell units; the same curve as [_BoardPainter._drawSnake]).
-Offset _snakeAt(Offset head, Offset tail, double s) {
-  final axis = tail - head;
-  final len = axis.distance;
-  if (len == 0) return head;
-  final dir = axis / len;
-  final perp = Offset(-dir.dy, dir.dx);
-  final waves = math.max(1, (len / 1.7).round());
-  final lateral = 0.30 *
-      math.sin(s * waves * 2 * math.pi) *
-      (0.35 + 0.65 * math.sin(math.pi * s));
-  return head + dir * (len * s) + perp * lateral;
-}
 
 /// A player token, drawn in the equipped [TokenStyle] (Classic: a glossy disc
 /// with a white star, matching the Ludo tokens) on a soft contact shadow (a
@@ -287,6 +309,10 @@ class _Token extends StatefulWidget {
   final Duration snakeDuration;
   final Color Function(int head) snakeColor;
 
+  /// Plays [effects] on the board: up a ladder, and at a snake's tail.
+  final MoveFx fx;
+  final MoveEffects effects;
+
   /// "Remove animations" is on: every move is instant.
   final bool still;
 
@@ -302,6 +328,8 @@ class _Token extends StatefulWidget {
     required this.ladderDuration,
     required this.snakeDuration,
     required this.snakeColor,
+    required this.fx,
+    required this.effects,
     required this.still,
   });
 
@@ -319,6 +347,9 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
 
   /// The snake's colour, for the lump of a swallow.
   Color _lump = Colors.transparent;
+
+  /// The snake it is going down.
+  SnakeSpine? _spine;
 
   /// How long a token takes to shuffle into (or out of) a fan.
   static const Duration _settle = Duration(milliseconds: 160);
@@ -350,10 +381,22 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
               : widget.snakes[from] == to
                   ? (_Motion.swallow, widget.snakeDuration)
                   : (_Motion.rest, Duration.zero);
-      if (motion == _Motion.swallow) _lump = widget.snakeColor(from);
+      final start = SnakeLadderBoardView._cellCenter(math.max(1, from));
+      final end = SnakeLadderBoardView._cellCenter(math.max(1, to));
+      if (motion == _Motion.swallow) {
+        _lump = widget.snakeColor(from);
+        _spine = SnakeSpine(start, end);
+      }
       // Each move starts where the last one was heading, so a run of skips
       // goes square to square even if a frame came late.
       _start(motion, time, old.at, old.size);
+      if (_motion == _Motion.zip) {
+        widget.fx.climb(widget.effects, start, end, time);
+      } else if (_motion == _Motion.swallow) {
+        const out = (_gulpIn + _gulpTravel) / (_gulpIn + _gulpTravel + _gulpOut);
+        widget.fx.hit(widget.effects, end, widget.player.color,
+            after: time * out);
+      }
     } else if (widget.at != old.at || widget.size != old.size) {
       // Its place in the square changed (someone arrived or left). A token
       // in mid-move just lands on the new place.
@@ -392,7 +435,6 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
   _Pose _pose(List<_Fx> fx) {
     final u = _run.value;
     final a = _fromAt, b = widget.at;
-    final c = widget.player.color;
     switch (_motion) {
       case _Motion.rest:
         return _Pose(b, widget.size);
@@ -417,16 +459,11 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
         if (ms < _zipCrouch + _zipFlight) {
           final p = (ms - _zipCrouch) / _zipFlight;
           final e = p < 0.5 ? 4 * p * p * p : 1 - math.pow(-2 * p + 2, 3) / 2;
-          for (var i = 3; i >= 1; i--) {
-            final back = (e - 0.07 * i).clamp(0.0, 1.0);
-            fx.add(_Ghost(Offset.lerp(a, b, back)!, 0.26 - 0.07 * i, c));
-          }
           final stretch = math.sin(math.pi * p);
           return _Pose(Offset.lerp(a, b, e)!, widget.size,
               sx: 1 - 0.12 * stretch, sy: 1 + 0.2 * stretch);
         }
         final p = (ms - _zipCrouch - _zipFlight) / _zipLand;
-        fx.add(_Ring(b, p, c));
         final wob = math.sin(math.pi * 2 * p) * (1 - p);
         return _Pose(b, widget.size,
             sx: 1 + 0.16 * wob,
@@ -442,7 +479,7 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
         }
         if (ms < _gulpIn + _gulpTravel) {
           final p = _smooth((ms - _gulpIn) / _gulpTravel);
-          fx.add(_Blob(_snakeAt(a, b, p), 0.24 - 0.12 * p, _lump));
+          fx.add(_Blob(_spine?.at(p) ?? a, 0.24 - 0.12 * p, _lump));
           return _Pose(b, widget.size, sx: 0, sy: 0);
         }
         final p = (ms - _gulpIn - _gulpTravel) / _gulpOut;
@@ -551,9 +588,6 @@ class _FxPainter extends CustomPainter {
               ..strokeWidth = cell * 0.03
               ..color = Color.lerp(color, Colors.black, 0.35)!,
           );
-        case _Ghost(:final at, :final alpha, :final color):
-          canvas.drawCircle(at * cell, cell * 0.26,
-              Paint()..color = color.withValues(alpha: alpha));
       }
     }
   }
@@ -562,45 +596,57 @@ class _FxPainter extends CustomPainter {
   bool shouldRepaint(covariant _FxPainter old) => true;
 }
 
-/// Paints the static board: cells, ladders, snakes, numbers. Every colour
-/// comes from the active [BoardSkin].
+/// Paints the static board: the surface and its frame, cells, ladders, snakes,
+/// numbers. Every colour comes from the active [BoardSkin], the snakes' and
+/// ladders' design from [pair].
 class _BoardPainter extends CustomPainter {
   final Map<int, int> snakes;
   final Map<int, int> ladders;
   final BoardSkin skin;
+  final SnakeLadderPair pair;
 
-  _BoardPainter(this.snakes, this.ladders, this.skin);
+  _BoardPainter(this.snakes, this.ladders, this.skin, this.pair);
 
   @override
   void paint(Canvas canvas, Size size) {
     final cell = size.width / 10;
 
+    skin.surface.paintFrame(canvas, size.width);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(
+        Offset.zero & size, const Radius.circular(BoardSurface.boardRadius)));
+    skin.surface.paint(canvas, size);
+
     // Cell fills + borders + START/FINISH first (the background).
     _paintCellBackgrounds(canvas, cell);
 
-    // Ladders first, snakes on top (a snake crossing a ladder reads correctly).
-    final ladderEntries = ladders.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
-    for (final e in ladderEntries) {
-      _drawLadder(canvas, _center(e.key, cell), _center(e.value, cell), cell);
-    }
+    canvas.restore();
 
-    final snakeEntries = snakes.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
-    for (var i = 0; i < snakeEntries.length; i++) {
-      final e = snakeEntries[i];
-      _drawSnake(
+    // Ladders first, snakes on top (a snake crossing a ladder reads
+    // correctly). The styles draw in cells.
+    canvas.save();
+    canvas.scale(cell);
+    Offset centre(int n) => SnakeLadderBoardView._cellCenter(n);
+    final ladderEntries = ladders.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    for (final e in ladderEntries) {
+      pair.ladder.paint(canvas, centre(e.key), centre(e.value));
+    }
+    final snakeEntries = snakes.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    for (final (i, e) in snakeEntries.indexed) {
+      pair.snake.paint(
         canvas,
-        _center(e.key, cell), // head (higher cell)
-        _center(e.value, cell), // tail (lower cell)
-        cell,
+        SnakeSpine(centre(e.key), centre(e.value)), // head, tail
         skin.snlSnakes[i % skin.snlSnakes.length],
+        i,
       );
     }
+    canvas.restore();
 
     // Cell numbers LAST so they stay legible on top of the snakes/ladders.
     _paintCellNumbers(canvas, cell);
   }
-
-  Offset _center(int number, double cell) => SnakeLadderBoardView._cellCenter(number) * cell;
 
   void _paintCellBackgrounds(Canvas canvas, double cell) {
     final border = Paint()
@@ -678,170 +724,12 @@ class _BoardPainter extends CustomPainter {
     tp.paint(canvas, at);
   }
 
-  void _drawLadder(Canvas canvas, Offset foot, Offset top, double cell) {
-    final axis = top - foot;
-    final len = axis.distance;
-    if (len == 0) return;
-    final dir = axis / len;
-    final perp = Offset(-dir.dy, dir.dx);
-    final gap = cell * 0.24;
-
-    final shadow = Paint()
-      ..color = skin.snlLadderShadow
-      ..strokeWidth = cell * 0.07
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final rail = Paint()
-      ..color = skin.snlLadderRail
-      ..strokeWidth = cell * 0.055
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final rung = Paint()
-      ..color = skin.snlLadderRung
-      ..strokeWidth = cell * 0.04
-      ..strokeCap = StrokeCap.round;
-
-    final l1a = foot + perp * (gap / 2), l1b = top + perp * (gap / 2);
-    final l2a = foot - perp * (gap / 2), l2b = top - perp * (gap / 2);
-    final shadowShift = Offset(cell * 0.03, cell * 0.03);
-    canvas.drawLine(l1a + shadowShift, l1b + shadowShift, shadow);
-    canvas.drawLine(l2a + shadowShift, l2b + shadowShift, shadow);
-    canvas.drawLine(l1a, l1b, rail);
-    canvas.drawLine(l2a, l2b, rail);
-
-    final rungs = math.max(2, (len / (cell * 0.6)).round());
-    for (var i = 1; i < rungs; i++) {
-      final t = i / rungs;
-      canvas.drawLine(Offset.lerp(l1a, l1b, t)!, Offset.lerp(l2a, l2b, t)!, rung);
-    }
-  }
-
-  void _drawSnake(Canvas canvas, Offset head, Offset tail, double cell, Color color) {
-    final axis = tail - head;
-    final len = axis.distance;
-    if (len == 0) return;
-    final dir = axis / len;
-    final perp = Offset(-dir.dy, dir.dx);
-
-    final waves = math.max(1, (len / (cell * 1.7)).round());
-    final amp = cell * 0.30;
-    const segments = 48;
-
-    final centers = <Offset>[];
-    final widths = <double>[];
-    for (var i = 0; i <= segments; i++) {
-      final t = i / segments;
-      // Amplitude eases in from the head and out toward the tail.
-      final lateral = amp * math.sin(t * waves * 2 * math.pi) * (0.35 + 0.65 * math.sin(math.pi * t));
-      centers.add(head + dir * (len * t) + perp * lateral);
-      // Thick head tapering to a fine point at the tail (not a flat "cut" end).
-      widths.add(_lerpD(cell * 0.28, cell * 0.015, t));
-    }
-
-    // Build the tapered body outline from the two offset edges.
-    final left = <Offset>[];
-    final right = <Offset>[];
-    for (var i = 0; i <= segments; i++) {
-      final tangent = i < segments ? centers[i + 1] - centers[i] : centers[i] - centers[i - 1];
-      final tl = tangent.distance == 0 ? dir : tangent / tangent.distance;
-      final np = Offset(-tl.dy, tl.dx);
-      left.add(centers[i] + np * (widths[i] / 2));
-      right.add(centers[i] - np * (widths[i] / 2));
-    }
-
-    final body = Path()..moveTo(left.first.dx, left.first.dy);
-    for (final p in left.skip(1)) {
-      body.lineTo(p.dx, p.dy);
-    }
-    for (final p in right.reversed) {
-      body.lineTo(p.dx, p.dy);
-    }
-    body.close();
-
-    // Fill with a subtle length-wise gradient, plus a darker outline.
-    canvas.drawPath(
-      body,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [Color.lerp(color, Colors.white, 0.25)!, color],
-        ).createShader(Rect.fromPoints(head, tail)),
-    );
-    canvas.drawPath(
-      body,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = cell * 0.03
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round
-        ..color = Color.lerp(color, Colors.black, 0.35)!,
-    );
-
-    // Belly highlight down the centreline. Stops short of the tail so it stays
-    // inside the now-tapered body instead of spilling past the fine tip.
-    final spineEnd = (segments * 0.78).round();
-    final spine = Path()..moveTo(centers.first.dx, centers.first.dy);
-    for (var i = 1; i <= spineEnd; i++) {
-      spine.lineTo(centers[i].dx, centers[i].dy);
-    }
-    canvas.drawPath(
-      spine,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = cell * 0.045
-        ..strokeCap = StrokeCap.round
-        ..color = Colors.white.withValues(alpha: 0.28),
-    );
-
-    _drawSnakeHead(canvas, head, -dir, perp, cell, color);
-  }
-
-  /// Draws the snake head at [head]. [outward] points away from the body (the
-  /// direction the snake "faces"); [perp] is the lateral axis.
-  void _drawSnakeHead(Canvas canvas, Offset head, Offset outward, Offset perp, double cell, Color color) {
-    final r = cell * 0.22;
-    final centre = head + outward * (r * 0.2);
-    canvas.drawCircle(
-      centre,
-      r,
-      Paint()..color = Color.lerp(color, Colors.black, 0.12)!,
-    );
-    canvas.drawCircle(
-      centre,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = cell * 0.03
-        ..color = Color.lerp(color, Colors.black, 0.4)!,
-    );
-
-    // Eyes.
-    final eyeR = r * 0.32;
-    for (final s in [1.0, -1.0]) {
-      final eye = centre + perp * (r * 0.45 * s) + outward * (r * 0.25);
-      canvas.drawCircle(eye, eyeR, Paint()..color = Colors.white);
-      canvas.drawCircle(eye, eyeR * 0.5, Paint()..color = Colors.black);
-    }
-
-    // Forked tongue flicking outward.
-    final tongue = Paint()
-      ..color = const Color(0xFFE53935)
-      ..strokeWidth = cell * 0.03
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final base = centre + outward * r;
-    final mid = base + outward * (r * 0.7);
-    canvas.drawLine(base, mid, tongue);
-    canvas.drawLine(mid, mid + outward * (r * 0.4) + perp * (r * 0.4), tongue);
-    canvas.drawLine(mid, mid + outward * (r * 0.4) - perp * (r * 0.4), tongue);
-  }
-
-  double _lerpD(double a, double b, double t) => a + (b - a) * t;
-
   @override
   bool shouldRepaint(covariant _BoardPainter oldDelegate) =>
       // New match → new map instances → repaint. Same match reuses the same
       // maps, so the static board isn't needlessly repainted.
       !identical(oldDelegate.snakes, snakes) ||
       !identical(oldDelegate.ladders, ladders) ||
-      oldDelegate.skin != skin;
+      oldDelegate.skin != skin ||
+      oldDelegate.pair != pair;
 }

@@ -71,6 +71,7 @@ class _PreviewPainter extends CustomPainter {
     final rr = RRect.fromRectAndRadius(board, Radius.circular(cell * 0.9));
     canvas.save();
     canvas.clipRRect(rr);
+    canvas.drawRect(board, Paint()..color = skin.surface.base);
     canvas.drawRect(board, Paint()..color = skin.ludoTrack);
 
     Rect cells(int row, int col, int rows, int cols) => Rect.fromLTWH(

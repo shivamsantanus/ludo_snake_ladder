@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../cosmetics/board_look.dart';
 import '../cosmetics/cosmetic_catalog.dart';
 import '../cosmetics/dice_styles.dart';
 import '../cosmetics/token_skin.dart';
@@ -168,6 +169,9 @@ class SettingsController extends ChangeNotifier {
 
   /// The equipped theme's dice.
   DiceSkin get diceSkin => boardTheme.diceSkin;
+
+  /// The equipped theme's snakes, ladders and move effects.
+  BoardLook get boardLook => boardTheme.look;
 
   /// The equipped backdrop's catalog id (always a known id).
   String get backdropId => _backdropId;

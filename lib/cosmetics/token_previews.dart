@@ -108,7 +108,10 @@ class _TrackPatch extends StatelessWidget {
       child: SizedBox.square(
         dimension: size,
         child: CustomPaint(
-          painter: _CellsPainter(skin.ludoTrack, skin.ludoLine),
+          painter: _CellsPainter(
+              // The track is see-through: show it on the board's surface.
+              Color.alphaBlend(skin.ludoTrack, skin.surface.base),
+              skin.ludoLine),
           child: child,
         ),
       ),

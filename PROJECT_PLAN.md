@@ -251,6 +251,15 @@ first). The phone pass runs alongside.
       the card's "Thinking…" line (F12/F19). Online bots stay normal (no
       level in the room). Details: "Chunk: F4" in `PLAN_ARCHIVE.md`. NOT
       yet checked on a phone: play a match against each level.
+- [x] **F21 + F22 — Each theme gets its own snakes, ladders, board surface and
+      small move effects.** Requested 2026-12-16, DONE 2026-12-17 (444 tests,
+      analyze clean). Three snake + ladder pairs per theme (all the mocked
+      designs, user's call), one pair a board, picked by the layout. Both
+      games' boards lie on a themed surface with a themed frame. Small
+      see-through effects on a Ludo capture, a snake's tail and a ladder
+      climb, attached to the theme (no setting, no preview). Details: "Chunk:
+      F21 + F22" in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: see the
+      phone pass below.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
@@ -377,7 +386,7 @@ first). The phone pass runs alongside.
       backdrop (Doodles for now, one constant:
       `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
       the phone pass below).
-- [ ] **Phone pass over F1/F2/F3/F4/F10/F12/F13/F14/F15/F16/F17/F18** (next device build): look
+- [ ] **Phone pass over F1/F2/F3/F4/F10/F12/F13/F14/F15/F16/F17/F18/F21/F22** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
@@ -400,6 +409,11 @@ first). The phone pass runs alongside.
       file names in `assets/audio/`).
       F4: a Ludo match against each bot level. Does Easy feel beatable
       and Hard feel sharper, without either looking broken?
+      F21/F22: both games in all five themes plus Classic Night. Are the
+      effects the right size and strength, do the numbers read over every
+      pair, do Ocean's and Candy's yards still say red/green/yellow/blue, and
+      is it smooth on the Redmi? Only if it is: moving sea, fish and circuit
+      lights (they were in the first demo; left out so the game stays fast).
 - [x] **F15 — Online: a player gone 2 minutes is out.** DONE 2026-12-12
       (339 tests, analyze clean). A guest whose device is away 2 min without
       a break is removed: the host appends a new `forfeit` log action, so
@@ -449,7 +463,12 @@ before re-deriving how something works.
   highlight, six animated highlights in `TokenPiece`), also in the catalog
   and Settings; the highlight follows the board theme unless one is picked.
   Dice look (F10): `DiceSkin` (`context.diceSkin`), one `DiceStyle` per
-  theme, painted in the player's colour by `DiceWidget`. A skin may carry its own
+  theme, painted in the player's colour by `DiceWidget`. Boards (F21, F22):
+  `BoardSkin.surface` (`BoardSurface`: what both boards are made of, and the
+  frame just outside their square) under see-through track/cell colours, and
+  `BoardLook` (`context.boardLook`): the S&L snake + ladder pairs and the
+  theme's `MoveEffects`. The boards are still pictures (`StillPaint`). A skin
+  may carry its own
   chrome `AppPalette` (`BoardSkin.palette`, F15: Neon's violet panels), which
   `SkinChrome` applies on the game screens only. Backdrop (F17):
   `BackdropSkin` (`context.backdrop`), picked on its own in Settings (the one
@@ -505,7 +524,7 @@ before re-deriving how something works.
   device only) and the board's turn (own player bottom-left). `LudoBoard`
   and `LudoScreen` take everything visual from it; keys stay seat names
   (`ludo-card-red`, `red-0`).
-- **Tests:** 411 passing, analyze clean (as of 2026-12-16, after F4).
+- **Tests:** 444 passing, analyze clean (as of 2026-12-17, after F21 + F22).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -925,6 +944,13 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
 - Bot level picker (F4): `flutter test tool/screenshots/mockup_f4_test.dart`
   renders the three placements on a stand-in setup screen to
   `screenshots/mockups/f4/{light,dark}.png`.
+- Themed boards (F21, F22): `flutter test
+  tool/screenshots/board_looks_test.dart` (3-8 min) then
+  `sh tool/screenshots/make_boards_demos.sh` plays a capture, a bite and a
+  climb on the REAL boards in every theme, to
+  `screenshots/mockups/boards/<theme>.{mp4,gif,png}` + `all_themes.mp4`.
+  The candidate pieces, all picked: `flutter test
+  tool/screenshots/mockup_snl_pieces_test.dart`.
 - Not a render, but the same idea: `flutter test tool/sim/bot_levels_test.dart`
   (~20 s) plays 400 matches per pair of bot levels on the real engine and
   prints who won. Run it after changing `chooseLudoToken`.

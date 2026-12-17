@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/board_skin.dart';
 import 'backdrops.dart';
+import 'board_look.dart';
 import 'dice_styles.dart';
 import 'token_skin.dart';
 import 'token_styles.dart';
@@ -48,6 +49,8 @@ class CosmeticItem {
 /// * [tokenStyle]: how both boards draw the players' pieces.
 /// * [highlight]: how a Ludo token that can move this turn is marked.
 /// * [diceStyle]: how the die on both game screens looks.
+/// * [look]: the Snakes & Ladders pieces, and both games' small effects on a
+///   hit or a climb. (The boards' surface and frame are on [skin].)
 @immutable
 class BoardThemeItem extends CosmeticItem {
   final BoardSkin skin;
@@ -55,6 +58,7 @@ class BoardThemeItem extends CosmeticItem {
   final TokenStyle tokenStyle;
   final TokenHighlight highlight;
   final DiceStyle diceStyle;
+  final BoardLook look;
 
   const BoardThemeItem({
     required super.id,
@@ -64,6 +68,7 @@ class BoardThemeItem extends CosmeticItem {
     this.tokenStyle = TokenStyle.classic,
     this.highlight = TokenHighlight.lift,
     this.diceStyle = DiceStyle.bevel,
+    this.look = BoardLook.classic,
     super.unlock,
     super.price,
   }) : super(type: CosmeticType.board);
@@ -110,6 +115,7 @@ class CosmeticCatalog {
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.lift,
       diceStyle: DiceStyle.bevel,
+      look: BoardLook.classic,
     ),
     BoardThemeItem(
       id: 'wood',
@@ -118,6 +124,7 @@ class CosmeticCatalog {
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.dashed,
       diceStyle: DiceStyle.stained,
+      look: BoardLook.wood,
     ),
     BoardThemeItem(
       id: 'neon',
@@ -126,6 +133,7 @@ class CosmeticCatalog {
       tokenStyle: NeonTokenStyle(),
       highlight: TokenHighlight.glow,
       diceStyle: DiceStyle.tubes,
+      look: BoardLook.neon,
     ),
     BoardThemeItem(
       id: 'candy',
@@ -134,6 +142,7 @@ class CosmeticCatalog {
       tokenStyle: GemTokenStyle(),
       highlight: TokenHighlight.dashed,
       diceStyle: DiceStyle.striped,
+      look: BoardLook.candy,
     ),
     BoardThemeItem(
       id: 'ocean',
@@ -142,6 +151,7 @@ class CosmeticCatalog {
       tokenStyle: TokenStyle.classic,
       highlight: TokenHighlight.ping,
       diceStyle: DiceStyle.pearl,
+      look: BoardLook.ocean,
     ),
   ];
 

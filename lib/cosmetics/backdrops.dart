@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/board_skin.dart';
+import 'board_look.dart';
 import 'board_theme_preview.dart';
 import 'dice_styles.dart';
 import 'token_skin.dart';
@@ -586,6 +587,7 @@ class GameBackdrop extends StatelessWidget {
             palette: skin.chrome == want ? skin.palette : null,
             tokens: theme.extension<TokenSkin>() ?? TokenSkin.standard,
             dice: theme.extension<DiceSkin>() ?? DiceSkin.standard,
+            look: theme.extension<BoardLook>() ?? BoardLook.classic,
             backdrop: backdrop);
     return Stack(
       fit: StackFit.expand,

@@ -2458,3 +2458,54 @@ Roadmap entry as it stood when the work started (verbatim):
   capture ~3 in 8, hard avoids reach / escapes / hunts, the game uses the
   seat's level, die + both screens ignore a tap on a bot's turn, the setup
   switch (shown, hidden, sets the players, absent on S&L).
+
+### Chunk: F21 + F22 Themed boards — pieces, surfaces, small effects ✅ done + tested (2026-12-17)
+- **User decisions:** F21 "keep all designs" (every mocked pair goes in). F22:
+  the animation belongs to the theme, for both games, with no setting and no
+  preview; small (mostly inside the square) and at low opacity; ladders get
+  one too; anything that could slow the game waits for later. A first demo
+  with big effects, POW lettering and a moving sea was turned down.
+- **Carried by the theme:** `BoardSkin.surface` + `playerFillOpacity`, and
+  `BoardLook` (`lib/cosmetics/board_look.dart`, `context.boardLook`: pairs +
+  effects) from `BoardThemeItem.look` through `SettingsController.boardLook`
+  and `AppTheme.build(look:)`. `SkinChrome` and `GameBackdrop` rebuild the
+  theme, so both pass it on (a test holds that).
+- **Pieces (F21):** `SnakeStyle` / `LadderStyle`
+  (`lib/cosmetics/{snake,ladder}_styles.dart`), drawn in cells. Snake +
+  ladder: Classic Storybook + Timber, Diamondback + Painted, Coral bands +
+  Brass; Wood Carved + Planks, Toy blocks + Dowels, Vine + Branches; Neon
+  Glass tube + Neon tubes, LED chain + LED strips, Plasma + Lift beam; Candy
+  Striped + Candy cane, Gummy + Wafer, Gumballs + Liquorice; Ocean Reef eel +
+  Ship rope, Sea serpent + Coral, Tentacle + Pearls. `BoardLook.pairFor`
+  picks from the layout's own numbers, so a resumed match and the other
+  phones in an online one agree without storing anything. `SnakeSpine` is the
+  centreline for the body AND the swallow's lump: change them together. Stay
+  inside `BoardLayout.random`'s footprint (snake 0.46, ladder 0.20 cells).
+- **Surfaces (F22):** `BoardSurface` (`lib/theme/board_surface.dart`): card,
+  cardNight (new, for Classic Night), planks, circuit, icing, sea. The frame
+  is drawn OUTSIDE the board's square, in the page margin (at most 8 px), so
+  squares, tokens and tap areas keep their size. Ludo's track is painted cell
+  by cell now, and the lane's 6th cell isn't painted, because everything is a
+  little see-through. Keep the Ludo yards near solid (`playerFillOpacity`):
+  the sea turned red mauve and yellow olive at 0.8, so Ocean is 0.88 with its
+  light net drawn over the fills (`paintOver`).
+- **`StillPaint`** (`lib/widgets/still_paint.dart`): paints a detailed picture
+  once into an image. A `RepaintBoundary` alone saves the recording, not the
+  drawing. It paints directly until the image is ready, so no empty frame.
+- **Effects:** `MoveEffects` (`lib/cosmetics/move_effects.dart`) played by the
+  board's one `MoveFx` ticker (idle between effects), in two `MoveFxLayer`s,
+  under and over the tokens. Unit 0.42 of a square, opacity 0.55 (water 0.75,
+  climb 0.7) baked into the colours, no `saveLayer`. Stars / crack + chips /
+  spark / splat + sprinkles / splash; up a ladder: gold stars / leaves / lit
+  rungs / sugar / bubbles. They replaced Ludo's grey puff, S&L's ghost trail
+  and the zip's landing ring.
+- **Timing is unchanged** (capture 720 ms, climb 710 ms, swallow 1150 ms).
+  `KnockMotion`: Ocean's captured token sinks and surfaces at home, Neon's
+  fades out and back in, the rest fly as in F14, all inside the 720 ms. With
+  "Remove animations" or a zero delay (online catch-up) nothing plays.
+- **Gotcha:** `MoveFx` is created in `initState`: a lazy one could first be
+  made in `dispose`. `LudoBoard` only plays a knock-out while
+  `game.isAnimating` (a render or test must set it).
+- **Tests:** `test/board_looks_test.dart` (15).
+- **Not phone-checked.** Left out on purpose: the moving sea, fish and circuit
+  lights (see the phone pass in the Roadmap).
