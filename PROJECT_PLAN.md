@@ -213,7 +213,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F5 or F6** (F20 done 2026-12-18; F11 needs the user's answers
+**NEXT UP: F5** (F6 done 2026-12-18; F11 needs the user's answers
 first). The phone pass runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
@@ -273,10 +273,17 @@ first). The phone pass runs alongside.
 - [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
       they're ever wanted.
-- [ ] **F6 — Landscape layout** (board beside the controls), and optionally the
-      compact player-status row that was deferred in the top-ad-slot chunk.
-      Ludo's controls are now the four corner cards (F12): in landscape they
-      could stack two per side of the board.
+- [x] **F6 — Landscape layout.** DONE 2026-12-18 (458 tests, analyze
+      clean). User's pick A2 from mockups: on a screen at least 1.2× as wide
+      as tall, the board sits in the middle at full height with two player
+      cards stacked each side against it, beside their yards; the cards are
+      the compact card drawn at 85% (58 × 187; "the name cards are too big"
+      at full size). The ad moves into the header strip as a fixed 320×50
+      banner while the board is in play. Status bar kept. Portrait and
+      near-square screens keep the column. The compact player-status row
+      (option C) was not picked. Details: "Chunk: F6" in `PLAN_ARCHIVE.md`.
+      NOT yet checked on a phone: turn the phone mid-match (both games), and
+      check a real 320×50 banner fills the strip.
 - [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
       AdMob rewarded unit): "watch to unlock this item", "watch to double this
       match's coins", "watch for a free daily coin bonus", with a daily cap.
@@ -815,12 +822,11 @@ before release.
       a corner card beside their house, and the active card widens, holds the
       die and shows a status line ("Your roll", "Thinking…"), so the turn
       reads without colour. S&L already shows the turn as text ("X's turn").
-- [~] Responsiveness: verified no overflow on both game screens across
+- [x] Responsiveness: verified no overflow on both game screens across
       320x568 / 360x640 / 390x844 / 720x360 (landscape) / 768x1024 (tablet) —
       the `Expanded`-based layouts flex fine. Phone portrait looks good.
-      REMAINING: landscape reuses the portrait column so the board is small with
-      wide side margins; a landscape-specific layout (board beside controls)
-      is a future enhancement, not a blocker.
+      Landscape has its own layout since F6 (board in the middle, cards
+      either side, ad in the header strip).
 - [x] Persistence (see chunk below) — DONE: single-slot save/resume via
       `shared_preferences`, Resume card on home. Device-verified in R2.
 - [x] App identity: splash DONE (Phase 6). Launcher icon DONE — plugin-free
@@ -973,6 +979,11 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   `screenshots/mockups/boards/<theme>.{mp4,gif,png}` + `all_themes.mp4`.
   The candidate pieces, all picked: `flutter test
   tool/screenshots/mockup_snl_pieces_test.dart`.
+- Landscape (F6): `flutter test tool/screenshots/mockup_f6_test.dart`
+  (~5 s) renders "Now" (the real screens at 800×360) beside layouts A, B
+  and C built from the real board, cards, header, die and ad slot, to
+  `screenshots/mockups/f6/{ludo,snakes}_{light,dark}.png`, plus A's card
+  sizes to `a_sizes_{ludo,snakes}_{light,dark}.png`.
 - Not a render, but the same idea: `flutter test tool/sim/bot_levels_test.dart`
   (~20 s) plays 400 matches per pair of bot levels on the real engine and
   prints who won. Run it after changing `chooseLudoToken`.

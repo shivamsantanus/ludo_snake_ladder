@@ -21,13 +21,21 @@ class AdBannerSlot extends StatelessWidget {
   /// A loaded ad view to show in place of the placeholder. Null → placeholder.
   final Widget? child;
 
-  const AdBannerSlot({super.key, this.height = 90, this.child});
+  /// Room around the slot. Landscape's header strip (F6) uses a tighter one.
+  final EdgeInsets padding;
+
+  const AdBannerSlot({
+    super.key,
+    this.height = 90,
+    this.child,
+    this.padding = const EdgeInsets.fromLTRB(12, 8, 12, 4),
+  });
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: padding,
       child: SizedBox(
         height: height,
         width: double.infinity,

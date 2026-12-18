@@ -13,6 +13,9 @@ import '../theme/app_theme.dart';
 class GameHeader extends StatelessWidget {
   static const double height = 44;
 
+  /// With a [middle] (landscape's ad, F6): the banner's 50 plus its padding.
+  static const double stripHeight = 58;
+
   final String title;
 
   /// Opens the game's How to play page.
@@ -22,19 +25,37 @@ class GameHeader extends StatelessWidget {
   /// other seats keep playing, and once the match is over.
   final VoidCallback? onPause;
 
+  /// Landscape (F6): what sits between the title and the icons, the ad. The
+  /// title then moves left, beside the back button.
+  final Widget? middle;
+
   const GameHeader({
     super.key,
     required this.title,
     required this.onHelp,
     this.onPause,
+    this.middle,
   });
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final settings = SettingsScope.of(context);
+    final titleText = Text(
+      title,
+      textAlign: middle == null ? TextAlign.center : TextAlign.start,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: AppTextStyles.fontFamily,
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: palette.ink,
+        letterSpacing: 0.3,
+      ),
+    );
     return SizedBox(
-      height: height,
+      height: middle == null ? height : stripHeight,
       child: Row(
         children: [
           IconButton(
@@ -44,21 +65,14 @@ class GameHeader extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             icon: Icon(Icons.arrow_back_rounded, color: palette.ink, size: 22),
           ),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: palette.ink,
-                letterSpacing: 0.3,
-              ),
+          if (middle case final middle?) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: titleText,
             ),
-          ),
+            Expanded(child: Center(child: middle)),
+          ] else
+            Expanded(child: titleText),
           if (onPause != null)
             IconButton(
               key: const ValueKey('game-header-pause'),

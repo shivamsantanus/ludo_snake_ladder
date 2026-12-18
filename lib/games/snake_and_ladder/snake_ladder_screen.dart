@@ -24,6 +24,7 @@ import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
 import '../../widgets/exit_game_dialog.dart';
+import '../../widgets/flanked_board.dart';
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
@@ -418,12 +419,18 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
             children: [
               // Rebuilt with the game: no pause button on the results.
               ListenableBuilder(
-                listenable: game,
+                listenable:
+                    Listenable.merge([game, if (_sync case final s?) s]),
                 builder: (context, _) => GameHeader(
                   title: 'Snakes & Ladders',
                   onHelp: _openHelp,
                   onPause: _sync == null && game.winnerId == null
                       ? _pause
+                      : null,
+                  // Landscape (F6): the ad moves up into the header strip,
+                  // while the board is in play.
+                  middle: useFlankedLayout(context) && _inPlay
+                      ? const BannerAdSlot.strip()
                       : null,
                 ),
               ),
@@ -433,6 +440,14 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         ),
       ),
     );
+  }
+
+  /// The board is showing: not the results, nor a closed / left room.
+  bool get _inPlay {
+    if (game.winnerId != null) return false;
+    final sync = _sync;
+    return sync == null ||
+        !(sync.removed || sync.roomClosed || sync.hostLeft);
   }
 
   Widget _buildBody() {
@@ -570,6 +585,70 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       return player.id == current.id || other == null ? 3 : 2;
     }
 
+    DiceWidget makeDie(double cardH) => DiceWidget(
+          key: _diceKey,
+          value: game.lastRoll,
+          accent: current.color,
+          onRoll: _rollHandler,
+          // Nobody rolls for a bot (F4): its die rolls itself.
+          tapEnabled: !current.isBot,
+          rollSignal: sync?.rollSignal,
+          // A bot rolls itself after a short beat; a human keeps the
+          // longer inactivity anti-stall timeout.
+          autoRollHeld: () => _onHold,
+          autoRollAfter: _onHold
+              ? null
+              : current.isBot
+                  ? _botRollDelay
+                  : _humanAutoRollDelay,
+          size: LudoPlayerCard.dieSizeFor(cardH),
+          rollStyle: DiceRollStyle.toss,
+          showTimerRing: false,
+          showHint: false,
+          countdown: _rollCountdown,
+          celebrateSix: true,
+          celebrateFace: _extraRollFace,
+          onSettled: _onDieSettled,
+        );
+    final board = SnakeLadderBoardView(
+      positions: game.positions,
+      // A seat that left (F15) has no piece on the board.
+      players: [
+        for (final p in widget.players)
+          if (!game.hasLeft(p.id)) p
+      ],
+      snakes: game.snakes,
+      ladders: game.ladders,
+      movingId: game.movingId,
+      stepDuration: game.stepDelay,
+      ladderDuration: game.ladderClimb,
+      snakeDuration: game.snakeSlide,
+    );
+
+    // Landscape (F6): board in the middle, two small cards a side; the ad
+    // is in the header strip.
+    if (useFlankedLayout(context)) {
+      const cardH = FlankedBoard.cardHeight;
+      final die = makeDie(cardH);
+      return Column(
+        children: [
+          if (sync != null)
+            OnlineStatusBar(text: sync.statusText, error: sync.error),
+          Expanded(
+            // Rebuilt through the die's handoff (pop out, pop in).
+            child: AnimatedBuilder(
+              animation: _handoff,
+              builder: (context, _) => FlankedBoard(
+                board: board,
+                cardAt: (corner) => card(_seatAt(corner), cardH, die,
+                    dieOnRight: corner.x < 0),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       children: [
         const BannerAdSlot(),
@@ -605,31 +684,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
               // Card rows match the board on a phone, but never get so
               // narrow that a card can't fit its avatar, name and die.
               final rows = math.min(width, math.max(side, 340.0));
-              final die = DiceWidget(
-                key: _diceKey,
-                value: game.lastRoll,
-                accent: current.color,
-                onRoll: _rollHandler,
-                // Nobody rolls for a bot (F4): its die rolls itself.
-                tapEnabled: !current.isBot,
-                rollSignal: sync?.rollSignal,
-                // A bot rolls itself after a short beat; a human keeps the
-                // longer inactivity anti-stall timeout.
-                autoRollHeld: () => _onHold,
-                autoRollAfter: _onHold
-                    ? null
-                    : current.isBot
-                        ? _botRollDelay
-                        : _humanAutoRollDelay,
-                size: LudoPlayerCard.dieSizeFor(cardH),
-                rollStyle: DiceRollStyle.toss,
-                showTimerRing: false,
-                showHint: false,
-                countdown: _rollCountdown,
-                celebrateSix: true,
-                celebrateFace: _extraRollFace,
-                onSettled: _onDieSettled,
-              );
+              final die = makeDie(cardH);
               Widget cardRow(Player? left, Player? right) =>
                   // Rebuilt through the die's handoff (pop out, pop in).
                   AnimatedBuilder(
@@ -655,21 +710,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                         const SizedBox(height: gap),
                         SizedBox.square(
                           dimension: math.min(side, rows),
-                          child: SnakeLadderBoardView(
-                            positions: game.positions,
-                            // A seat that left (F15) has no piece on the
-                            // board.
-                            players: [
-                              for (final p in widget.players)
-                                if (!game.hasLeft(p.id)) p
-                            ],
-                            snakes: game.snakes,
-                            ladders: game.ladders,
-                            movingId: game.movingId,
-                            stepDuration: game.stepDelay,
-                            ladderDuration: game.ladderClimb,
-                            snakeDuration: game.snakeSlide,
-                          ),
+                          child: board,
                         ),
                         const SizedBox(height: gap),
                         cardRow(_seatAt(Alignment.bottomLeft),

@@ -23,7 +23,19 @@ class BannerAdSlot extends StatefulWidget {
   /// Reserved height for the slot, forwarded to [AdBannerSlot].
   final double height;
 
-  const BannerAdSlot({super.key, this.height = 90});
+  /// A fixed 320×50 banner for landscape's header strip (F6), in place of
+  /// one sized to the screen's width.
+  final bool strip;
+
+  const BannerAdSlot({super.key, this.height = 90}) : strip = false;
+
+  /// The header strip's banner: 320×50 in a slot [stripWidth] wide.
+  const BannerAdSlot.strip({super.key})
+      : height = 50,
+        strip = true;
+
+  /// The strip slot's width: the banner plus its side padding.
+  static const double stripWidth = 320 + 2 * 12;
 
   @override
   State<BannerAdSlot> createState() => _BannerAdSlotState();
@@ -71,10 +83,12 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
     }
 
     final width = MediaQuery.of(context).size.width.truncate();
-    final size = await AdSize.getLargeAnchoredAdaptiveBannerAdSizeWithOrientation(
-      Orientation.portrait,
-      width,
-    );
+    final size = widget.strip
+        ? AdSize.banner
+        : await AdSize.getLargeAnchoredAdaptiveBannerAdSizeWithOrientation(
+            Orientation.portrait,
+            width,
+          );
     // Null → no adaptive size for this width; leave the placeholder in place.
     if (size == null || !mounted) return;
 
@@ -124,8 +138,11 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
   @override
   Widget build(BuildContext context) {
     final ad = _ad;
-    return AdBannerSlot(
+    final slot = AdBannerSlot(
       height: widget.height,
+      padding: widget.strip
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 4)
+          : const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: (_loaded && ad != null)
           ? SizedBox(
               width: ad.size.width.toDouble(),
@@ -134,5 +151,7 @@ class _BannerAdSlotState extends State<BannerAdSlot> {
             )
           : null,
     );
+    // The strip's banner is 320 wide whatever room the header leaves it.
+    return widget.strip ? SizedBox(width: BannerAdSlot.stripWidth, child: slot) : slot;
   }
 }

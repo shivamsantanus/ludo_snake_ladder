@@ -2560,3 +2560,44 @@ Roadmap entry as it stood when the work started (verbatim):
   choice, move under way, winning move, back, How to play, Quit + save,
   background, online) and `test/pause_snake_test.dart` (5).
 - **Not phone-checked.**
+
+### Chunk: F6 Landscape layout ✅ done + tested (2026-12-18)
+- **Problem:** on a phone turned sideways (800×360) the portrait column left
+  the board a speck: header 44 + ad 90 + two card rows took the whole height.
+- **Mockups** (`tool/screenshots/mockup_f6_test.dart`, renders to
+  `screenshots/mockups/f6/`): A = board in the middle, two cards a side, ad in
+  the header strip; B = board left, header + ad + 2×2 cards right; C = board
+  left, compact status row per player + one big die. User picked A, then
+  said "the name cards are too big"; size variants A1 (compact card 68×220),
+  A2 (A1 at 85%, 58×187), A3 (72%). User picked **A2**. The status bar stays
+  (asked; no answer, so no change).
+- **Built:** `lib/widgets/flanked_board.dart`: `useFlankedLayout(context)`
+  (screen width ≥ 1.2 × height; an unfolded foldable near square keeps the
+  portrait column, which gives it the bigger board) and `FlankedBoard`
+  (board square at full height but never so wide a side column can't hold
+  its cards, so a tablet on its side shrinks it; cards in a `FittedBox`:
+  laid out at `LudoPlayerCard.minHeight` × 220, drawn at 0.85, aligned
+  against the board, top card level with the board's top edge, bottom with
+  its bottom). Hit testing goes through the `FittedBox` transform, so the die
+  and timers work unchanged; the die keeps its `GlobalKey`, so a rotation
+  mid-turn keeps its state.
+- **Ad:** `BannerAdSlot.strip()` asks for a fixed `AdSize.banner` (320×50) in
+  a 344-wide slot (`stripWidth`) with tighter padding (`AdBannerSlot.padding`
+  is new). `GameHeader.middle` puts it between the title (moved left, max 180
+  wide, ellipsis) and the icons; the strip is `GameHeader.stripHeight` (58).
+  Only while the board is in play (`_inPlay`: not results, not a closed or
+  left room), so the results keep the plain 44 header and no ad, as in
+  portrait. The header now also listens to the online sync for that.
+- **Screens:** `ludo_screen.dart` and `snake_ladder_screen.dart` build the
+  die (`makeDie`) and the board once, then either the landscape branch
+  (no body ad, status bar if online, `FlankedBoard` under an
+  `AnimatedBuilder` on `_handoff`) or the old portrait column.
+- **Test surface:** the default 800×600 test window now counts as landscape,
+  so most existing screen tests run the flanked layout; all passed
+  unchanged. Portrait-specific tests already set a phone size.
+- **Tests:** `test/landscape_layout_test.dart` (9: both games' layout
+  geometry at 800×360, die taps through the scaled card, portrait keeps the
+  column, near-square stays portrait, tablet on its side keeps cards off the
+  board, landscape results have no ad).
+- **Not phone-checked.** Rotate mid-match in both games; check a live
+  320×50 banner in the strip.
