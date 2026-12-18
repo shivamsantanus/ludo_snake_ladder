@@ -2509,3 +2509,54 @@ Roadmap entry as it stood when the work started (verbatim):
 - **Tests:** `test/board_looks_test.dart` (15).
 - **Not phone-checked.** Left out on purpose: the moving sea, fish and circuit
   lights (see the phone pass in the Roadmap).
+
+### Chunk: F20 Pause button for offline games ✅ done + tested (2026-12-18)
+- **Asked 2026-12-16.** Mockups (`tool/screenshots/mockup_f20_test.dart`,
+  over the real game screens): A centred card, B full-screen cover, C bottom
+  sheet. User picked **A**, said the music keeps playing, and asked for an
+  animation on the pause screen ("snake peeking from the corner, blinking
+  eyes, or running from one corner to another"). Three demos (1 Peek,
+  2 Slither, 3 Round the card); the user kept **all three, dealt at random**,
+  and asked for the snake's **colour to change from time to time**.
+- **Not answered, Claude's defaults:** a local match pauses itself when the
+  app goes to the background; no Restart button.
+- **Header:** `GameHeader.onPause` (null → no button): online, and on the
+  results (each screen wraps the header in a `ListenableBuilder` on the game).
+- **Card:** `lib/widgets/pause_card.dart`. `pauseRoute` is a `RawDialogRoute`
+  that keeps the screen's theme (`InheritedTheme.capture`, as the settings
+  popover). A tap outside does nothing; system back = Resume; pops `true` for
+  Quit. Its turn line listens to the game, since a move under way can end the
+  turn after the pause began. Keys `pause-card`, `pause-resume`, `pause-help`,
+  `pause-quit`, `game-header-pause`.
+- **Hold:** `_pause` in `ludo_screen.dart` / `snake_ladder_screen.dart` sets
+  the existing `_onHold` (no auto-roll; Ludo also `autoMovePaused`). A move
+  under way finishes, then everything waits; timers restart from full. How to
+  play from the card leaves the hold alone (`_openHelp` skips when already on
+  hold). Quit pops the screen while still on hold; the resume slot already
+  has the last settled turn.
+- **Winning move while paused:** `_onGameChanged` calls `_closePause`
+  (`navigator.removeRoute`, which completes the push with null) before the
+  interstitial, so the results show with no card over them.
+- **Background:** `didChangeAppLifecycleState` paused/hidden → `_pause()`
+  (local only; does nothing if already on hold). GOTCHA: back from the
+  background, the die's countdown controller sees all the time away in the
+  first frame and completed BEFORE the held screen was rebuilt, so it rolled.
+  `DiceWidget.autoRollHeld` (asked when the countdown ends) stops it. The
+  background test fails without it.
+- **Snake:** `lib/widgets/pause_snake.dart`. `PauseSnake { peek, slither,
+  round }`, `PauseSnake.deal()` never repeats the last one. `PauseSnakeBehind`
+  puts a `RepaintBoundary`ed `CustomPaint` behind the card (the scroll view
+  around it has `clipBehavior: Clip.none`), drawing outside its bounds; a
+  `Ticker` drives it (muted under How to play). Colours: the board skin's
+  `snlSnakes`, shuffled; peek / slither take the next one each time they come
+  out, round fades (HSV, not through grey) once per 10 s lap. "Remove
+  animations" → one still pose (`stillAt`). Kept off the ad: the peek rises
+  70 px, and the slither's high end is 60 px above the card. On a short phone
+  the card itself reaches the ad (as every dialog does).
+- **Seen, not fixed (older than F20):** leaving while a token is mid-move
+  disposes the engine under its own `await`, which logs a "used after being
+  disposed" error. Nothing shows on screen.
+- **Tests:** `test/pause_test.dart` (16: both games, human + bot, token
+  choice, move under way, winning move, back, How to play, Quit + save,
+  background, online) and `test/pause_snake_test.dart` (5).
+- **Not phone-checked.**

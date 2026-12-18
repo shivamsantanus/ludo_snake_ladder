@@ -27,6 +27,7 @@ import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
+import '../../widgets/pause_card.dart';
 import '../ludo/ludo_player_card.dart';
 import 'snake_ladder_board.dart';
 import 'snake_ladder_board_view.dart';
@@ -186,6 +187,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     _watchHandoff();
     _persist();
     if (game.winnerId != null) {
+      _closePause();
       if (!_matchEndAdShown) {
         _matchEndAdShown = true;
         AdsService.instance.maybeShowInterstitial();
@@ -260,6 +262,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         state == AppLifecycleState.hidden) {
       _persist();
       _sync?.setForeground(false); // online: let the host cover our turns
+      _pause(); // local: nobody's turn is played while they're away (F20)
     } else if (state == AppLifecycleState.resumed) {
       _sync?.setForeground(true);
     }
@@ -299,7 +302,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     // A local match holds still while the player decides (no auto-roll or bot
     // roll behind the dialog). Online keeps running for the other seats.
     final hold = _sync == null;
-    if (hold) setState(() => _onHold = true);
+    if (hold) _setOnHold(true);
     try {
       return await confirmExitGame(
         context,
@@ -307,28 +310,70 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         resumable: hold,
       );
     } finally {
-      if (hold && mounted) setState(() => _onHold = false);
+      if (hold && mounted) _setOnHold(false);
     }
   }
 
-  /// True while the "Leave the game?" dialog (or How to play) has a local
-  /// match on hold.
+  /// True while the pause card, the "Leave the game?" dialog or How to play
+  /// has a local match on hold.
   bool _onHold = false;
 
   /// Opens How to play, holding a local match meanwhile (no auto-roll or bot
   /// roll behind it). Online keeps running for the other seats.
   Future<void> _openHelp() async {
     final hold = _sync == null && game.winnerId == null && !_onHold;
-    if (hold) setState(() => _onHold = true);
+    if (hold) _setOnHold(true);
     try {
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) =>
             const HowToPlayScreen(gameType: GameType.snakeAndLadder),
       ));
     } finally {
-      if (hold && mounted) setState(() => _onHold = false);
+      if (hold && mounted) _setOnHold(false);
     }
   }
+
+  /// The pause card while it is open (F20).
+  Route<bool>? _pauseRoute;
+
+  /// Pauses a local match behind the pause card. A move already under way
+  /// finishes (the token completes its walk), then everything waits: no
+  /// auto-roll, no auto-pick, no bot. Timers restart from full on Resume. The
+  /// music keeps playing (user's pick).
+  Future<void> _pause() async {
+    if (_sync != null || game.winnerId != null || _onHold) return;
+    final navigator = Navigator.of(context);
+    final route = _pauseRoute = pauseRoute(
+      context,
+      game: game,
+      turn: () => (
+        name: game.turnManager.currentPlayer.name,
+        color: game.turnManager.currentPlayer.color,
+      ),
+      // The match is already on hold, so How to play leaves the hold alone
+      // and comes back to this card.
+      onHelp: _openHelp,
+    );
+    _setOnHold(true);
+    final quit = await navigator.push(route) ?? false;
+    _pauseRoute = null;
+    if (!mounted) return;
+    if (quit) {
+      navigator.pop(); // still on hold; the match stays in the resume slot
+    } else {
+      _setOnHold(false);
+    }
+  }
+
+  /// The move under way when the match was paused ended it: take the card
+  /// away so the results (and the ad after them) aren't behind it.
+  void _closePause() {
+    final route = _pauseRoute;
+    _pauseRoute = null;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
+
+  void _setOnHold(bool value) => setState(() => _onHold = value);
 
   @override
   void dispose() {
@@ -371,7 +416,17 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
         body: SafeArea(
           child: Column(
             children: [
-              GameHeader(title: 'Snakes & Ladders', onHelp: _openHelp),
+              // Rebuilt with the game: no pause button on the results.
+              ListenableBuilder(
+                listenable: game,
+                builder: (context, _) => GameHeader(
+                  title: 'Snakes & Ladders',
+                  onHelp: _openHelp,
+                  onPause: _sync == null && game.winnerId == null
+                      ? _pause
+                      : null,
+                ),
+              ),
               Expanded(child: _buildBody()),
             ],
           ),
@@ -560,6 +615,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                 rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short beat; a human keeps the
                 // longer inactivity anti-stall timeout.
+                autoRollHeld: () => _onHold,
                 autoRollAfter: _onHold
                     ? null
                     : current.isBot

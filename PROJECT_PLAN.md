@@ -213,7 +213,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F5 or F6** (F4 done 2026-12-16; F11 needs the user's answers
+**NEXT UP: F5 or F6** (F20 done 2026-12-18; F11 needs the user's answers
 first). The phone pass runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
@@ -251,6 +251,16 @@ first). The phone pass runs alongside.
       the card's "Thinking…" line (F12/F19). Online bots stay normal (no
       level in the room). Details: "Chunk: F4" in `PLAN_ARCHIVE.md`. NOT
       yet checked on a phone: play a match against each level.
+- [x] **F20 — Pause button for offline games.** DONE 2026-12-18 (449
+      tests, analyze clean). A pause icon in the game header (local matches
+      only) opens a centred card (user's pick A): Resume, How to play, Quit
+      to home (the save is kept). The match holds still meanwhile; a local
+      match also pauses itself when the app goes to the background. Music
+      keeps playing. A snake keeps the card company, one of three picked at
+      random each pause (user: "keep all three, random"): Peek, Slither or
+      Round the card, in the theme's snake colours, changing colour as it
+      goes. Details: "Chunk: F20" in `PLAN_ARCHIVE.md`. NOT yet checked on a
+      phone.
 - [x] **F21 + F22 — Each theme gets its own snakes, ladders, board surface and
       small move effects.** Requested 2026-12-16, DONE 2026-12-17 (444 tests,
       analyze clean). Three snake + ladder pairs per theme (all the mocked
@@ -386,7 +396,7 @@ first). The phone pass runs alongside.
       backdrop (Doodles for now, one constant:
       `CosmeticCatalog.defaultBackdropId`). NOT yet checked on a phone (in
       the phone pass below).
-- [ ] **Phone pass over F1/F2/F3/F4/F10/F12/F13/F14/F15/F16/F17/F18/F21/F22** (next device build): look
+- [ ] **Phone pass over F1/F2/F3/F4/F10/F12/F13/F14/F15/F16/F17/F18/F20/F21/F22** (next device build): look
       at each theme in a real game, play a turn per theme, and judge the F14
       motion's speed (130 ms a cell may feel fast or slow on a real screen;
       every timing is one constant in `ludo_game.dart` / `ludo_screen.dart`).
@@ -407,6 +417,8 @@ first). The phone pass runs alongside.
       the Redmi? Are the volume levels right (effects 100%, music 50%)? The
       user may want to swap the synth clips or music for recorded ones (same
       file names in `assets/audio/`).
+      F20: pause in both games, and leave the app mid-turn: is it paused on
+      return, with no roll gone? Do the snakes look right and run smoothly?
       F4: a Ludo match against each bot level. Does Easy feel beatable
       and Hard feel sharper, without either looking broken?
       F21/F22: both games in all five themes plus Classic Night. Are the
@@ -524,7 +536,10 @@ before re-deriving how something works.
   device only) and the board's turn (own player bottom-left). `LudoBoard`
   and `LudoScreen` take everything visual from it; keys stay seat names
   (`ludo-card-red`, `red-0`).
-- **Tests:** 444 passing, analyze clean (as of 2026-12-17, after F21 + F22).
+- **Pause (F20):** local matches only. `pause_card.dart` (route + card),
+  `pause_snake.dart` (the snake behind it), `_pause` in each game screen on
+  the same `_onHold` as "Leave the game?" and How to play.
+- **Tests:** 449 passing, analyze clean (as of 2026-12-18, after F20).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -944,6 +959,13 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
 - Bot level picker (F4): `flutter test tool/screenshots/mockup_f4_test.dart`
   renders the three placements on a stand-in setup screen to
   `screenshots/mockups/f4/{light,dark}.png`.
+- Pause button + paused view (F20): `flutter test
+  tool/screenshots/mockup_f20_test.dart` draws the options over the real game
+  screens to `screenshots/mockups/f20/{ludo,snakes}_{light,dark}.png`.
+  The pause snakes as built (the real `PauseSnakePainter`, two laps):
+  `flutter test tool/screenshots/mockup_f20_snake_test.dart` (~3 min), then
+  `sh tool/screenshots/make_f20_demos.sh` → `demo_{snakes_light,ludo_dark}`
+  `.{mp4,gif}` in the same folder.
 - Themed boards (F21, F22): `flutter test
   tool/screenshots/board_looks_test.dart` (3-8 min) then
   `sh tool/screenshots/make_boards_demos.sh` plays a capture, a bite and a

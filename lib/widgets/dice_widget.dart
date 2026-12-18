@@ -83,6 +83,12 @@ class DiceWidget extends StatefulWidget {
   /// rolls itself after [autoRollAfter], but nobody can roll for the bot.
   final bool tapEnabled;
 
+  /// Asked when the [autoRollAfter] countdown runs out: true drops that roll.
+  /// Coming back from the background, the countdown sees all the time away at
+  /// once and can run out BEFORE the frame that passes a null [autoRollAfter]
+  /// (a match that paused itself, F20) has been built.
+  final bool Function()? autoRollHeld;
+
   const DiceWidget({
     super.key,
     required this.value,
@@ -99,6 +105,7 @@ class DiceWidget extends StatefulWidget {
     this.celebrateFace = 6,
     this.onSettled,
     this.tapEnabled = true,
+    this.autoRollHeld,
   });
 
   @override
@@ -185,7 +192,11 @@ class _DiceWidgetState extends State<DiceWidget> with TickerProviderStateMixin {
       ..addListener(_reportCountdown)
       ..addStatusListener((status) {
         // Countdown elapsed with no tap → roll for the player.
-        if (status == AnimationStatus.completed && mounted) _handleRoll();
+        if (status == AnimationStatus.completed &&
+            mounted &&
+            !(widget.autoRollHeld?.call() ?? false)) {
+          _handleRoll();
+        }
       });
     _idle = AnimationController(
       vsync: this,

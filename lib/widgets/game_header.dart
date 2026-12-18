@@ -4,7 +4,8 @@ import '../core/settings_controller.dart';
 import '../theme/app_theme.dart';
 
 /// The game screens' slim title row (F17), in place of a Material app bar so
-/// the backdrop runs behind it: back · title · How to play · settings gear.
+/// the backdrop runs behind it: back · title · pause (local matches only) ·
+/// How to play · settings gear.
 ///
 /// Back goes through the route's `PopScope` (so "Leave the game?" still
 /// guards a match in progress). The gear opens [GameSettingsPopover]; it is
@@ -17,7 +18,16 @@ class GameHeader extends StatelessWidget {
   /// Opens the game's How to play page.
   final VoidCallback onHelp;
 
-  const GameHeader({super.key, required this.title, required this.onHelp});
+  /// Pauses the match (F20). Null leaves the button out: online, where the
+  /// other seats keep playing, and once the match is over.
+  final VoidCallback? onPause;
+
+  const GameHeader({
+    super.key,
+    required this.title,
+    required this.onHelp,
+    this.onPause,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +59,15 @@ class GameHeader extends StatelessWidget {
               ),
             ),
           ),
+          if (onPause != null)
+            IconButton(
+              key: const ValueKey('game-header-pause'),
+              tooltip: 'Pause',
+              onPressed: onPause,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.pause_rounded,
+                  color: palette.inkSoft, size: 23),
+            ),
           IconButton(
             key: const ValueKey('game-header-help'),
             tooltip: 'How to play',

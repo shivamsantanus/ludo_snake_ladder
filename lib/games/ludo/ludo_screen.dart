@@ -27,6 +27,7 @@ import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
 import '../../widgets/online_status_bar.dart';
+import '../../widgets/pause_card.dart';
 import 'ludo_board.dart';
 import 'ludo_game.dart';
 import 'ludo_match_engine.dart';
@@ -60,7 +61,7 @@ const Duration _botRollDelay = Duration(milliseconds: 900);
 /// edge.
 ///
 /// F17: the equipped backdrop runs behind the whole screen, under a slim
-/// header (back · Ludo · How to play · settings gear). On a tall phone the
+/// header (back · Ludo · pause · How to play · settings gear). On a tall phone the
 /// cards grow (68 → 96) into the room the width-bound board leaves, showing
 /// token slots and captures; the cards and board together are centred in
 /// what is left under the ad (F18).
@@ -207,6 +208,7 @@ class _LudoScreenState extends State<LudoScreen>
     _syncPickTimer();
     _persist();
     if (game.winnerId != null) {
+      _closePause();
       if (!_matchEndAdShown) {
         _matchEndAdShown = true;
         AdsService.instance.maybeShowInterstitial();
@@ -271,6 +273,7 @@ class _LudoScreenState extends State<LudoScreen>
         state == AppLifecycleState.hidden) {
       _persist();
       _sync?.setForeground(false); // online: let the host cover our turns
+      _pause(); // local: nobody's turn is played while they're away (F20)
     } else if (state == AppLifecycleState.resumed) {
       _sync?.setForeground(true);
     }
@@ -315,8 +318,8 @@ class _LudoScreenState extends State<LudoScreen>
     }
   }
 
-  /// True while the "Leave the game?" dialog (or How to play) has a local
-  /// match on hold.
+  /// True while the pause card, the "Leave the game?" dialog or How to play
+  /// has a local match on hold.
   bool _onHold = false;
 
   /// Opens How to play. A local match holds still meanwhile, as it does
@@ -332,6 +335,46 @@ class _LudoScreenState extends State<LudoScreen>
     } finally {
       if (hold && mounted) _setOnHold(false);
     }
+  }
+
+  /// The pause card while it is open (F20).
+  Route<bool>? _pauseRoute;
+
+  /// Pauses a local match behind the pause card. A move already under way
+  /// finishes (the token completes its walk), then everything waits: no
+  /// auto-roll, no auto-pick, no bot. Timers restart from full on Resume. The
+  /// music keeps playing (user's pick).
+  Future<void> _pause() async {
+    if (_sync != null || game.winnerId != null || _onHold) return;
+    final navigator = Navigator.of(context);
+    final route = _pauseRoute = pauseRoute(
+      context,
+      game: game,
+      turn: () => (
+        name: game.currentPlayer.name,
+        color: _view.colorOf(game.currentColor),
+      ),
+      // The match is already on hold, so How to play leaves the hold alone
+      // and comes back to this card.
+      onHelp: _openHelp,
+    );
+    _setOnHold(true);
+    final quit = await navigator.push(route) ?? false;
+    _pauseRoute = null;
+    if (!mounted) return;
+    if (quit) {
+      navigator.pop(); // still on hold; the match stays in the resume slot
+    } else {
+      _setOnHold(false);
+    }
+  }
+
+  /// The move under way when the match was paused ended it: take the card
+  /// away so the results (and the ad after them) aren't behind it.
+  void _closePause() {
+    final route = _pauseRoute;
+    _pauseRoute = null;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
   }
 
   void _setOnHold(bool value) {
@@ -438,7 +481,17 @@ class _LudoScreenState extends State<LudoScreen>
         body: SafeArea(
           child: Column(
             children: [
-              GameHeader(title: 'Ludo', onHelp: _openHelp),
+              // Rebuilt with the game: no pause button on the results.
+              ListenableBuilder(
+                listenable: game,
+                builder: (context, _) => GameHeader(
+                  title: 'Ludo',
+                  onHelp: _openHelp,
+                  onPause: _sync == null && game.winnerId == null
+                      ? _pause
+                      : null,
+                ),
+              ),
               Expanded(child: _buildBody()),
             ],
           ),
@@ -610,6 +663,7 @@ class _LudoScreenState extends State<LudoScreen>
                 rollSignal: sync?.rollSignal,
                 // A bot rolls itself after a short "thinking" beat; a human
                 // keeps the longer inactivity anti-stall timeout.
+                autoRollHeld: () => _onHold,
                 autoRollAfter: _onHold
                     ? null
                     : current.isBot
