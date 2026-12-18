@@ -243,6 +243,105 @@ void main() {
     expect(find.text('Away · 1:45'), findsOneWidget);
   });
 
+  // F5: rematch keeps the room. A forfeit decides a 2-player match at once.
+  Future<void> hanaWins() async {
+    await _startRoom(GameStorage.ludo);
+    await backend.publishAction(
+      room.code,
+      const MatchAction(
+          seq: 0, playerId: 'p1', type: MatchActionType.forfeit, value: 0),
+    );
+  }
+
+  testWidgets("the host's result view offers a rematch in the room",
+      (tester) async {
+    await tester.runAsync(hanaWins);
+    Object? popped = 'still open';
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            popped = await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) =>
+                  LudoScreen(players: room.players, online: _as('host')),
+            ));
+          },
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(GameResultView), findsOneWidget);
+    expect(find.byKey(const ValueKey('result-rematch')), findsOneWidget);
+    expect(find.text('Everyone goes back to room ${room.code}'), findsOneWidget);
+    expect(find.text('Close room'), findsOneWidget);
+    // The host saw the result, so the room is marked finished.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    expect((await tester.runAsync(() => backend.watchRoom(room.code).first))!
+        .status, RoomStatus.finished);
+
+    await tester.tap(find.byKey(const ValueKey('result-rematch')));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(popped, OnlineMatch.rematchResult,
+        reason: 'the board goes back to the room for round 2');
+    final next = await tester.runAsync(() => backend.watchRoom(room.code).first);
+    expect(next!.round, 2);
+    expect(next.lastWinner, 'Hana');
+    expect(next.status, RoomStatus.waiting);
+  });
+
+  testWidgets("a guest's result view waits for the host's call",
+      (tester) async {
+    await tester.runAsync(() async {
+      backend = MemoryOnlineBackend(random: Random(5));
+      backend.debugSignInAs('host');
+      room = await backend.createRoom(
+          gameType: GameStorage.snakeLadder, hostName: 'Hana');
+      for (final (uid, name) in [('guest', 'Gus'), ('guest2', 'Ivy')]) {
+        backend.debugSignInAs(uid);
+        await backend.joinRoom(code: room.code, name: name);
+      }
+      backend.debugSignInAs('host');
+      room = await backend.startMatch(room.code);
+      // Ivy and then Hana drop out: Gus is the last one left.
+      for (final (seq, id) in [(0, 'p2'), (1, 'p0')]) {
+        await backend.publishAction(
+            room.code,
+            MatchAction(
+                seq: seq,
+                playerId: id,
+                type: MatchActionType.forfeit,
+                value: 0));
+      }
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: SnakeLadderScreen(players: room.players, online: _as('guest')),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(GameResultView), findsOneWidget);
+    expect(find.byKey(const ValueKey('result-rematch')), findsNothing);
+    expect(find.text('Waiting for Hana to call a rematch…'), findsOneWidget);
+    expect(find.text('Leave room'), findsOneWidget);
+
+    // The host closing the room instead: say so, no spinner.
+    backend.debugSignInAs('host');
+    await tester.runAsync(() => backend.leaveRoom(room.code));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Hana closed the room.'), findsOneWidget);
+    expect(find.text('Back to menu'), findsOneWidget);
+  });
+
   test('an online result view offers no local rematch', () {
     const view = GameResultView(
       winnerName: 'Hana',

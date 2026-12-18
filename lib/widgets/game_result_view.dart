@@ -31,10 +31,24 @@ class GameResultView extends StatefulWidget {
   final String winnerName;
   final Color accent;
   final List<ResultStanding> standings;
-  /// Null hides the Rematch button — an online match can't rematch locally
-  /// without every other device diverging (rematch-in-room is Phase E).
+
+  /// Null hides the Rematch button. Online, only the host gets one (F5): it
+  /// takes every phone back to the room for the next round.
   final VoidCallback? onRematch;
   final VoidCallback onBackToMenu;
+
+  /// A small line under the Rematch button (online: where it takes everyone).
+  final String? rematchNote;
+
+  /// Shown in place of the Rematch button with a spinner, e.g. a guest's
+  /// "Waiting for Hana to call a rematch…". Without [waitingSpinner], a plain
+  /// notice (the host closed the room).
+  final String? waitingText;
+  final bool waitingSpinner;
+
+  /// The bottom button's wording; online it leaves or closes the room.
+  final String backLabel;
+  final IconData backIcon;
 
   const GameResultView({
     super.key,
@@ -43,6 +57,11 @@ class GameResultView extends StatefulWidget {
     required this.standings,
     this.onRematch,
     required this.onBackToMenu,
+    this.rematchNote,
+    this.waitingText,
+    this.waitingSpinner = true,
+    this.backLabel = 'Back to menu',
+    this.backIcon = Icons.home_rounded,
   });
 
   @override
@@ -90,8 +109,8 @@ class _GameResultViewState extends State<GameResultView>
                           Text(
                             '${widget.winnerName} wins!',
                             textAlign: TextAlign.center,
-                            style: AppTextStyles.display
-                                .copyWith(fontSize: 32, color: context.palette.ink),
+                            style: AppTextStyles.display.copyWith(
+                                fontSize: 32, color: context.palette.ink),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -122,6 +141,7 @@ class _GameResultViewState extends State<GameResultView>
                       height: 56,
                       width: double.infinity,
                       child: ElevatedButton.icon(
+                        key: const ValueKey('result-rematch'),
                         onPressed: widget.onRematch,
                         style: ElevatedButton.styleFrom(
                             backgroundColor: widget.accent),
@@ -129,6 +149,20 @@ class _GameResultViewState extends State<GameResultView>
                         label: const Text('Rematch'),
                       ),
                     ),
+                    if (widget.rematchNote case final note?) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        note,
+                        key: const ValueKey('result-rematch-note'),
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.body.copyWith(
+                            fontSize: 12.5, color: context.palette.inkSoft),
+                      ),
+                      const SizedBox(height: 4),
+                    ] else
+                      const SizedBox(height: 10),
+                  ] else if (widget.waitingText case final waiting?) ...[
+                    _WaitingLine(text: waiting, spinner: widget.waitingSpinner),
                     const SizedBox(height: 10),
                   ],
                   SizedBox(
@@ -144,8 +178,8 @@ class _GameResultViewState extends State<GameResultView>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      icon: const Icon(Icons.home_rounded, size: 22),
-                      label: const Text('Back to menu'),
+                      icon: Icon(widget.backIcon, size: 22),
+                      label: Text(widget.backLabel),
                     ),
                   ),
                 ],
@@ -153,6 +187,54 @@ class _GameResultViewState extends State<GameResultView>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A guest's "Waiting for the host…" line where the Rematch button would be.
+class _WaitingLine extends StatelessWidget {
+  final String text;
+  final bool spinner;
+
+  const _WaitingLine({required this.text, required this.spinner});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      key: const ValueKey('result-waiting'),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: AppRadii.buttonRadius,
+        border: Border.all(color: palette.surfaceLine),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (spinner) ...[
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2.4, color: palette.inkSoft),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: palette.inkSoft),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -237,8 +319,7 @@ class _StandingsCard extends StatelessWidget {
       child: Column(
         children: [
           for (int i = 0; i < standings.length; i++) ...[
-            if (i > 0)
-              Divider(height: 1, color: context.palette.surfaceLine),
+            if (i > 0) Divider(height: 1, color: context.palette.surfaceLine),
             _StandingRow(standing: standings[i]),
           ],
         ],
@@ -299,8 +380,7 @@ class _StandingRow extends StatelessWidget {
           ),
           if (standing.isWinner) ...[
             const SizedBox(width: 8),
-            Icon(Icons.emoji_events_rounded,
-                size: 18, color: standing.color),
+            Icon(Icons.emoji_events_rounded, size: 18, color: standing.color),
           ],
         ],
       ),

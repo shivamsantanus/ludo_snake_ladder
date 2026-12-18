@@ -179,20 +179,22 @@ class FirebaseOnlineBackend implements OnlineBackend {
     String? failure;
     final TransactionResult result;
     try {
-      result = await _withTimeout(_ref(code).runTransaction((current) {
-        if (current == null) return Transaction.success(null);
-        final room = _roomFrom(current);
-        if (room == null) {
-          failure = _noSuchRoom;
-          return Transaction.abort();
-        }
-        final next = change(room);
-        if (next == null) {
-          failure = reason;
-          return Transaction.abort();
-        }
-        return Transaction.success(next.toJson());
-      }), 'a room update');
+      result = await _withTimeout(
+          _ref(code).runTransaction((current) {
+            if (current == null) return Transaction.success(null);
+            final room = _roomFrom(current);
+            if (room == null) {
+              failure = _noSuchRoom;
+              return Transaction.abort();
+            }
+            final next = change(room);
+            if (next == null) {
+              failure = reason;
+              return Transaction.abort();
+            }
+            return Transaction.success(next.toJson());
+          }),
+          'a room update');
     } on FirebaseException catch (e) {
       throw OnlineException(await _roomExists(code) ? reason : _noSuchRoom,
           detail: 'database ${e.code}: ${e.message}');
@@ -236,10 +238,12 @@ class FirebaseOnlineBackend implements OnlineBackend {
 
       final TransactionResult result;
       try {
-        result = await _withTimeout(_ref(code).runTransaction((current) {
-          if (current != null) return Transaction.abort(); // taken
-          return Transaction.success(room.toJson());
-        }), 'creating the room');
+        result = await _withTimeout(
+            _ref(code).runTransaction((current) {
+              if (current != null) return Transaction.abort(); // taken
+              return Transaction.success(room.toJson());
+            }),
+            'creating the room');
       } on FirebaseException catch (e) {
         debugPrint('createRoom failed: ${e.code} ${e.message}');
         throw OnlineException('Could not create a room. Try again.',
@@ -321,6 +325,42 @@ class FirebaseOnlineBackend implements OnlineBackend {
   }
 
   @override
+  Future<void> finishMatch(String code) async {
+    final uid = _requireUid();
+    // Best effort: if it fails, a guest leaving keeps its seat, which the
+    // host can still remove in the room before the rematch.
+    try {
+      await _mutate(code, (room) {
+        if (!room.isHost(uid) || room.status != RoomStatus.inProgress) {
+          return null;
+        }
+        return room.withStatus(RoomStatus.finished);
+      });
+    } on OnlineException catch (e) {
+      debugPrint('finishMatch: $e');
+    }
+  }
+
+  @override
+  Future<Room> rematch(String code, {String? winner}) async {
+    final uid = _requireUid();
+    // The old log goes FIRST, before the room is back to waiting, so the
+    // next round starts from an empty log. The room is finished by now (see
+    // finishMatch), and the rules accept new actions only in progress.
+    try {
+      await _withTimeout(_match(code).remove(), 'clearing the old match');
+    } on FirebaseException catch (e) {
+      throw const OnlineException("Couldn't start the rematch. Try again.")
+          .withDetail('database ${e.code}: ${e.message}');
+    }
+    return _mutate(
+      code,
+      (room) => room.isHost(uid) ? room.rematched(winner: winner) : null,
+      reason: 'Only the host can start a rematch.',
+    );
+  }
+
+  @override
   Future<void> leaveRoom(String code) async {
     final uid = currentUid;
     if (uid == null) return;
@@ -344,7 +384,8 @@ class FirebaseOnlineBackend implements OnlineBackend {
         // No host, no room — everyone else's watcher sees it disappear.
         if (room.isHost(uid)) return Transaction.success(null);
         // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
-        if (room.status != RoomStatus.waiting) return Transaction.abort();
+        // Once the match is over (finished) it's freed, as before a start.
+        if (room.status == RoomStatus.inProgress) return Transaction.abort();
         final seat = room.seatOf(uid);
         if (seat == null) return Transaction.abort();
         return Transaction.success(room.withoutSeat(seat.index).toJson());

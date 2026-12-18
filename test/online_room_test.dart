@@ -48,6 +48,45 @@ void main() {
     });
   });
 
+  // F5: rematch keeps the room.
+  group('Room rounds', () {
+    test('a room starts on round 1 and writes no round field', () {
+      final room = _room(seats: 2);
+      expect(room.round, 1);
+      expect(room.lastWinner, isNull);
+      expect(room.toJson().containsKey('round'), isFalse);
+      expect(room.toJson().containsKey('lastWinner'), isFalse);
+      // A room saved by an older build reads as round 1.
+      expect(Room.fromJson(room.toJson()).round, 1);
+    });
+
+    test('a rematch goes back to waiting on the next round, seats kept', () {
+      final played = _room(seats: 3).started(42).withStatus(RoomStatus.finished);
+      final next = played.rematched(winner: 'Host');
+      expect(next.status, RoomStatus.waiting);
+      expect(next.round, 2);
+      expect(next.lastWinner, 'Host');
+      expect(next.matchSeed, isNull, reason: 'a fresh seed on the next start');
+      expect(next.code, played.code);
+      expect(next.hostUid, played.hostUid);
+      expect(next.seats.map((s) => s.occupantUid),
+          played.seats.map((s) => s.occupantUid));
+      expect(next.rematched().round, 3);
+      expect(next.rematched().lastWinner, isNull);
+    });
+
+    test('round and last winner round-trip through JSON and edits', () {
+      final room = _room(seats: 2).rematched(winner: 'Player 2');
+      final back = Room.fromJson(room.toJson());
+      expect(back.round, 2);
+      expect(back.lastWinner, 'Player 2');
+      // Seat edits in the new round keep them.
+      final edited = back.withSeatColor(1, 0xFF000000).started(7);
+      expect(edited.round, 2);
+      expect(edited.lastWinner, 'Player 2');
+    });
+  });
+
   group('Room seating', () {
     test('joining takes the next free colour', () {
       final room = _room(seats: 3);

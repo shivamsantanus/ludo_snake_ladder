@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ludo_snake_ladder/core/game_storage.dart';
+import 'package:ludo_snake_ladder/core/online/match_action.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_screen.dart';
@@ -145,6 +146,43 @@ void main() {
     expect(screen.online, isNotNull);
     expect(screen.online!.session.isHost, isTrue);
     expect(screen.players.map((p) => p.name), ['Player 1', 'Bot 2']);
+  });
+
+  // F5: rematch keeps the room.
+  testWidgets('a rematch comes back to the same room, then a new board',
+      (tester) async {
+    await _createRoom(tester);
+    final code = _visibleCode(tester);
+    await tester.tap(find.text('Add a bot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start match'));
+    await _settleLaunch(tester);
+    expect(find.byType(LudoScreen), findsOneWidget);
+
+    // The bot drops out: Player 1 wins on the spot.
+    await backend.publishAction(
+        code,
+        const MatchAction(
+            seq: 0, playerId: 'p1', type: MatchActionType.forfeit, value: 0));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('result-rematch')));
+    await _settleLaunch(tester);
+
+    // Back in the same room, not left: round 2 banner, seats kept.
+    expect(find.byType(LudoScreen), findsNothing);
+    expect(find.byType(RoomLobbyScreen), findsOneWidget);
+    expect(_visibleCode(tester), code);
+    expect(find.text('Round 2'), findsOneWidget);
+    expect(
+        find.text('Player 1 won round 1. Change colours or bots, then start.'),
+        findsOneWidget);
+    expect(find.text('Bot 2'), findsOneWidget);
+
+    await tester.tap(find.text('Start match'));
+    await _settleLaunch(tester);
+    final screen = tester.widget<LudoScreen>(find.byType(LudoScreen));
+    expect(screen.online!.room.round, 2);
+    expect(screen.online!.room.status, RoomStatus.inProgress);
   });
 
   testWidgets('a guest is taken to the board when the host starts',

@@ -106,6 +106,10 @@ class MatchSync extends ChangeNotifier {
   /// holds seat 0).
   final String? hostUid;
 
+  /// The room's [Room.round] when this match started. A room on another
+  /// round, or back to waiting, means the host called a rematch (F5).
+  final int round;
+
   /// The host's real die. Guests never roll.
   final Dice dice;
 
@@ -140,6 +144,7 @@ class MatchSync extends ChangeNotifier {
     required this.localUid,
     required this.seatOwners,
     this.hostUid,
+    this.round = 1,
     Dice? dice,
     this.humanAutoPick = const Duration(seconds: 5),
     this.botAutoPick = const Duration(milliseconds: 700),
@@ -166,6 +171,8 @@ class MatchSync extends ChangeNotifier {
   bool _graceOver = false;
   bool _roomClosed = false;
   bool _hostLeft = false;
+  bool _rematched = false;
+  bool _finishSent = false;
 
   /// When each away seat's device went away (playerId → time), for seats
   /// still in the match. Cleared the moment it comes back.
@@ -208,6 +215,10 @@ class MatchSync extends ChangeNotifier {
   /// The host closed the room; nothing more will happen in this match.
   bool get roomClosed => _roomClosed;
 
+  /// The host called a rematch (F5): the room is on a new round, so this
+  /// board is done and the screen goes back to the room.
+  bool get rematched => _rematched;
+
   /// Guest only: the host's device was away for [forfeitAfter], so the match
   /// is over for everyone, with no winner (F15).
   bool get hostLeft => _hostLeft;
@@ -219,7 +230,7 @@ class MatchSync extends ChangeNotifier {
   /// Nothing more will happen in this match on this device without a result
   /// screen: [roomClosed], [hostLeft] or [removed]. The screen lets the
   /// player leave freely.
-  bool get endedHere => _roomClosed || _hostLeft || removed;
+  bool get endedHere => _roomClosed || _hostLeft || removed || _rematched;
 
   /// How long [playerId]'s seat has left before it is out of the match while
   /// its device is away (counts down from [forfeitAfter], stops at zero);
@@ -240,7 +251,8 @@ class MatchSync extends ChangeNotifier {
 
   bool get _settled => _pending.isEmpty && !_inFlight;
 
-  bool get _live => !isCatchingUp && !_roomClosed && !_hostLeft && !removed;
+  bool get _live =>
+      !isCatchingUp && !_roomClosed && !_hostLeft && !removed && !_rematched;
 
   /// The die may be rolled from this device right now.
   bool get canRoll => _live && _isMine && _settled && engine.canRoll;
@@ -293,6 +305,12 @@ class MatchSync extends ChangeNotifier {
     _roomSub = backend.watchRoom(code).listen((room) {
       if (room == null && !_roomClosed) {
         _roomClosed = true;
+        _cancelTimers();
+        _notify();
+      } else if (room != null &&
+          !_rematched &&
+          (room.round != round || room.status == RoomStatus.waiting)) {
+        _rematched = true;
         _cancelTimers();
         _notify();
       }
@@ -446,7 +464,17 @@ class MatchSync extends ChangeNotifier {
     }
     _syncAutoPick();
     _syncProxy();
+    _sendFinish();
     _notify();
+  }
+
+  /// Host only: once the match has a result, mark the room finished, so a
+  /// guest leaving from the result screen frees its seat (F5). Once.
+  void _sendFinish() {
+    if (_finishSent || !session.isHost || !engine.isFinished) return;
+    if (isCatchingUp || _roomClosed || _rematched) return;
+    _finishSent = true;
+    backend.finishMatch(code).catchError((Object _) {});
   }
 
   void _replayReady() {
@@ -691,7 +719,7 @@ class MatchSync extends ChangeNotifier {
   /// going away shows guests "Lost touch with the host". Back in the
   /// foreground → present again, and this device plays its own turns.
   void setForeground(bool foreground) {
-    if (_disposed || _roomClosed) return;
+    if (_disposed || _roomClosed || _rematched) return;
     backend
         .setPresence(code, localUid, online: foreground)
         .catchError((Object _) {});

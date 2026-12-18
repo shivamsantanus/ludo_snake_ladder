@@ -89,6 +89,7 @@ MatchSync syncFor(
       localUid: uid,
       seatOwners: room.seatOwners,
       hostUid: room.hostUid,
+      round: room.round,
       dice: Dice(seed: seed),
       // Tests pick tokens explicitly; keep the idle timers out of the way.
       humanAutoPick: const Duration(hours: 1),
@@ -862,6 +863,80 @@ void main() {
       await settle();
       expect(host.appliedCount, 0);
       expect(hostGame.hasLeft('p0'), isFalse);
+    });
+  });
+
+  // F5: rematch keeps the room.
+  group('F5 — rematch in the same room', () {
+    test('the host marks the room finished when the match ends', () async {
+      final (backend, room) = await startedRoom(GameStorage.snakeLadder);
+      final hostGame = fastSnl(room);
+      final guestGame = fastSnl(room);
+      final host =
+          syncFor(backend, room, 'host', SnakeLadderMatchEngine(hostGame));
+      final guest = syncFor(
+          backend, room, 'guest', SnakeLadderMatchEngine(guestGame),
+          seed: 42);
+      await settle();
+      expect((await backend.watchRoom(room.code).first)!.status,
+          RoomStatus.inProgress);
+
+      await playOut([host, guest], () => hostGame.winnerId != null, () {},
+          maxSteps: 1500);
+      await settle();
+      expect(hostGame.winnerId, isNotNull);
+      expect((await backend.watchRoom(room.code).first)!.status,
+          RoomStatus.finished);
+      expect(host.rematched, isFalse, reason: 'finished is not a new round');
+
+      host.dispose();
+      guest.dispose();
+      hostGame.dispose();
+      guestGame.dispose();
+    });
+
+    test('a rematch ends both boards; the next round starts from scratch',
+        () async {
+      final (backend, room) = await startedRoom(GameStorage.ludo);
+      final hostGame = fastLudo(room);
+      final guestGame = fastLudo(room);
+      final host = syncFor(backend, room, 'host', LudoMatchEngine(hostGame));
+      final guest = syncFor(
+          backend, room, 'guest', LudoMatchEngine(guestGame),
+          seed: 42);
+      await settle();
+      // A few moves into round 1.
+      for (var i = 0; i < 6; i++) {
+        await step([host, guest]);
+      }
+      expect(host.appliedCount, greaterThan(0));
+
+      backend.debugSignInAs('host');
+      final next = await backend.rematch(room.code, winner: 'Hana');
+      await settle();
+      for (final s in [host, guest]) {
+        expect(s.rematched, isTrue);
+        expect(s.endedHere, isTrue, reason: 'leaving is free now');
+        expect(s.canRoll, isFalse);
+        expect(s.roomClosed, isFalse);
+      }
+      host.dispose();
+      guest.dispose();
+      hostGame.dispose();
+      guestGame.dispose();
+
+      // Round 2: same seats, a fresh log, nobody thinks it's over.
+      final round2 = await backend.startMatch(next.code);
+      expect(round2.round, 2);
+      final g2 = fastLudo(round2);
+      final h2 = syncFor(backend, round2, 'host', LudoMatchEngine(g2));
+      await settle();
+      expect(h2.rematched, isFalse);
+      expect(h2.appliedCount, 0);
+      expect(h2.isCatchingUp, isFalse);
+      expect(h2.canRoll, isTrue, reason: "round 2 opens on the host's roll");
+      h2.dispose();
+      g2.dispose();
     });
   });
 }

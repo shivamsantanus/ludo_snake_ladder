@@ -81,6 +81,18 @@ abstract class OnlineBackend {
   /// [Room.matchSeed].
   Future<Room> startMatch(String code);
 
+  /// Host only: the match on the board has a result. Flips the room to
+  /// [RoomStatus.finished], so a guest leaving now gives up its seat rather
+  /// than keeping it for a match that's over (F5). No-op if already finished.
+  Future<void> finishMatch(String code);
+
+  /// Host only: a rematch in the same room (F5). Drops the old match log and
+  /// intents FIRST, then puts the room back to [RoomStatus.waiting] with
+  /// [Room.round] + 1 and [winner] as [Room.lastWinner]. Every match screen
+  /// sees the new round and goes back to the room, where the host can change
+  /// bots and everyone their colour before starting again.
+  Future<Room> rematch(String code, {String? winner});
+
   // --- In-match traffic (Phase C) -------------------------------------------
   //
   // Kept apart from the room object on purpose: room edits rewrite the whole
@@ -114,7 +126,7 @@ abstract class OnlineBackend {
   /// The uids currently in the match, re-emitted on every change.
   Stream<Set<String>> watchPresence(String code);
 
-  /// Give up this device's seat. If the host leaves, the room closes. Once a
+  /// Give up this device's seat. If the host leaves, the room closes. While a
   /// match is in progress a guest KEEPS its seat (seats map to engine player
   /// ids, so removing one would reshuffle everyone mid-game) — leaving just
   /// means going away, which presence reports and the host covers for.

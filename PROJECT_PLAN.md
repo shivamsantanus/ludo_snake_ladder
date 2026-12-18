@@ -270,9 +270,38 @@ first). The phone pass runs alongside.
       climb, attached to the theme (no setting, no preview). Details: "Chunk:
       F21 + F22" in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: see the
       phone pass below.
-- [ ] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
+- [~] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
       quick emotes. Spectators and persistent accounts are a later chat if
-      they're ever wanted.
+      they're ever wanted. Mockups: `tool/screenshots/mockup_f5_test.dart` →
+      `screenshots/mockups/f5/` (rematch, emotes, placement sheets).
+      **Rematch: DONE 2026-12-18** (user's pick A, 471 tests, analyze clean).
+      The host's result view has Rematch ("Everyone goes back to room CODE")
+      and Close room; a guest's says "Waiting for Hana to call a rematch…"
+      (or "Hana closed the room.") and Leave room. Rematch drops the match
+      log, then puts the room back to waiting on `Room.round` + 1 with
+      `lastWinner`; every board sees the new round (`MatchSync.rematched`)
+      and pops with `OnlineMatch.rematchResult`, so `RoomLobbyScreen` stays
+      open (a "Round 2 · Hana won round 1" banner) instead of leaving. Seats,
+      bots and code are kept; colours/bots can change and new players may
+      join; the host taps Start. The host's `MatchSync` marks the room
+      `finished` when the match has a result, so a guest leaving from the
+      result screen frees its seat (mid-match it still keeps it). Helpers:
+      `lib/widgets/online_result.dart`. Rules: new `round` + `lastWinner`
+      (host only), and a fix found on the way: a guest leaving a waiting room
+      reindexes the seats after it, which the `occupantUid` rule refused (a
+      uid already in the room may now move seats).
+      **NEEDS USER: `firebase deploy --only database`** before rematch works on
+      phones (old rules reject `round`).
+      **Emotes: NOT built yet.** User (2026-12-18): keep the button AWAY from
+      the die (so not on your own card). Round-2 placements rendered in
+      `placement_{light,dark}.png`, 4-player game: B header (beside How to
+      play), C bottom centre under the cards, D your card's name side, E the
+      board frame's top edge. WAITING for the pick, plus still open: shown as
+      bubble on the sender's card vs floating over their yard, and the set
+      (emoji only / words only / mixed 6 emoji + 4 phrases; Claude
+      recommends bubble + mixed). Build notes: a new `/matches/<CODE>/emotes`
+      path (own uid, an emote id from a fixed list, client cooldown ~3 s), so
+      another rules deploy; S&L gets the same (it has corner cards since F19).
 - [x] **F6 — Landscape layout.** DONE 2026-12-18 (458 tests, analyze
       clean). User's pick A2 from mockups: on a screen at least 1.2× as wide
       as tall, the board sits in the middle at full height with two player
@@ -529,7 +558,8 @@ before re-deriving how something works.
   (`ad_consent.dart`); nothing loads until `AdsService.adsReady`.
 - **Online:** Phases A–D; see the Online multiplayer chunk below. F15: a
   seat away 2 min is out (`forfeit` log action; host away 2 min ends the
-  match for guests), `MatchSync.forfeitAfter`.
+  match for guests), `MatchSync.forfeitAfter`. F5: rematch in the same room
+  (`OnlineBackend.rematch` / `finishMatch`, `Room.round`).
 - **Android:** app id `com.tristech.boardgames`, adaptive + legacy launcher
   icons, version `1.0.0+2`, release signed with the upload key via
   `android/key.properties`, `minSdk` ≥ 23, `compileSdk` 36, **R8 disabled for
@@ -546,7 +576,8 @@ before re-deriving how something works.
 - **Pause (F20):** local matches only. `pause_card.dart` (route + card),
   `pause_snake.dart` (the snake behind it), `_pause` in each game screen on
   the same `_onHold` as "Leave the game?" and How to play.
-- **Tests:** 449 passing, analyze clean (as of 2026-12-18, after F20).
+- **Tests:** 471 passing, analyze clean (as of 2026-12-18, after F5's
+  rematch).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -732,7 +763,8 @@ needing state from any other chunk. Work through them in any order.
   after 3s (a seat never seen gets a 15s grace). Rejoin fast-forwards the log
   silently, and the lobby pre-fills the last room code. A guest leaving keeps
   its seat ("away"). The host closing the room shows guests `RoomClosedView`.
-  Online games have no save/resume and no Rematch.
+  Online games have no save/resume. Rematch (F5) keeps the room: the host's
+  Rematch sends everyone back to it for the next `Room.round`.
 - **Status (2026-12-05): Firebase LIVE, partly verified.** Project
   `board-games-98059` (created via `firebase projects:create`), Anonymous auth
   on, RTDB in `asia-southeast1`
@@ -984,6 +1016,13 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   and C built from the real board, cards, header, die and ad slot, to
   `screenshots/mockups/f6/{ludo,snakes}_{light,dark}.png`, plus A's card
   sizes to `a_sizes_{ludo,snakes}_{light,dark}.png`.
+- Online rematch + emotes (F5): `flutter test tool/screenshots/mockup_f5_test.dart`
+  (~5 s) draws the options over the real result view, room screen and an
+  online Ludo screen, to `screenshots/mockups/f5/{rematch,emotes}_{light,dark}.png`.
+  Emoji come from Windows' `seguiemj.ttf` (loaded as family `Emoji`), so
+  mockups can show emoji; the real widgets' own emoji still draw as boxes.
+  The main harness has `45_online_result_host` and `46_room_round2` (the
+  real screens as built).
 - Not a render, but the same idea: `flutter test tool/sim/bot_levels_test.dart`
   (~20 s) plays 400 matches per pair of bot levels on the real engine and
   prints who won. Run it after changing `chooseLudoToken`.

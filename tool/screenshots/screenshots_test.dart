@@ -24,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ludo_snake_ladder/core/dice.dart';
 import 'package:ludo_snake_ladder/core/game_storage.dart';
 import 'package:ludo_snake_ladder/core/models/player.dart';
+import 'package:ludo_snake_ladder/core/online/match_action.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/online_match.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
@@ -520,5 +521,35 @@ void main() {
       online: OnlineMatch(
           backend: backend, room: room, uid: 'host', dice: Dice(seed: 2)),
     );
+  });
+
+  // F5: the host's result view (Gus and the bot dropped out, Hana won).
+  shot('45_online_result_host', build: (t, m) async {
+    final (backend, room) =
+        await _room(t, gameType: GameStorage.ludo, start: true);
+    await t.runAsync(() async {
+      for (final (seq, id) in [(0, 'p1'), (1, 'p2')]) {
+        await backend.publishAction(
+            room.code,
+            MatchAction(
+                seq: seq,
+                playerId: id,
+                type: MatchActionType.forfeit,
+                value: 0));
+      }
+    });
+    return LudoScreen(
+      players: room.players,
+      online: OnlineMatch(
+          backend: backend, room: room, uid: 'host', dice: Dice(seed: 2)),
+    );
+  });
+
+  // F5: back in the same room after the host's rematch.
+  shot('46_room_round2', alsoFull: true, build: (t, m) async {
+    final (backend, room) =
+        await _room(t, gameType: GameStorage.ludo, start: true);
+    await t.runAsync(() => backend.rematch(room.code, winner: 'Hana'));
+    return RoomLobbyScreen(backend: backend, code: room.code);
   });
 }

@@ -27,6 +27,7 @@ import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/flanked_board.dart';
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
+import '../../widgets/online_result.dart';
 import '../../widgets/online_status_bar.dart';
 import '../../widgets/pause_card.dart';
 import 'ludo_board.dart';
@@ -161,6 +162,7 @@ class _LudoScreenState extends State<LudoScreen>
         botAutoPick: game.botMoveDelay,
       );
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
+      _sync!.addListener(_watchRematch);
     }
     _lastColor = game.currentColor;
     _handoff = AnimationController(
@@ -420,6 +422,21 @@ class _LudoScreenState extends State<LudoScreen>
     if (face == 6 && game.lastRoll == 6) _onEvent(GameEvent.bonusRoll);
   }
 
+  /// Online: the host's rematch call (F5).
+  final RematchCaller _rematch = RematchCaller();
+  bool _wentBackForRematch = false;
+
+  /// The host called a rematch: back to the room for the next round. The
+  /// room screen underneath stays open on [OnlineMatch.rematchResult].
+  void _watchRematch() {
+    final sync = _sync;
+    if (sync == null || !sync.rematched || _wentBackForRematch) return;
+    _wentBackForRematch = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop(OnlineMatch.rematchResult);
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -432,6 +449,7 @@ class _LudoScreenState extends State<LudoScreen>
     _audioSub.cancel();
     MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
+    _sync?.removeListener(_watchRematch);
     _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
@@ -489,9 +507,8 @@ class _LudoScreenState extends State<LudoScreen>
                 builder: (context, _) => GameHeader(
                   title: 'Ludo',
                   onHelp: _openHelp,
-                  onPause: _sync == null && game.winnerId == null
-                      ? _pause
-                      : null,
+                  onPause:
+                      _sync == null && game.winnerId == null ? _pause : null,
                   // Landscape (F6): the ad moves up into the header strip,
                   // while the board is in play.
                   middle: useFlankedLayout(context) && _inPlay
@@ -511,8 +528,7 @@ class _LudoScreenState extends State<LudoScreen>
   bool get _inPlay {
     if (game.winnerId != null) return false;
     final sync = _sync;
-    return sync == null ||
-        !(sync.removed || sync.roomClosed || sync.hostLeft);
+    return sync == null || !(sync.removed || sync.roomClosed || sync.hostLeft);
   }
 
   Widget _buildBody() {
@@ -535,6 +551,8 @@ class _LudoScreenState extends State<LudoScreen>
           final ranked = game.ranking;
           final winner =
               widget.players.firstWhere((p) => p.id == game.winnerId);
+          final online =
+              sync == null ? null : OnlineResult.of(widget.online!, sync);
           return GameResultView(
             winnerName: winner.name,
             accent: _view.colorOf(game.playerColors[game.winnerId]!),
@@ -552,7 +570,17 @@ class _LudoScreenState extends State<LudoScreen>
                   isWinner: ranked[i].id == game.winnerId,
                 ),
             ],
-            onRematch: _sync == null ? game.reset : null,
+            onRematch: online == null
+                ? game.reset
+                : online.isHost && online.canRematch
+                    ? () => _rematch.call(context, widget.online!,
+                        winner: winner.name)
+                    : null,
+            rematchNote: online?.rematchNote,
+            waitingText: online?.waitingText,
+            waitingSpinner: online?.waitingSpinner ?? true,
+            backLabel: online?.backLabel ?? 'Back to menu',
+            backIcon: online?.backIcon ?? Icons.home_rounded,
             onBackToMenu: () => Navigator.of(context).pop(),
           );
         }
@@ -716,8 +744,8 @@ class _LudoScreenState extends State<LudoScreen>
               // A short screen shrinks the board instead.
               final side = math.max(
                 0.0,
-                math.min(width,
-                    box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
+                math.min(
+                    width, box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
               );
               // Card rows match the board on a phone, but never get so
               // narrow that a card can't fit its avatar, name and die.

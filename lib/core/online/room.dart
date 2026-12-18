@@ -119,6 +119,15 @@ class Room {
   /// it — the host rolls live and broadcasts each result.
   final int? matchSeed;
 
+  /// Which match this room is on: 1 for the first, +1 for each rematch (F5).
+  /// A match screen knows the round it started in, so a new round tells it
+  /// to go back to the room.
+  final int round;
+
+  /// Who won the round before this one, for the room's "Round 2" banner.
+  /// Null in round 1, or when the last round had no winner.
+  final String? lastWinner;
+
   const Room({
     required this.code,
     required this.gameType,
@@ -126,6 +135,8 @@ class Room {
     required this.status,
     required this.seats,
     this.matchSeed,
+    this.round = 1,
+    this.lastWinner,
   });
 
   /// The four player colours a seat may take, as ARGB ints (the same palette
@@ -222,6 +233,19 @@ class Room {
   Room started(int seed) =>
       copyWith(status: RoomStatus.inProgress, matchSeed: seed);
 
+  /// The room as the host calls a rematch (F5): back to [RoomStatus.waiting]
+  /// for the next round, same code, seats and bots, no seed until the host
+  /// starts again. [winner] is the round just played's winner, if any.
+  Room rematched({String? winner}) => Room(
+        code: code,
+        gameType: gameType,
+        hostUid: hostUid,
+        status: RoomStatus.waiting,
+        seats: seats,
+        round: round + 1,
+        lastWinner: winner,
+      );
+
   /// Largest seed handed out — fits a 32-bit int, which both `Random(seed)`
   /// and a Realtime Database number hold exactly.
   static const int maxSeed = 0x7fffffff;
@@ -245,6 +269,8 @@ class Room {
         status: status ?? this.status,
         seats: seats ?? this.seats,
         matchSeed: matchSeed ?? this.matchSeed,
+        round: round,
+        lastWinner: lastWinner,
       );
 
   Map<String, dynamic> toJson() => {
@@ -254,6 +280,9 @@ class Room {
         'status': status.name,
         'seats': seats.map((s) => s.toJson()).toList(),
         if (matchSeed != null) 'matchSeed': matchSeed,
+        // Round 1 writes neither, so a room from an older build reads the same.
+        if (round != 1) 'round': round,
+        if (lastWinner != null) 'lastWinner': lastWinner,
       };
 
   factory Room.fromJson(Map<String, dynamic> json) => Room(
@@ -268,6 +297,8 @@ class Room {
             .map((e) => RoomSeat.fromJson((e as Map).cast<String, dynamic>()))
             .toList(),
         matchSeed: json['matchSeed'] as int?,
+        round: (json['round'] as int?) ?? 1,
+        lastWinner: json['lastWinner'] as String?,
       );
 }
 

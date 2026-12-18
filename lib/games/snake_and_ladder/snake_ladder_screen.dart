@@ -27,6 +27,7 @@ import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/flanked_board.dart';
 import '../../widgets/game_header.dart';
 import '../../widgets/game_result_view.dart';
+import '../../widgets/online_result.dart';
 import '../../widgets/online_status_bar.dart';
 import '../../widgets/pause_card.dart';
 import '../ludo/ludo_player_card.dart';
@@ -151,6 +152,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     if (online != null) {
       _sync = online.connect(SnakeLadderMatchEngine(game));
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
+      _sync!.addListener(_watchRematch);
     }
     _audioSub = game.events.listen(_onEvent);
     MusicService.instance.enterGame();
@@ -376,6 +378,21 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   void _setOnHold(bool value) => setState(() => _onHold = value);
 
+  /// Online: the host's rematch call (F5).
+  final RematchCaller _rematch = RematchCaller();
+  bool _wentBackForRematch = false;
+
+  /// The host called a rematch: back to the room for the next round. The
+  /// room screen underneath stays open on [OnlineMatch.rematchResult].
+  void _watchRematch() {
+    final sync = _sync;
+    if (sync == null || !sync.rematched || _wentBackForRematch) return;
+    _wentBackForRematch = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop(OnlineMatch.rematchResult);
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -385,6 +402,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     _audioSub.cancel();
     MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
+    _sync?.removeListener(_watchRematch);
     _sync?.dispose();
     game.dispose();
     // Restore the normal system bars for the rest of the app.
@@ -424,9 +442,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                 builder: (context, _) => GameHeader(
                   title: 'Snakes & Ladders',
                   onHelp: _openHelp,
-                  onPause: _sync == null && game.winnerId == null
-                      ? _pause
-                      : null,
+                  onPause:
+                      _sync == null && game.winnerId == null ? _pause : null,
                   // Landscape (F6): the ad moves up into the header strip,
                   // while the board is in play.
                   middle: useFlankedLayout(context) && _inPlay
@@ -446,8 +463,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   bool get _inPlay {
     if (game.winnerId != null) return false;
     final sync = _sync;
-    return sync == null ||
-        !(sync.removed || sync.roomClosed || sync.hostLeft);
+    return sync == null || !(sync.removed || sync.roomClosed || sync.hostLeft);
   }
 
   Widget _buildBody() {
@@ -470,6 +486,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
           // anyone who left (F15), the last to leave first.
           final ranked = game.ranking;
           final winner = _player(game.winnerId!);
+          final online =
+              sync == null ? null : OnlineResult.of(widget.online!, sync);
           return GameResultView(
             winnerName: winner.name,
             accent: winner.color,
@@ -487,7 +505,17 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
                   isWinner: ranked[i].id == game.winnerId,
                 ),
             ],
-            onRematch: _sync == null ? game.reset : null,
+            onRematch: online == null
+                ? game.reset
+                : online.isHost && online.canRematch
+                    ? () => _rematch.call(context, widget.online!,
+                        winner: winner.name)
+                    : null,
+            rematchNote: online?.rematchNote,
+            waitingText: online?.waitingText,
+            waitingSpinner: online?.waitingSpinner ?? true,
+            backLabel: online?.backLabel ?? 'Back to menu',
+            backIcon: online?.backIcon ?? Icons.home_rounded,
             onBackToMenu: () => Navigator.of(context).pop(),
           );
         }
@@ -640,8 +668,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
               animation: _handoff,
               builder: (context, _) => FlankedBoard(
                 board: board,
-                cardAt: (corner) => card(_seatAt(corner), cardH, die,
-                    dieOnRight: corner.x < 0),
+                cardAt: (corner) =>
+                    card(_seatAt(corner), cardH, die, dieOnRight: corner.x < 0),
               ),
             ),
           ),
@@ -678,8 +706,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
               // A short screen shrinks the board instead.
               final side = math.max(
                 0.0,
-                math.min(width,
-                    box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
+                math.min(
+                    width, box.maxHeight - 2 * cardH - 2 * gap - top - bottom),
               );
               // Card rows match the board on a phone, but never get so
               // narrow that a card can't fit its avatar, name and die.

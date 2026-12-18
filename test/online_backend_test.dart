@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ludo_snake_ladder/core/game_storage.dart';
+import 'package:ludo_snake_ladder/core/online/match_action.dart';
 import 'package:ludo_snake_ladder/core/online/memory_online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/online_backend.dart';
 import 'package:ludo_snake_ladder/core/online/room.dart';
@@ -235,6 +236,89 @@ void main() {
       await backend.leaveRoom(room.code);
 
       expect(await backend.watchRoom(room.code).first, isNull);
+    });
+  });
+
+  // F5: rematch keeps the room.
+  group('finish and rematch', () {
+    Future<Room> started() async {
+      final room = await _hostCreates(name: 'Hana');
+      backend.debugSignInAs('guest');
+      await backend.joinRoom(code: room.code, name: 'Gus');
+      backend.debugSignInAs('host');
+      await backend.addBot(room.code);
+      return backend.startMatch(room.code);
+    }
+
+    test('mid-match a guest leaving keeps its seat', () async {
+      final room = await started();
+      backend.debugSignInAs('guest');
+      await backend.leaveRoom(room.code);
+      expect((await backend.watchRoom(room.code).first)!.seats.length, 3);
+    });
+
+    test('only the host marks the match finished', () async {
+      final room = await started();
+      backend.debugSignInAs('guest');
+      await backend.finishMatch(room.code);
+      expect((await backend.watchRoom(room.code).first)!.status,
+          RoomStatus.inProgress);
+
+      backend.debugSignInAs('host');
+      await backend.finishMatch(room.code);
+      expect((await backend.watchRoom(room.code).first)!.status,
+          RoomStatus.finished);
+    });
+
+    test('once finished, a guest leaving frees its seat', () async {
+      final room = await started();
+      await backend.finishMatch(room.code);
+      backend.debugSignInAs('guest');
+      await backend.leaveRoom(room.code);
+
+      final after = (await backend.watchRoom(room.code).first)!;
+      expect(after.seats.map((s) => s.name), ['Hana', 'Bot 3']);
+      expect(after.seats.map((s) => s.index), [0, 1], reason: 'contiguous');
+    });
+
+    test('a rematch clears the log and reopens the same room', () async {
+      final room = await started();
+      await backend.publishAction(room.code,
+          const MatchAction(
+              seq: 0, playerId: 'p0', type: MatchActionType.roll, value: 4));
+      backend.debugSignInAs('guest');
+      await backend.sendIntent(
+          room.code,
+          const MatchIntent(
+              uid: 'guest',
+              playerId: 'p1',
+              type: MatchActionType.roll,
+              basedOn: 1));
+      backend.debugSignInAs('host');
+      await backend.finishMatch(room.code);
+
+      final next = await backend.rematch(room.code, winner: 'Hana');
+
+      expect(next.code, room.code);
+      expect(next.status, RoomStatus.waiting);
+      expect(next.round, 2);
+      expect(next.lastWinner, 'Hana');
+      expect(next.seats.length, 3);
+      expect(await backend.actionCount(room.code), 0);
+      expect(await backend.watchIntents(room.code).isEmpty.timeout(
+          const Duration(milliseconds: 50),
+          onTimeout: () => true), isTrue);
+      // New players may join the next round.
+      backend.debugSignInAs('ivy');
+      final joined = await backend.joinRoom(code: room.code, name: 'Ivy');
+      expect(joined.seats.length, 4);
+    });
+
+    test('a guest cannot call a rematch', () async {
+      final room = await started();
+      backend.debugSignInAs('guest');
+      expect(() => backend.rematch(room.code),
+          throwsA(isA<OnlineException>()));
     });
   });
 

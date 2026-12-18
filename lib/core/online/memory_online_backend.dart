@@ -255,6 +255,29 @@ class MemoryOnlineBackend implements OnlineBackend {
   }
 
   @override
+  Future<void> finishMatch(String code) async {
+    final uid = _requireUid();
+    final room = _requireRoom(code);
+    if (!room.isHost(uid) || room.status != RoomStatus.inProgress) return;
+    _commit(room.withStatus(RoomStatus.finished));
+  }
+
+  @override
+  Future<Room> rematch(String code, {String? winner}) async {
+    final uid = _requireUid();
+    final room = _requireRoom(code);
+    if (!room.isHost(uid)) {
+      throw const OnlineException('Only the host can start a rematch.');
+    }
+    // The old log goes first, as on Firebase.
+    _actions.remove(room.code);
+    _intents.remove(room.code);
+    final next = room.rematched(winner: winner);
+    _commit(next);
+    return next;
+  }
+
+  @override
   Future<void> leaveRoom(String code) async {
     final uid = _requireUid();
     final normalized = RoomCode.normalize(code);
@@ -266,8 +289,9 @@ class MemoryOnlineBackend implements OnlineBackend {
       _watchers[normalized]?.add(null);
       return;
     }
-    // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom.
-    if (room.status != RoomStatus.waiting) return;
+    // Mid-match a guest keeps its seat — see OnlineBackend.leaveRoom. Once
+    // the match is over (finished) or not begun (waiting), it's freed.
+    if (room.status == RoomStatus.inProgress) return;
     final seat = room.seatOf(uid);
     if (seat == null) return;
     _commit(room.withoutSeat(seat.index));

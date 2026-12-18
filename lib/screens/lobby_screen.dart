@@ -331,7 +331,8 @@ class _ConnectionCheckState extends State<_ConnectionCheck> {
                     style: style.copyWith(fontWeight: FontWeight.w700),
                   ),
                   TextSpan(
-                    text: 'Signed in: ${uid == null ? 'NO' : 'yes (${uid.substring(0, 6)}…)'}\n',
+                    text:
+                        'Signed in: ${uid == null ? 'NO' : 'yes (${uid.substring(0, 6)}…)'}\n',
                   ),
                   TextSpan(
                     text: 'Database link: ${switch (linked) {
@@ -384,12 +385,16 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   /// arriving while it's up; this stops each of them opening another one.
   bool _launched = false;
 
+  /// The room as last seen, so a board closing for a rematch can check
+  /// whether the host has already started the next round.
+  Room? _latest;
+
   String? get _uid => widget.backend.currentUid;
 
   /// Once the host has started (and fixed the shared seed), every seated
   /// device opens the board — roster from the room, session from this device's
-  /// seat. Leaving the board leaves the room too: there's nothing to return to
-  /// in a lobby whose match already started.
+  /// seat. Leaving the board leaves the room too, unless the host called a
+  /// rematch (F5): then this room stays open for the next round.
   void _maybeLaunch(Room room) {
     final uid = _uid;
     if (_launched ||
@@ -406,12 +411,19 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       // Each device paints its own player in their pick; a clashing seat
       // gets a free colour here only (F18).
       final players = room.playersAsSeenBy(uid);
-      await Navigator.of(context).push(MaterialPageRoute(
+      final result = await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => room.gameType == GameStorage.ludo
             ? LudoScreen(players: players, online: online)
             : SnakeLadderScreen(players: players, online: online),
       ));
-      if (mounted) await _leave();
+      if (!mounted) return;
+      if (result == OnlineMatch.rematchResult) {
+        setState(() => _launched = false);
+        // The host may already have started the next round.
+        if (_latest case final latest?) _maybeLaunch(latest);
+        return;
+      }
+      await _leave();
     });
   }
 
@@ -460,6 +472,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
                 }
                 final room = snapshot.data;
                 if (room == null) return _RoomEnded(onBack: _leave);
+                _latest = room;
                 _maybeLaunch(room);
                 return _buildRoom(context, room);
               },
@@ -483,6 +496,10 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
         if (!widget.backend.isNetworked) const _PreviewNotice(),
+        if (room.round > 1 && room.status == RoomStatus.waiting) ...[
+          _RoundBanner(room: room, isHost: isHost),
+          const SizedBox(height: 14),
+        ],
         _CodeCard(code: room.code, onCopy: _copyCode),
         const SizedBox(height: 24),
         Row(
@@ -525,7 +542,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
         ],
         const SizedBox(height: 26),
         if (started)
-          const _MatchStartedPanel()
+          _MatchStartedPanel(finished: room.status == RoomStatus.finished)
         else if (isHost)
           SizedBox(
             height: 58,
@@ -657,7 +674,8 @@ class _SeatTile extends StatelessWidget {
                 ),
                 for (final c in AppColors.players)
                   _Swatch(
-                    key: ValueKey('seat-colour-${AppColors.players.indexOf(c)}'),
+                    key:
+                        ValueKey('seat-colour-${AppColors.players.indexOf(c)}'),
                     color: c,
                     selected: c == color,
                     onTap: () => pick(c),
@@ -890,7 +908,10 @@ class _PreviewNotice extends StatelessWidget {
 /// Shown behind the board while the match runs (the board opens on top of
 /// this screen as soon as the host starts).
 class _MatchStartedPanel extends StatelessWidget {
-  const _MatchStartedPanel();
+  /// The match is over: the room waits for the host's rematch or close.
+  final bool finished;
+
+  const _MatchStartedPanel({this.finished = false});
 
   @override
   Widget build(BuildContext context) {
@@ -905,18 +926,74 @@ class _MatchStartedPanel extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Icon(Icons.hourglass_top_rounded,
-              color: AppColors.primary, size: 32),
+          Icon(
+              finished
+                  ? Icons.emoji_events_rounded
+                  : Icons.hourglass_top_rounded,
+              color: AppColors.primary,
+              size: 32),
           const SizedBox(height: 10),
-          Text('Match in progress',
+          Text(finished ? 'Match over' : 'Match in progress',
               style: AppTextStyles.title
                   .copyWith(fontSize: 18, color: palette.ink)),
           const SizedBox(height: 6),
           Text(
-            'Opening the board…',
+            finished
+                ? 'Waiting for the host to call a rematch…'
+                : 'Opening the board…',
             textAlign: TextAlign.center,
             style: AppTextStyles.body
                 .copyWith(fontSize: 13, color: palette.inkSoft),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Round 2": shown in the room after the host called a rematch (F5).
+class _RoundBanner extends StatelessWidget {
+  final Room room;
+  final bool isHost;
+
+  const _RoundBanner({required this.room, required this.isHost});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final winner = room.lastWinner;
+    final last = winner == null ? '' : '$winner won round ${room.round - 1}. ';
+    final next = isHost
+        ? 'Change colours or bots, then start.'
+        : 'Pick your colour while ${room.seats.first.name} gets ready.';
+    return Container(
+      key: const ValueKey('room-round-banner'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: AppRadii.cardRadius,
+        border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
+        boxShadow: kSoftShadow,
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.emoji_events_rounded,
+              color: AppColors.primary, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Round ${room.round}',
+                    style: AppTextStyles.title
+                        .copyWith(fontSize: 16, color: palette.ink)),
+                const SizedBox(height: 2),
+                Text('$last$next',
+                    style: AppTextStyles.body
+                        .copyWith(fontSize: 13, color: palette.inkSoft)),
+              ],
+            ),
           ),
         ],
       ),

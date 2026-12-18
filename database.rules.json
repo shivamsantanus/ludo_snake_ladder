@@ -15,7 +15,8 @@
 //   - You cannot write anyone's uid but your own into a seat, so you cannot
 //     impersonate another player or steal their seat.
 //   - You cannot change hostUid, so you cannot take a room over.
-//   - Only the host can start/finish a match, or delete the room.
+//   - Only the host can start/finish a match, call a rematch (round), or
+//     delete the room.
 //   - No field outside the known schema can be added.
 //
 // WHAT THEY DELIBERATELY DO NOT: anyone signed in who knows the 5-character
@@ -79,6 +80,17 @@
           ".validate": "newData.isNumber() && (newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
         },
 
+        // Which match the room is on (F5): only the host moves it on, with a
+        // rematch. Round 1 rooms leave it out.
+        "round": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && (newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
+        },
+
+        // Last round's winner, for the room's "Round 2" banner. Host only.
+        "lastWinner": {
+          ".validate": "newData.isString() && newData.val().length <= 24 && (newData.val() === data.val() || data.parent().child('hostUid').val() === auth.uid)"
+        },
+
         "seats": {
           ".validate": "newData.hasChildren()",
 
@@ -100,11 +112,11 @@
 
             // The important one: the only uid you may introduce is your own.
             // Rewriting a value that was already there is allowed (joining
-            // rewrites every seat), and the host is exempt because removing a
-            // seat reindexes the rest, moving other players' uids to new
-            // indices.
+            // rewrites every seat), and so is moving a uid that already holds
+            // one of the room's seats: a guest leaving reindexes the seats
+            // after it (F5 found this refused). The host is exempt.
             "occupantUid": {
-              ".validate": "newData.isString() && (newData.val() === auth.uid || newData.val() === data.val() || newData.parent().parent().parent().child('hostUid').val() === auth.uid)"
+              ".validate": "newData.isString() && (newData.val() === auth.uid || newData.val() === data.val() || newData.val() === data.parent().parent().child('0').child('occupantUid').val() || newData.val() === data.parent().parent().child('1').child('occupantUid').val() || newData.val() === data.parent().parent().child('2').child('occupantUid').val() || newData.val() === data.parent().parent().child('3').child('occupantUid').val() || newData.parent().parent().parent().child('hostUid').val() === auth.uid)"
             },
 
             "$other": {
