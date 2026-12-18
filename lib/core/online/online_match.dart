@@ -1,4 +1,5 @@
 import '../dice.dart';
+import 'emote_feed.dart';
 import 'match_sync.dart';
 import 'network_session.dart';
 import 'online_backend.dart';
@@ -27,6 +28,15 @@ class OnlineMatch {
   static const String rematchResult = 'rematch';
 
   NetworkSession get session => NetworkSession.forUid(room, uid)!;
+
+  /// Build and start this device's quick emotes (F5).
+  EmoteFeed emotes() => EmoteFeed(
+        backend: backend,
+        code: room.code,
+        localUid: uid,
+        localPlayerId: room.seatOf(uid)?.playerId,
+        seatOwners: room.seatOwners,
+      )..start();
 
   /// Build and start the sync loop for [engine].
   MatchSync connect(

@@ -80,7 +80,9 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       2026-12-11: both phones stayed on past their screen timeout in a match.
       Left for R1: re-check on both phones with the new build, then S&L,
       bots, drop/rejoin, host-close, F15's 2-minute forfeit (deploy the
-      rules first), PREVIEW tag. Smoothness asks → F14.
+      rules first), F5's rematch (both phones back in the room, round 2
+      starts) and emotes (bubble on the right card on both phones), PREVIEW
+      tag. Smoothness asks → F14.
       Also seen in the log: AdMob UMP "no form(s) configured for the input
       app ID" — USER must create the consent message in AdMob → Privacy &
       messaging before R4.
@@ -213,8 +215,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F5** (F6 done 2026-12-18; F11 needs the user's answers
-first). The phone pass runs alongside.
+**NEXT UP: F11** (F5 done 2026-12-18): ask the user F11's open questions
+first (see the Economy chunk); if they aren't ready, do F9. The phone pass
+runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -270,38 +273,22 @@ first). The phone pass runs alongside.
       climb, attached to the theme (no setting, no preview). Details: "Chunk:
       F21 + F22" in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: see the
       phone pass below.
-- [~] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
-      quick emotes. Spectators and persistent accounts are a later chat if
-      they're ever wanted. Mockups: `tool/screenshots/mockup_f5_test.dart` →
-      `screenshots/mockups/f5/` (rematch, emotes, placement sheets).
-      **Rematch: DONE 2026-12-18** (user's pick A, 471 tests, analyze clean).
-      The host's result view has Rematch ("Everyone goes back to room CODE")
-      and Close room; a guest's says "Waiting for Hana to call a rematch…"
-      (or "Hana closed the room.") and Leave room. Rematch drops the match
-      log, then puts the room back to waiting on `Room.round` + 1 with
-      `lastWinner`; every board sees the new round (`MatchSync.rematched`)
-      and pops with `OnlineMatch.rematchResult`, so `RoomLobbyScreen` stays
-      open (a "Round 2 · Hana won round 1" banner) instead of leaving. Seats,
-      bots and code are kept; colours/bots can change and new players may
-      join; the host taps Start. The host's `MatchSync` marks the room
-      `finished` when the match has a result, so a guest leaving from the
-      result screen frees its seat (mid-match it still keeps it). Helpers:
-      `lib/widgets/online_result.dart`. Rules: new `round` + `lastWinner`
-      (host only), and a fix found on the way: a guest leaving a waiting room
-      reindexes the seats after it, which the `occupantUid` rule refused (a
-      uid already in the room may now move seats).
-      **NEEDS USER: `firebase deploy --only database`** before rematch works on
-      phones (old rules reject `round`).
-      **Emotes: NOT built yet.** User (2026-12-18): keep the button AWAY from
-      the die (so not on your own card). Round-2 placements rendered in
-      `placement_{light,dark}.png`, 4-player game: B header (beside How to
-      play), C bottom centre under the cards, D your card's name side, E the
-      board frame's top edge. WAITING for the pick, plus still open: shown as
-      bubble on the sender's card vs floating over their yard, and the set
-      (emoji only / words only / mixed 6 emoji + 4 phrases; Claude
-      recommends bubble + mixed). Build notes: a new `/matches/<CODE>/emotes`
-      path (own uid, an emote id from a fixed list, client cooldown ~3 s), so
-      another rules deploy; S&L gets the same (it has corner cards since F19).
+- [x] **F5 — Online polish (Phase E), part 1.** DONE 2026-12-18 (481
+      tests, analyze clean). User's picks from mockups
+      (`mockup_f5_test.dart`). **Rematch keeps the room** (pick A): the
+      host's result view has Rematch and Close room, a guest's waits for the
+      host's call or leaves; every phone goes back to the same room (seats,
+      bots, code kept; a "Round 2" banner), where colours and bots can
+      change before the host starts again. **Quick emotes**: a button in the
+      game header (pick B, "away from the die") opens a tray of 6 emoji + 4
+      phrases (Nice move!, Lucky!, Hurry up!, Good game); what anyone sends
+      shows for 2.5 s in a bubble on their card, both games; one every 3 s.
+      Bubble + mixed set were Claude's recommendation (the user only picked
+      the placement): easy to swap. Details: "Chunk: F5" in
+      `PLAN_ARCHIVE.md`. **NEEDS USER: `firebase deploy --only database`**
+      (the rules now take `round`, `lastWinner` and `/emotes`; until then
+      rematch and emotes are refused on phones). Phone check goes with R1
+      (needs two phones).
 - [x] **F6 — Landscape layout.** DONE 2026-12-18 (458 tests, analyze
       clean). User's pick A2 from mockups: on a screen at least 1.2× as wide
       as tall, the board sits in the middle at full height with two player
@@ -559,7 +546,8 @@ before re-deriving how something works.
 - **Online:** Phases A–D; see the Online multiplayer chunk below. F15: a
   seat away 2 min is out (`forfeit` log action; host away 2 min ends the
   match for guests), `MatchSync.forfeitAfter`. F5: rematch in the same room
-  (`OnlineBackend.rematch` / `finishMatch`, `Room.round`).
+  (`OnlineBackend.rematch` / `finishMatch`, `Room.round`) and quick emotes
+  (`EmoteFeed`, header button → tray, bubble on the sender's card).
 - **Android:** app id `com.tristech.boardgames`, adaptive + legacy launcher
   icons, version `1.0.0+2`, release signed with the upload key via
   `android/key.properties`, `minSdk` ≥ 23, `compileSdk` 36, **R8 disabled for
@@ -576,8 +564,7 @@ before re-deriving how something works.
 - **Pause (F20):** local matches only. `pause_card.dart` (route + card),
   `pause_snake.dart` (the snake behind it), `_pause` in each game screen on
   the same `_onHold` as "Leave the game?" and How to play.
-- **Tests:** 471 passing, analyze clean (as of 2026-12-18, after F5's
-  rematch).
+- **Tests:** 481 passing, analyze clean (as of 2026-12-18, after F5).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -840,7 +827,7 @@ needing state from any other chunk. Work through them in any order.
   `firebase_database` and `device_info_plus` trigger a Kotlin Gradle Plugin
   deprecation warning (Roadmap F9). Tests: `match_sync_test.dart` plays full
   matches on two engines over one in-memory backend. Follow its patterns.
-- **Next:** Roadmap R1, then F5 (Phase E polish).
+- **Next:** Roadmap R1 (F5 rematch + emotes are done; their phone check goes with it).
 
 ## App-readiness backlog
 
@@ -1021,8 +1008,9 @@ skips it. Fixtures (players, mid-game boards, in-memory rooms) are at the top of
   online Ludo screen, to `screenshots/mockups/f5/{rematch,emotes}_{light,dark}.png`.
   Emoji come from Windows' `seguiemj.ttf` (loaded as family `Emoji`), so
   mockups can show emoji; the real widgets' own emoji still draw as boxes.
-  The main harness has `45_online_result_host` and `46_room_round2` (the
-  real screens as built).
+  The main harness has `45_online_result_host`, `46_room_round2`,
+  `47_online_emote_bubbles` and `48_online_emote_tray` (the real screens as
+  built).
 - Not a render, but the same idea: `flutter test tool/sim/bot_levels_test.dart`
   (~20 s) plays 400 matches per pair of bot levels on the real engine and
   prints who won. Run it after changing `chooseLudoToken`.

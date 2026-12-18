@@ -14,6 +14,8 @@ import '../../core/music_service.dart';
 import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
+import '../../core/emotes.dart';
+import '../../core/online/emote_feed.dart';
 import '../../core/online/online_match.dart';
 import '../../cosmetics/backdrops.dart';
 import '../../cosmetics/dice_styles.dart';
@@ -23,6 +25,7 @@ import '../../theme/app_theme.dart' show SkinChrome;
 import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
+import '../../widgets/emotes.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/flanked_board.dart';
 import '../../widgets/game_header.dart';
@@ -163,6 +166,7 @@ class _LudoScreenState extends State<LudoScreen>
       );
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
       _sync!.addListener(_watchRematch);
+      _emotes = online.emotes();
     }
     _lastColor = game.currentColor;
     _handoff = AnimationController(
@@ -422,6 +426,28 @@ class _LudoScreenState extends State<LudoScreen>
     if (face == 6 && game.lastRoll == 6) _onEvent(GameEvent.bonusRoll);
   }
 
+  /// Online: quick emotes (F5).
+  EmoteFeed? _emotes;
+
+  /// The header's emote button: online, while this player is in the match.
+  ValueChanged<Emote>? get _onEmote {
+    final emotes = _emotes;
+    if (emotes == null || !_inPlay || (_sync?.removed ?? true)) return null;
+    return emotes.send;
+  }
+
+  /// [card] with the emote its player just sent hanging off it, online.
+  Widget _emoteOn(String playerId, Alignment corner, Color color, Widget card) {
+    final emotes = _emotes;
+    if (emotes == null) return card;
+    return EmoteAnchor(
+      shown: emotes.shownFor(playerId),
+      corner: corner,
+      color: color,
+      child: card,
+    );
+  }
+
   /// Online: the host's rematch call (F5).
   final RematchCaller _rematch = RematchCaller();
   bool _wentBackForRematch = false;
@@ -449,6 +475,7 @@ class _LudoScreenState extends State<LudoScreen>
     _audioSub.cancel();
     MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
+    _emotes?.dispose();
     _sync?.removeListener(_watchRematch);
     _sync?.dispose();
     game.dispose();
@@ -502,13 +529,18 @@ class _LudoScreenState extends State<LudoScreen>
             children: [
               // Rebuilt with the game: no pause button on the results.
               ListenableBuilder(
-                listenable:
-                    Listenable.merge([game, if (_sync case final s?) s]),
+                listenable: Listenable.merge([
+                  game,
+                  if (_sync case final s?) s,
+                  if (_emotes case final e?) e,
+                ]),
                 builder: (context, _) => GameHeader(
                   title: 'Ludo',
                   onHelp: _openHelp,
                   onPause:
                       _sync == null && game.winnerId == null ? _pause : null,
+                  onEmote: _onEmote,
+                  emoteReady: _emotes?.canSend ?? false,
                   // Landscape (F6): the ad moves up into the header strip,
                   // while the board is in play.
                   middle: useFlankedLayout(context) && _inPlay
@@ -533,7 +565,11 @@ class _LudoScreenState extends State<LudoScreen>
 
   Widget _buildBody() {
     return ListenableBuilder(
-      listenable: Listenable.merge([game, if (_sync case final s?) s]),
+      listenable: Listenable.merge([
+        game,
+        if (_sync case final s?) s,
+        if (_emotes case final e?) e,
+      ]),
       builder: (context, _) {
         final sync = _sync;
         if (sync != null) {
@@ -620,35 +656,41 @@ class _LudoScreenState extends State<LudoScreen>
       final active = color == game.currentColor;
       // Only this device's human gets a running edge timer.
       final timed = active && !player.isBot && mine;
-      return LudoPlayerCard(
-        key: ValueKey('ludo-card-${color.name}'),
-        name: player.name,
-        isBot: player.isBot,
-        color: _view.colorOf(color),
-        active: active,
-        dieOnRight: _view.cornerOf(color).x < 0,
-        tokensHome: game.tokensHome(player.id),
-        tokensInPlay: game.tokensInPlay(player.id),
-        captures: game.captures[player.id] ?? 0,
-        height: height,
-        place: game.placeOf(player.id),
-        hasLeft: game.hasLeft(player.id),
-        away: switch (sync?.awayLeft(player.id)) {
-          final left? => awayLabel(left),
-          null => null,
-        },
-        status: active ? _status(mine: mine) : null,
-        showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
-        die: active
-            ? Transform.scale(
-                key: const ValueKey('ludo-die-pop'),
-                scale: _popIn,
-                child: die,
-              )
-            : _ghostDie(color, LudoPlayerCard.dieSizeFor(height)),
-        timer: timed ? _turnTimer : null,
-        timerTotal:
-            game.awaitingTokenChoice ? game.autoMoveAfter : _humanAutoRollDelay,
+      return _emoteOn(
+        player.id,
+        _view.cornerOf(color),
+        _view.colorOf(color),
+        LudoPlayerCard(
+          key: ValueKey('ludo-card-${color.name}'),
+          name: player.name,
+          isBot: player.isBot,
+          color: _view.colorOf(color),
+          active: active,
+          dieOnRight: _view.cornerOf(color).x < 0,
+          tokensHome: game.tokensHome(player.id),
+          tokensInPlay: game.tokensInPlay(player.id),
+          captures: game.captures[player.id] ?? 0,
+          height: height,
+          place: game.placeOf(player.id),
+          hasLeft: game.hasLeft(player.id),
+          away: switch (sync?.awayLeft(player.id)) {
+            final left? => awayLabel(left),
+            null => null,
+          },
+          status: active ? _status(mine: mine) : null,
+          showAgain: active && _shownRoll == 6 && game.lastRoll == 6,
+          die: active
+              ? Transform.scale(
+                  key: const ValueKey('ludo-die-pop'),
+                  scale: _popIn,
+                  child: die,
+                )
+              : _ghostDie(color, LudoPlayerCard.dieSizeFor(height)),
+          timer: timed ? _turnTimer : null,
+          timerTotal: game.awaitingTokenChoice
+              ? game.autoMoveAfter
+              : _humanAutoRollDelay,
+        ),
       );
     }
 

@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ludo_snake_ladder/core/dice.dart';
+import 'package:ludo_snake_ladder/core/emotes.dart';
 import 'package:ludo_snake_ladder/core/game_storage.dart';
 import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/core/online/match_action.dart';
@@ -551,5 +552,41 @@ void main() {
         await _room(t, gameType: GameStorage.ludo, start: true);
     await t.runAsync(() => backend.rematch(room.code, winner: 'Hana'));
     return RoomLobbyScreen(backend: backend, code: room.code);
+  });
+
+  // F5: quick emotes, as built. Gus (top-left) laughs, Hana says nice move.
+  late MemoryOnlineBackend emoteBackend;
+  late Room emoteRoom;
+  Future<Widget> emoteBoard(WidgetTester t, ThemeMode m) async {
+    final (backend, room) =
+        await _room(t, gameType: GameStorage.ludo, start: true);
+    emoteBackend = backend;
+    emoteRoom = room;
+    return LudoScreen(
+      players: room.players,
+      online: OnlineMatch(
+          backend: backend, room: room, uid: 'host', dice: Dice(seed: 2)),
+    );
+  }
+
+  shot('47_online_emote_bubbles', build: emoteBoard, act: (t) async {
+    await t.runAsync(() async {
+      await emoteBackend.sendEmote(
+          emoteRoom.code,
+          const MatchEmote(
+              uid: 'guest', playerId: 'p1', emote: Emote.laugh));
+      await emoteBackend.sendEmote(
+          emoteRoom.code,
+          const MatchEmote(
+              uid: 'host', playerId: 'p0', emote: Emote.niceMove));
+    });
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+  });
+
+  shot('48_online_emote_tray', build: emoteBoard, act: (t) async {
+    await t.tap(find.byKey(const ValueKey('game-header-emote')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
   });
 }

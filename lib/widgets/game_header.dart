@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../core/emotes.dart';
 import '../core/settings_controller.dart';
 import '../theme/app_theme.dart';
+import 'emotes.dart';
 
 /// The game screens' slim title row (F17), in place of a Material app bar so
 /// the backdrop runs behind it: back · title · pause (local matches only) ·
-/// How to play · settings gear.
+/// emote (online, F5) · How to play · settings gear.
 ///
 /// Back goes through the route's `PopScope` (so "Leave the game?" still
 /// guards a match in progress). The gear opens [GameSettingsPopover]; it is
@@ -25,6 +27,14 @@ class GameHeader extends StatelessWidget {
   /// other seats keep playing, and once the match is over.
   final VoidCallback? onPause;
 
+  /// Sends a quick emote (F5, online only), picked from the tray the button
+  /// opens. Null leaves the button out: local play, and once the match is
+  /// over or this player is out of it.
+  final ValueChanged<Emote>? onEmote;
+
+  /// False greys the emote button out for a moment after sending one.
+  final bool emoteReady;
+
   /// Landscape (F6): what sits between the title and the icons, the ad. The
   /// title then moves left, beside the back button.
   final Widget? middle;
@@ -34,6 +44,8 @@ class GameHeader extends StatelessWidget {
     required this.title,
     required this.onHelp,
     this.onPause,
+    this.onEmote,
+    this.emoteReady = true,
     this.middle,
   });
 
@@ -73,14 +85,15 @@ class GameHeader extends StatelessWidget {
             Expanded(child: Center(child: middle)),
           ] else
             Expanded(child: titleText),
+          if (onEmote case final onEmote?)
+            _EmoteButton(onEmote: onEmote, ready: emoteReady),
           if (onPause != null)
             IconButton(
               key: const ValueKey('game-header-pause'),
               tooltip: 'Pause',
               onPressed: onPause,
               visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.pause_rounded,
-                  color: palette.inkSoft, size: 23),
+              icon: Icon(Icons.pause_rounded, color: palette.inkSoft, size: 23),
             ),
           IconButton(
             key: const ValueKey('game-header-help'),
@@ -94,6 +107,26 @@ class GameHeader extends StatelessWidget {
           const SizedBox(width: 2),
         ],
       ),
+    );
+  }
+}
+
+class _EmoteButton extends StatelessWidget {
+  final ValueChanged<Emote> onEmote;
+  final bool ready;
+
+  const _EmoteButton({required this.onEmote, required this.ready});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: const ValueKey('game-header-emote'),
+      tooltip: 'Send an emote',
+      onPressed: ready ? () => showEmoteTray(context, onEmote) : null,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(Icons.add_reaction_outlined,
+          color: context.palette.inkSoft.withValues(alpha: ready ? 1 : 0.35),
+          size: 22),
     );
   }
 }
@@ -123,8 +156,7 @@ class _SettingsGear extends StatelessWidget {
 Future<void> showGameSettings(
     BuildContext anchor, SettingsController settings) {
   final navigator = Navigator.of(anchor);
-  final overlay =
-      navigator.overlay!.context.findRenderObject()! as RenderBox;
+  final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
   final button = anchor.findRenderObject()! as RenderBox;
   final corner = button.localToGlobal(
     button.size.bottomRight(Offset.zero),

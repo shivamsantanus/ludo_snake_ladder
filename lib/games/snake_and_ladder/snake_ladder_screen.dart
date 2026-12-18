@@ -14,6 +14,8 @@ import '../../core/music_service.dart';
 import '../../core/models/player.dart';
 import '../../core/screen_awake.dart';
 import '../../core/online/match_sync.dart';
+import '../../core/emotes.dart';
+import '../../core/online/emote_feed.dart';
 import '../../core/online/online_match.dart';
 import '../../cosmetics/backdrops.dart';
 import '../../cosmetics/dice_styles.dart';
@@ -23,6 +25,7 @@ import '../../theme/app_theme.dart' show SkinChrome;
 import '../../theme/board_skin.dart';
 import '../../widgets/banner_ad_slot.dart';
 import '../../widgets/dice_widget.dart';
+import '../../widgets/emotes.dart';
 import '../../widgets/exit_game_dialog.dart';
 import '../../widgets/flanked_board.dart';
 import '../../widgets/game_header.dart';
@@ -153,6 +156,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       _sync = online.connect(SnakeLadderMatchEngine(game));
       ScreenAwake.keepOn(true); // a timed-out screen would pause the room
       _sync!.addListener(_watchRematch);
+      _emotes = online.emotes();
     }
     _audioSub = game.events.listen(_onEvent);
     MusicService.instance.enterGame();
@@ -378,6 +382,28 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   void _setOnHold(bool value) => setState(() => _onHold = value);
 
+  /// Online: quick emotes (F5).
+  EmoteFeed? _emotes;
+
+  /// The header's emote button: online, while this player is in the match.
+  ValueChanged<Emote>? get _onEmote {
+    final emotes = _emotes;
+    if (emotes == null || !_inPlay || (_sync?.removed ?? true)) return null;
+    return emotes.send;
+  }
+
+  /// [card] with the emote its player just sent hanging off it, online.
+  Widget _emoteOn(String playerId, Alignment corner, Color color, Widget card) {
+    final emotes = _emotes;
+    if (emotes == null) return card;
+    return EmoteAnchor(
+      shown: emotes.shownFor(playerId),
+      corner: corner,
+      color: color,
+      child: card,
+    );
+  }
+
   /// Online: the host's rematch call (F5).
   final RematchCaller _rematch = RematchCaller();
   bool _wentBackForRematch = false;
@@ -402,6 +428,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     _audioSub.cancel();
     MusicService.instance.leaveGame();
     if (_sync != null) ScreenAwake.keepOn(false);
+    _emotes?.dispose();
     _sync?.removeListener(_watchRematch);
     _sync?.dispose();
     game.dispose();
@@ -437,13 +464,18 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
             children: [
               // Rebuilt with the game: no pause button on the results.
               ListenableBuilder(
-                listenable:
-                    Listenable.merge([game, if (_sync case final s?) s]),
+                listenable: Listenable.merge([
+                  game,
+                  if (_sync case final s?) s,
+                  if (_emotes case final e?) e,
+                ]),
                 builder: (context, _) => GameHeader(
                   title: 'Snakes & Ladders',
                   onHelp: _openHelp,
                   onPause:
                       _sync == null && game.winnerId == null ? _pause : null,
+                  onEmote: _onEmote,
+                  emoteReady: _emotes?.canSend ?? false,
                   // Landscape (F6): the ad moves up into the header strip,
                   // while the board is in play.
                   middle: useFlankedLayout(context) && _inPlay
@@ -468,7 +500,11 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   Widget _buildBody() {
     return ListenableBuilder(
-      listenable: Listenable.merge([game, if (_sync case final s?) s]),
+      listenable: Listenable.merge([
+        game,
+        if (_sync case final s?) s,
+        if (_emotes case final e?) e,
+      ]),
       builder: (context, _) {
         final sync = _sync;
         if (sync != null) {
@@ -544,6 +580,15 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     return (game.positions[player.id] ?? 0) == 0 ? 'Roll a 1' : 'Your roll';
   }
 
+  /// The corner [player]'s card is in (the reverse of [_seatAt]).
+  Alignment _cornerOf(Player player) => const [
+        Alignment.bottomLeft,
+        Alignment.topLeft,
+        Alignment.topRight,
+        Alignment.bottomRight,
+      ].firstWhere((c) => _seatAt(c)?.id == player.id,
+          orElse: () => Alignment.bottomLeft);
+
   /// The player whose card is in a corner, or null for an empty one. Own
   /// player bottom-left, then clockwise; two players sit diagonally.
   Player? _seatAt(Alignment corner) {
@@ -568,41 +613,46 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
       if (player == null) return SizedBox(height: height);
       final active = player.id == current.id;
       final square = game.positions[player.id] ?? 0;
-      return LudoPlayerCard(
-        key: ValueKey('snl-card-${player.id}'),
-        name: player.name,
-        isBot: player.isBot,
-        color: player.color,
-        active: active,
-        dieOnRight: dieOnRight,
-        tokensHome: 0,
-        height: height,
-        place: game.placeOf(player.id),
-        hasLeft: game.hasLeft(player.id),
-        away: switch (sync?.awayLeft(player.id)) {
-          final left? => awayLabel(left),
-          null => null,
-        },
-        status: active ? _status(player, mine: mine) : null,
-        idleLine: square == 0 ? 'At start' : 'Square $square',
-        richRow: _ProgressBar(
+      return _emoteOn(
+        player.id,
+        _cornerOf(player),
+        player.color,
+        LudoPlayerCard(
+          key: ValueKey('snl-card-${player.id}'),
+          name: player.name,
+          isBot: player.isBot,
           color: player.color,
-          value: square / boardSize,
-          fromLeft: dieOnRight,
+          active: active,
+          dieOnRight: dieOnRight,
+          tokensHome: 0,
+          height: height,
+          place: game.placeOf(player.id),
+          hasLeft: game.hasLeft(player.id),
+          away: switch (sync?.awayLeft(player.id)) {
+            final left? => awayLabel(left),
+            null => null,
+          },
+          status: active ? _status(player, mine: mine) : null,
+          idleLine: square == 0 ? 'At start' : 'Square $square',
+          richRow: _ProgressBar(
+            color: player.color,
+            value: square / boardSize,
+            fromLeft: dieOnRight,
+          ),
+          showAgain: active &&
+              _shownRoll == _extraRollFace &&
+              game.lastRoll == _extraRollFace,
+          die: active
+              ? Transform.scale(
+                  key: const ValueKey('snl-die-pop'),
+                  scale: _popIn,
+                  child: die,
+                )
+              : _ghostDie(player, LudoPlayerCard.dieSizeFor(height)),
+          // Only this device's human gets a running edge timer.
+          timer: active && !player.isBot && mine ? _rollCountdown : null,
+          timerTotal: _humanAutoRollDelay,
         ),
-        showAgain: active &&
-            _shownRoll == _extraRollFace &&
-            game.lastRoll == _extraRollFace,
-        die: active
-            ? Transform.scale(
-                key: const ValueKey('snl-die-pop'),
-                scale: _popIn,
-                child: die,
-              )
-            : _ghostDie(player, LudoPlayerCard.dieSizeFor(height)),
-        // Only this device's human gets a running edge timer.
-        timer: active && !player.isBot && mine ? _rollCountdown : null,
-        timerTotal: _humanAutoRollDelay,
       );
     }
 

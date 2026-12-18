@@ -218,6 +218,20 @@ class MemoryOnlineBackend implements OnlineBackend {
   Future<int> actionCount(String code) async =>
       _actions[RoomCode.normalize(code)]?.length ?? 0;
 
+  final Map<String, StreamController<MatchEmote>> _emoteFeeds = {};
+
+  @override
+  Future<void> sendEmote(String code, MatchEmote emote) async {
+    final room = _requireRoom(code);
+    _emoteFeeds[room.code]?.add(emote);
+  }
+
+  @override
+  Stream<MatchEmote> watchEmotes(String code) => _emoteFeeds
+      .putIfAbsent(RoomCode.normalize(code),
+          () => StreamController<MatchEmote>.broadcast())
+      .stream;
+
   final Map<String, Set<String>> _present = {};
   final Map<String, StreamController<Set<String>>> _presenceFeeds = {};
 

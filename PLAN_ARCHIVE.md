@@ -2601,3 +2601,107 @@ Roadmap entry as it stood when the work started (verbatim):
   board, landscape results have no ad).
 - **Not phone-checked.** Rotate mid-match in both games; check a live
   320×50 banner in the strip.
+
+
+### Chunk: F5 Online polish part 1 — rematch + quick emotes ✅ done + tested (2026-12-18)
+- **Mockups** (`tool/screenshots/mockup_f5_test.dart` → `screenshots/mockups/f5/`;
+  emoji from Windows' `seguiemj.ttf`, loaded as family `Emoji`): `rematch_*`
+  (Now · A host/guest/then-the-room · B ready-ticks host/guest), `emotes_*`
+  (button on your card, tray, header, bubble vs float-over-yard, the three
+  sets), `placement_*` (round 2 after the user said "not near the dice": B
+  header, C bottom centre, D card's name side, E board frame top; 4-player).
+  User picked rematch **A** and placement **B**. Bubble + mixed set: Claude's
+  recommendation, the user didn't choose between them.
+- **Rematch (A):** `OnlineBackend.finishMatch` (host only, inProgress →
+  `finished`; the host's `MatchSync._sendFinish` calls it once when the
+  engine has a result) and `OnlineBackend.rematch(code, winner:)` (host only:
+  drops `/matches/<CODE>` FIRST, then `Room.rematched`: waiting, `round` + 1,
+  `lastWinner`, no seed). `Room.round` (default 1, not written in round 1, so
+  older rooms read the same) + `Room.lastWinner`. `MatchSync.round` comes from
+  `OnlineMatch`; `rematched` turns true when the room is on another round or
+  back to waiting (also in `endedHere`, and stops `_live`). Both game screens
+  pop with `OnlineMatch.rematchResult` on it; `RoomLobbyScreen` keeps the
+  room open on that result (resets `_launched`, re-checks `_latest` in case
+  the host already started round 2) instead of `_leave()`. The room shows
+  `_RoundBanner` ("Round 2 · Hana won round 1. Change colours or bots, then
+  start." / guests: "Pick your colour while Hana gets ready."), and a finished
+  room's panel says "Match over". `leaveRoom`: a guest leaving a FINISHED room
+  frees its seat (only inProgress keeps it).
+- **Result view:** `GameResultView` gained `rematchNote`, `waitingText`
+  (+ spinner), `backLabel`/`backIcon`. `lib/widgets/online_result.dart`:
+  `OnlineResult.of(online, sync)` picks the wording (host: Rematch, "Everyone
+  goes back to room CODE", Close room; guest: "Waiting for Hana to call a
+  rematch…" / "Hana closed the room." / "The host left.", Leave room), and
+  `RematchCaller` sends once and snackbars a failure.
+- **Emotes:** `lib/core/emotes.dart` (`Emote` enum: id + text + phrase;
+  ids thumbs, laugh, wow, cry, angry, party, nice, lucky, hurry, gg — the
+  rules list them too). Wire: `MatchEmote` in `match_action.dart`, at
+  `/matches/<CODE>/emotes/<pushId>` (not the move log). Backends:
+  `sendEmote` / `watchEmotes` — only emotes sent after listening (Firebase:
+  `orderByKey().startAfter(<a push key minted now>)`; memory: a live
+  broadcast). `lib/core/online/emote_feed.dart` (`EmoteFeed`, from
+  `OnlineMatch.emotes()`): drops an emote whose uid doesn't hold the seat,
+  shows each for 2.5 s per player (`ShownEmote.serial` re-pops a repeat),
+  3 s send cooldown (`canSend`). UI in `lib/widgets/emotes.dart`:
+  `showEmoteTray` (under the header button, like the settings popover),
+  `EmoteTray`, `EmoteAnchor` (an `OverlayPortal` + `CompositedTransformFollower`
+  on each card: bottom cards get the bubble above, top ones below, lined up
+  with the card's outer edge; works in landscape too), `EmoteBubble` (pop
+  in, fade over the last 18%, edged in the player's colour, IgnorePointer).
+  `GameHeader.onEmote` / `emoteReady` (`game-header-emote`, greyed while
+  cooling down); screens pass it online while `_inPlay` and not removed.
+- **Gotchas:** `OverlayPortalController.show()` can't run during build, so
+  each anchor shows its portal once after the first frame and keeps it up
+  (it draws nothing without an emote). An overlay child gets the whole
+  screen's constraints: the follower sits in an `Align` so its anchors work
+  from the bubble's own size. A `Container` with `alignment` fills its
+  width (the tray's phrase keys stretched until it was dropped for them).
+- **Rules** (`database.rules.json`, NEEDS a deploy): room `round` and
+  `lastWinner` (host only); `/matches/$code/emotes/$id` (own uid, known id,
+  room in progress); and a fix found on the way: `occupantUid` may now be any
+  uid already in the room's seats, because a guest leaving a waiting room
+  reindexes the seats after it, which the old rule refused unless the host
+  did it.
+- **Tests (+23 → 481):** `online_room_test` (rounds), `online_backend_test`
+  (finish/rematch/leave), `match_sync_test` (host marks finished; a rematch
+  ends both boards, round 2 starts clean), `online_game_screen_test` (host
+  and guest result views, the board pops for the room), `lobby_screen_test`
+  (rematch → same room with the banner → new board), `emote_test` (wire,
+  feed: both devices, hide, cooldown, forged seat, no replay, no seat; Ludo
+  tray → bubble above your card + cooldown; S&L bubble below a top card;
+  no button locally). Real-screen shots: `45_online_result_host`,
+  `46_room_round2`, `47_online_emote_bubbles`, `48_online_emote_tray`.
+- **Not phone-checked** (needs two phones, with R1).
+- **Roadmap entry as it stood while in progress:**
+  - [~] **F5 — Online polish (Phase E), part 1.** Rematch keeps the room, plus
+        quick emotes. Spectators and persistent accounts are a later chat if
+        they're ever wanted. Mockups: `tool/screenshots/mockup_f5_test.dart` →
+        `screenshots/mockups/f5/` (rematch, emotes, placement sheets).
+        **Rematch: DONE 2026-12-18** (user's pick A, 471 tests, analyze clean).
+        The host's result view has Rematch ("Everyone goes back to room CODE")
+        and Close room; a guest's says "Waiting for Hana to call a rematch…"
+        (or "Hana closed the room.") and Leave room. Rematch drops the match
+        log, then puts the room back to waiting on `Room.round` + 1 with
+        `lastWinner`; every board sees the new round (`MatchSync.rematched`)
+        and pops with `OnlineMatch.rematchResult`, so `RoomLobbyScreen` stays
+        open (a "Round 2 · Hana won round 1" banner) instead of leaving. Seats,
+        bots and code are kept; colours/bots can change and new players may
+        join; the host taps Start. The host's `MatchSync` marks the room
+        `finished` when the match has a result, so a guest leaving from the
+        result screen frees its seat (mid-match it still keeps it). Helpers:
+        `lib/widgets/online_result.dart`. Rules: new `round` + `lastWinner`
+        (host only), and a fix found on the way: a guest leaving a waiting room
+        reindexes the seats after it, which the `occupantUid` rule refused (a
+        uid already in the room may now move seats).
+        **NEEDS USER: `firebase deploy --only database`** before rematch works on
+        phones (old rules reject `round`).
+        **Emotes: NOT built yet.** User (2026-12-18): keep the button AWAY from
+        the die (so not on your own card). Round-2 placements rendered in
+        `placement_{light,dark}.png`, 4-player game: B header (beside How to
+        play), C bottom centre under the cards, D your card's name side, E the
+        board frame's top edge. WAITING for the pick, plus still open: shown as
+        bubble on the sender's card vs floating over their yard, and the set
+        (emoji only / words only / mixed 6 emoji + 4 phrases; Claude
+        recommends bubble + mixed). Build notes: a new `/matches/<CODE>/emotes`
+        path (own uid, an emote id from a fixed list, client cooldown ~3 s), so
+        another rules deploy; S&L gets the same (it has corner cards since F19).

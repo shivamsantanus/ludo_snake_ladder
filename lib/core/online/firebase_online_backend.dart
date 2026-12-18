@@ -406,6 +406,32 @@ class FirebaseOnlineBackend implements OnlineBackend {
   DatabaseReference _match(String code) =>
       _db.ref('matches/${RoomCode.normalize(code)}');
 
+  @override
+  Future<void> sendEmote(String code, MatchEmote emote) async {
+    try {
+      await _withTimeout(
+          _match(code).child('emotes').push().set(emote.toJson()), 'an emote');
+    } on FirebaseException catch (e) {
+      throw OnlineException.unexpected
+          .withDetail('database ${e.code}: ${e.message}');
+    }
+  }
+
+  @override
+  Stream<MatchEmote> watchEmotes(String code) {
+    final ref = _match(code).child('emotes');
+    // Push keys sort by the time they were made, so a key minted now (nothing
+    // is written) marks "from here on": older emotes are not replayed.
+    final now = ref.push().key!;
+    return ref
+        .orderByKey()
+        .startAfter(now)
+        .onChildAdded
+        .map((event) => MatchEmote.tryParse(event.snapshot.value))
+        .where((e) => e != null)
+        .cast<MatchEmote>();
+  }
+
   /// Log keys are 'a' + zero-padded seq: a non-numeric key stops Realtime
   /// Database turning the log into a List, and the padding makes key order
   /// equal seq order.

@@ -116,6 +116,15 @@ abstract class OnlineBackend {
   /// device fast-forwards to before it starts animating.
   Future<int> actionCount(String code);
 
+  // --- Emotes (F5) -----------------------------------------------------------
+
+  /// Send a quick emote to everyone in the match (this device included).
+  Future<void> sendEmote(String code, MatchEmote emote);
+
+  /// Emotes sent from now on. Unlike the move log, older ones are NOT
+  /// replayed: an emote from before this device opened the board is stale.
+  Stream<MatchEmote> watchEmotes(String code);
+
   // --- Presence (Phase D) ----------------------------------------------------
 
   /// Mark device [uid] as in (or out of) the match. The Firebase version also

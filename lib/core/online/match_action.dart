@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../emotes.dart';
+
 /// What a log entry does. Both games roll; only Ludo also picks a token.
 /// [forfeit] (F15) is never a turn: the host appends it when a guest's device
 /// has been away too long, and every device removes that seat at the same
@@ -116,4 +118,47 @@ class MatchIntent {
   @override
   String toString() =>
       'MatchIntent($uid/$playerId ${type.name}${tokenId == null ? '' : ' $tokenId'} @$basedOn)';
+}
+
+/// A quick emote one player sent the table (F5). Not part of the move log:
+/// it changes nothing in the game, so it travels on its own path and each
+/// device just shows it on the sender's card for a moment.
+@immutable
+class MatchEmote {
+  /// The sending device; the rules pin it to the signed-in user, and the
+  /// receivers check it holds [playerId]'s seat.
+  final String uid;
+  final String playerId;
+  final Emote emote;
+
+  const MatchEmote({
+    required this.uid,
+    required this.playerId,
+    required this.emote,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'uid': uid,
+        'playerId': playerId,
+        'emote': emote.id,
+      };
+
+  /// Null for anything malformed or an emote this build doesn't know.
+  static MatchEmote? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    try {
+      final emote = Emote.byId(raw['emote'] as String);
+      if (emote == null) return null;
+      return MatchEmote(
+        uid: raw['uid'] as String,
+        playerId: raw['playerId'] as String,
+        emote: emote,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  String toString() => 'MatchEmote($uid/$playerId ${emote.id})';
 }

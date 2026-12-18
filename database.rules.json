@@ -37,7 +37,8 @@
 //     uid actually holds the seat, whose turn it is, and whether the move is
 //     legal are checked by the host's engine (MatchSync) before it publishes —
 //     the rules can't see the game state.
-// Both only accept writes while the room is in progress.
+//   /matches/<CODE>/emotes/<pushId> — a quick emote (F5), your own uid only.
+// All three only accept writes while the room is in progress.
 
 {
   "rules": {
@@ -174,6 +175,20 @@
             "type": { ".validate": "newData.val() === 'roll' || newData.val() === 'select'" },
             "basedOn": { ".validate": "newData.isNumber() && newData.val() >= 0" },
             "tokenId": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        // Quick emotes (F5): your own uid, an emote from the fixed list, only
+        // while the match is in progress. Receivers check the seat is yours.
+        "emotes": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'inProgress'",
+            ".validate": "newData.hasChildren(['uid', 'playerId', 'emote'])",
+
+            "uid": { ".validate": "newData.isString()" },
+            "playerId": { ".validate": "newData.isString() && newData.val().matches(/^p[0-3]$/)" },
+            "emote": { ".validate": "newData.isString() && newData.val().matches(/^(thumbs|laugh|wow|cry|angry|party|nice|lucky|hurry|gg)$/)" },
             "$other": { ".validate": false }
           }
         },
