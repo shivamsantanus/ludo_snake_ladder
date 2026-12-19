@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../economy/coin_widgets.dart';
 import '../theme/app_theme.dart';
 
 /// One player's final placing, shown in the end-of-game standings list.
@@ -50,6 +51,10 @@ class GameResultView extends StatefulWidget {
   final String backLabel;
   final IconData backIcon;
 
+  /// Coins this match paid this device (F11), shown as one big line above
+  /// the buttons, counting up. Null or 0 hides it.
+  final int? coinsEarned;
+
   const GameResultView({
     super.key,
     required this.winnerName,
@@ -62,6 +67,7 @@ class GameResultView extends StatefulWidget {
     this.waitingSpinner = true,
     this.backLabel = 'Back to menu',
     this.backIcon = Icons.home_rounded,
+    this.coinsEarned,
   });
 
   @override
@@ -136,6 +142,10 @@ class _GameResultViewState extends State<GameResultView>
               start: 0.65,
               child: Column(
                 children: [
+                  if (widget.coinsEarned case final coins? when coins > 0) ...[
+                    _CoinsLine(coins: coins),
+                    const SizedBox(height: 14),
+                  ],
                   if (widget.onRematch != null) ...[
                     SizedBox(
                       height: 56,
@@ -187,6 +197,42 @@ class _GameResultViewState extends State<GameResultView>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "+45 coins" in one big gold pill (user, F11: just the amount, no
+/// breakdown). The number counts up from 0 as the buttons fade in.
+class _CoinsLine extends StatelessWidget {
+  final int coins;
+  const _CoinsLine({required this.coins});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return TweenAnimationBuilder<double>(
+      key: const ValueKey('result-coins'),
+      tween: Tween(begin: 0, end: coins.toDouble()),
+      duration: const Duration(milliseconds: 1100),
+      curve: const Interval(0.3, 1, curve: Curves.easeOutCubic),
+      builder: (context, value, _) => Container(
+        padding: const EdgeInsets.fromLTRB(8, 7, 20, 7),
+        decoration: BoxDecoration(
+          color: CoinColors.gold.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+              color: CoinColors.gold.withValues(alpha: 0.55), width: 1.5),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const CoinIcon(size: 38),
+          const SizedBox(width: 10),
+          Text(
+            '+${value.round()} coins',
+            style: AppTextStyles.display
+                .copyWith(fontSize: 24, color: palette.ink),
+          ),
+        ]),
       ),
     );
   }

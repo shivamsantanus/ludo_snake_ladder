@@ -43,7 +43,6 @@ void main() {
           reason: 'ids are unique across every cosmetic type');
       for (final b in CosmeticCatalog.backdrops) {
         expect(b.type, CosmeticType.backdrop);
-        expect(b.unlock, CosmeticUnlock.free);
       }
     });
 
@@ -224,23 +223,14 @@ void main() {
       expect(notified, 1);
     });
 
-    testWidgets('the Background picker equips a backdrop; Music toggles',
+    testWidgets('Settings toggles Music (backgrounds moved to Customize)',
         (tester) async {
       final settings = SettingsController();
       await tester.pumpWidget(MaterialApp(
         theme: AppTheme.light,
         home: SettingsScreen(settings: settings),
       ));
-      final felt = find.byKey(const ValueKey('backdrop-bg-felt'));
-      // The whole picker is one list item, so it counts as "visible" before
-      // this tile is on screen: bring the tile itself into view.
-      await tester.scrollUntilVisible(felt, 200);
-      await tester.ensureVisible(felt);
-      await tester.pump();
-      await tester.tap(felt);
-      await tester.pump();
-      expect(settings.backdropId, 'bg-felt');
-
+      expect(find.byKey(const ValueKey('backdrop-bg-felt')), findsNothing);
       await tester.scrollUntilVisible(find.text('Music'), 200);
       final music = find.descendant(
           of: find.ancestor(of: find.text('Music'), matching: find.byType(Row))

@@ -8,7 +8,6 @@ import 'package:ludo_snake_ladder/core/settings_controller.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/dice_styles.dart';
 import 'package:ludo_snake_ladder/main.dart';
-import 'package:ludo_snake_ladder/screens/settings_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/theme/board_skin.dart';
 import 'package:ludo_snake_ladder/widgets/dice_widget.dart';
@@ -106,28 +105,4 @@ void main() {
     expect(painter.face, 0);
   });
 
-  testWidgets('Settings shows the equipped theme\'s dice and swaps them',
-      (tester) async {
-    final settings = SettingsController();
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
-      home: SettingsScreen(settings: settings),
-    ));
-    final list = find.byType(Scrollable).first;
-    final dice = find.byKey(const ValueKey('theme-pieces-dice'));
-    await tester.scrollUntilVisible(dice, 200, scrollable: list);
-    expect(find.text('Dice'), findsOneWidget);
-    DiceStylePreview preview() =>
-        tester.widget<DiceStylePreview>(find.byType(DiceStylePreview));
-    expect(preview().style, DiceStyle.bevel);
-
-    final ocean = find.byKey(const ValueKey('board-theme-ocean'));
-    await tester.ensureVisible(ocean);
-    await tester.pump();
-    await tester.tap(ocean);
-    await tester.pump();
-    expect(settings.boardThemeId, 'ocean');
-    expect(preview().style, DiceStyle.pearl);
-    await tester.pumpWidget(const SizedBox());
-  });
 }

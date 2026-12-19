@@ -4,13 +4,12 @@ import '../core/ads_service.dart';
 import '../core/audio_service.dart';
 import '../core/game_event.dart';
 import '../core/settings_controller.dart';
-import '../cosmetics/backdrops.dart';
 import '../cosmetics/board_theme_preview.dart';
-import '../cosmetics/cosmetic_catalog.dart';
-import '../cosmetics/dice_styles.dart';
-import '../cosmetics/token_previews.dart';
+import '../economy/coin_widgets.dart';
+import '../economy/wallet_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
+import 'customize_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   final SettingsController settings;
@@ -38,22 +37,13 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  _Section(
-                    title: 'Game theme',
-                    child: _BoardThemePicker(
-                      selectedId: settings.boardThemeId,
-                      onChanged: settings.setBoardThemeId,
+                  if (WalletScope.of(context) case final wallet?) ...[
+                    _Section(
+                      title: 'Look',
+                      child: _CustomizeRow(settings: settings, wallet: wallet),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  _Section(
-                    title: 'Background',
-                    child: _BackdropPicker(
-                      selectedId: settings.backdropId,
-                      onChanged: settings.setBackdropId,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
+                  ],
                   _Section(
                     title: 'Sound & haptics',
                     child: Column(
@@ -213,248 +203,56 @@ class _ThemeModeSelector extends StatelessWidget {
   }
 }
 
-/// The themes from the [CosmeticCatalog] as a grid of mini boards, each shown
-/// as it looks in the current light/dark mode. Tap to equip. Below the grid, a
-/// live strip shows the equipped theme's pieces: its token design, its
-/// "ready to move" animation and its dice (a theme sets them all; they aren't
-/// picked separately).
-class _BoardThemePicker extends StatelessWidget {
-  final String selectedId;
-  final ValueChanged<String> onChanged;
+/// The one "Look" row (F11): the equipped theme's mini board, what's on,
+/// and the balance. Opens the Customize shop, where the theme and
+/// background pickers now live.
+class _CustomizeRow extends StatelessWidget {
+  final SettingsController settings;
+  final WalletController wallet;
 
-  const _BoardThemePicker({required this.selectedId, required this.onChanged});
-
-  static const double _gap = 10;
-  static const int _perRow = 3;
+  const _CustomizeRow({required this.settings, required this.wallet});
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
     final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
-          final equipped = CosmeticCatalog.board(selectedId);
-          final skin = equipped.skinFor(brightness);
-          Widget piece(String key, String label, Widget preview) => Column(
-                key: ValueKey(key),
-                children: [
-                  preview,
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
+    final theme = settings.boardTheme;
+    return InkWell(
+      key: const ValueKey('settings-customize'),
+      borderRadius: AppRadii.cardRadius,
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => CustomizeScreen(settings: settings, wallet: wallet),
+      )),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(children: [
+          BoardThemePreview(
+              skin: theme.skinFor(Theme.of(context).brightness), size: 56),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Customize',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.inkSoft,
-                    ),
-                  ),
-                ],
-              );
-          final grid = Wrap(
-            spacing: _gap,
-            runSpacing: 12,
-            children: [
-              for (final item in CosmeticCatalog.boards)
-                _PickerTile(
-                  key: ValueKey('board-theme-${item.id}'),
-                  name: item.name,
-                  semanticLabel: '${item.name} board theme',
-                  preview: BoardThemePreview(
-                    skin: item.skinFor(brightness),
-                    size: tile - 8,
-                  ),
-                  width: tile,
-                  selected: item.id == selectedId,
-                  ink: palette.ink,
-                  inkSoft: palette.inkSoft,
-                  onTap: () => onChanged(item.id),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: palette.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  '${theme.name} theme · ${settings.backdrop.name} background',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: palette.inkSoft),
                 ),
-            ],
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              grid,
-              const SizedBox(height: 14),
-              Divider(height: 1, color: palette.surfaceLine),
-              const SizedBox(height: 12),
-              Text(
-                '${equipped.name} pieces',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: palette.inkSoft,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  piece(
-                    'theme-pieces-tokens',
-                    'Tokens',
-                    TokenStylePreview(
-                        style: equipped.tokenStyle, size: tile - 8, skin: skin),
-                  ),
-                  const SizedBox(width: _gap),
-                  piece(
-                    'theme-pieces-highlight',
-                    'Ready to move',
-                    HighlightPreview(
-                      highlight: equipped.highlight,
-                      style: equipped.tokenStyle,
-                      size: tile - 8,
-                      skin: skin,
-                    ),
-                  ),
-                  const SizedBox(width: _gap),
-                  piece(
-                    'theme-pieces-dice',
-                    'Dice',
-                    DiceStylePreview(
-                        style: equipped.diceStyle, size: tile - 8, skin: skin),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// The game screens' backdrops (F17) from the [CosmeticCatalog], each as a
-/// small tile: the pattern as it paints behind the equipped theme's board.
-/// Tap to equip. Picked apart from the game theme (user decision).
-class _BackdropPicker extends StatelessWidget {
-  final String selectedId;
-  final ValueChanged<String> onChanged;
-
-  const _BackdropPicker({required this.selectedId, required this.onChanged});
-
-  static const double _gap = 10;
-  static const int _perRow = 3;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final tile = (box.maxWidth - _gap * (_perRow - 1)) / _perRow;
-          final preview = Size(tile - 8, (tile - 8) * 0.9);
-          return Wrap(
-            spacing: _gap,
-            runSpacing: 12,
-            children: [
-              for (final item in CosmeticCatalog.backdrops)
-                _PickerTile(
-                  key: ValueKey('backdrop-${item.id}'),
-                  name: item.name,
-                  semanticLabel: '${item.name} background',
-                  preview: BackdropPreview(skin: item.skin, size: preview),
-                  width: tile,
-                  selected: item.id == selectedId,
-                  ink: palette.ink,
-                  inkSoft: palette.inkSoft,
-                  onTap: () => onChanged(item.id),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// One choice in a cosmetics picker: a [preview] over its [name], ringed and
-/// ticked when [selected].
-class _PickerTile extends StatelessWidget {
-  final String name;
-  final String semanticLabel;
-  final Widget preview;
-  final double width;
-  final bool selected;
-  final Color ink;
-  final Color inkSoft;
-  final VoidCallback onTap;
-
-  const _PickerTile({
-    super.key,
-    required this.name,
-    required this.semanticLabel,
-    required this.preview,
-    required this.width,
-    required this.selected,
-    required this.ink,
-    required this.inkSoft,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: semanticLabel,
-      child: GestureDetector(
-        onTap: onTap,
-        child: SizedBox(
-          width: width,
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(width * 0.17),
-                      border: Border.all(
-                        color:
-                            selected ? AppColors.primary : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
-                    child: preview,
-                  ),
-                  if (selected)
-                    Positioned(
-                      right: -4,
-                      top: -4,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        padding: const EdgeInsets.all(2),
-                        child: const Icon(Icons.check_rounded,
-                            size: 14, color: Colors.white),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                name,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? ink : inkSoft,
-                ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                CoinAmount(wallet.coins,
+                    color: palette.ink, fontSize: 13, coinSize: 15),
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+        ]),
       ),
     );
   }

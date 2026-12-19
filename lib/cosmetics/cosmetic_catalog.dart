@@ -13,8 +13,10 @@ import 'token_styles.dart';
 /// F17): the background behind the game screens, picked on its own.
 enum CosmeticType { board, backdrop }
 
-/// How an item is unlocked. Everything is [free] until F11 adds the wallet;
-/// [coins] / [ad] are reserved for it.
+/// How an item is unlocked (F11). [free] items are always owned; [coins]
+/// items are bought in the Customize shop for [CosmeticItem.price] coins;
+/// [ad] items need [CosmeticItem.price] rewarded ads, which arrive in F7, so
+/// until then they show their count and stay locked.
 enum CosmeticUnlock { free, coins, ad }
 
 /// One entry in the [CosmeticCatalog]. Preferences store the equipped item's
@@ -31,6 +33,9 @@ class CosmeticItem {
   /// Coins to buy it ([CosmeticUnlock.coins]) or ads to watch
   /// ([CosmeticUnlock.ad]); 0 for free items.
   final int price;
+
+  /// Whether every player owns it from the start.
+  bool get isFree => unlock == CosmeticUnlock.free;
 
   const CosmeticItem({
     required this.id,
@@ -99,8 +104,8 @@ class BackdropItem extends CosmeticItem {
   }) : super(type: CosmeticType.backdrop);
 }
 
-/// Every cosmetic the app knows about. Data only: the Settings picker (and the
-/// F11 shop after it) just lists these.
+/// Every cosmetic the app knows about. Data only: the Customize shop (F11)
+/// lists these, and the wallet decides which are owned.
 class CosmeticCatalog {
   CosmeticCatalog._();
 
@@ -125,6 +130,8 @@ class CosmeticCatalog {
       highlight: TokenHighlight.dashed,
       diceStyle: DiceStyle.stained,
       look: BoardLook.wood,
+      unlock: CosmeticUnlock.coins,
+      price: 150,
     ),
     BoardThemeItem(
       id: 'neon',
@@ -134,6 +141,8 @@ class CosmeticCatalog {
       highlight: TokenHighlight.glow,
       diceStyle: DiceStyle.tubes,
       look: BoardLook.neon,
+      unlock: CosmeticUnlock.coins,
+      price: 400,
     ),
     BoardThemeItem(
       id: 'candy',
@@ -143,6 +152,8 @@ class CosmeticCatalog {
       highlight: TokenHighlight.dashed,
       diceStyle: DiceStyle.striped,
       look: BoardLook.candy,
+      unlock: CosmeticUnlock.coins,
+      price: 250,
     ),
     BoardThemeItem(
       id: 'ocean',
@@ -152,6 +163,8 @@ class CosmeticCatalog {
       highlight: TokenHighlight.ping,
       diceStyle: DiceStyle.pearl,
       look: BoardLook.ocean,
+      unlock: CosmeticUnlock.coins,
+      price: 300,
     ),
   ];
 
@@ -175,17 +188,23 @@ class CosmeticCatalog {
       name: 'Walnut',
       skin: BackdropSkin(
           pattern: BackdropPattern.walnut, chrome: Brightness.dark),
+      unlock: CosmeticUnlock.coins,
+      price: 75,
     ),
     BackdropItem(
       id: 'bg-maple',
       name: 'Maple planks',
       skin: BackdropSkin(pattern: BackdropPattern.maple),
+      unlock: CosmeticUnlock.coins,
+      price: 50,
     ),
     BackdropItem(
       id: 'bg-felt',
       name: 'Green felt',
       skin:
           BackdropSkin(pattern: BackdropPattern.felt, chrome: Brightness.dark),
+      unlock: CosmeticUnlock.coins,
+      price: 75,
     ),
     BackdropItem(
       id: 'bg-doodles',
@@ -196,36 +215,56 @@ class CosmeticCatalog {
       id: 'bg-doodles-dense',
       name: 'Dense doodles',
       skin: BackdropSkin(pattern: BackdropPattern.doodlesDense),
+      unlock: CosmeticUnlock.coins,
+      price: 50,
     ),
     BackdropItem(
       id: 'bg-doodles-colour',
       name: 'Colour doodles',
       skin: BackdropSkin(pattern: BackdropPattern.doodlesColour),
+      unlock: CosmeticUnlock.coins,
+      price: 75,
     ),
     BackdropItem(
       id: 'bg-doodles-oak',
       name: 'Doodles on oak',
       skin: BackdropSkin(pattern: BackdropPattern.doodlesOak),
+      unlock: CosmeticUnlock.coins,
+      price: 75,
     ),
     BackdropItem(
       id: 'bg-doodles-big',
       name: 'Big doodles',
       skin: BackdropSkin(pattern: BackdropPattern.doodlesBig),
+      unlock: CosmeticUnlock.coins,
+      price: 50,
     ),
     BackdropItem(
       id: 'bg-constellation',
       name: 'Constellation',
       skin: BackdropSkin(pattern: BackdropPattern.constellation),
+      unlock: CosmeticUnlock.ad,
+      price: 3,
     ),
     BackdropItem(
       id: 'bg-chalk',
       name: 'Chalk',
       skin: BackdropSkin(pattern: BackdropPattern.chalk),
+      unlock: CosmeticUnlock.ad,
+      price: 3,
     ),
   ];
 
   /// All items of every type.
   static List<CosmeticItem> get all => [...boards, ...backdrops];
+
+  /// The item with [id] of any type, or null for an unknown id.
+  static CosmeticItem? item(String? id) {
+    for (final item in all) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
 
   /// Whether [id] names a board theme in the catalog.
   static bool hasBoard(String? id) => boards.any((b) => b.id == id);

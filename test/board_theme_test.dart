@@ -13,7 +13,6 @@ import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board_view
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_game.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_screen.dart';
 import 'package:ludo_snake_ladder/main.dart';
-import 'package:ludo_snake_ladder/screens/settings_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/theme/board_skin.dart';
 
@@ -36,14 +35,11 @@ Future<void> _disposeScreen(WidgetTester tester) async {
 
 void main() {
   group('catalog', () {
-    test('board ids are unique, typed, and all free for now', () {
+    // Which items are free / locked (F11) is checked in wallet_test.dart.
+    test('board ids are unique and typed', () {
       final ids = CosmeticCatalog.boards.map((b) => b.id).toList();
       expect(ids.toSet().length, ids.length);
       expect(ids, containsAll(['classic', 'wood', 'neon', 'candy', 'ocean']));
-      for (final item in CosmeticCatalog.all) {
-        expect(item.unlock, CosmeticUnlock.free);
-        expect(item.price, 0);
-      }
       for (final b in CosmeticCatalog.boards) {
         expect(b.type, CosmeticType.board);
       }
@@ -118,26 +114,6 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(seconds: 3));
     await _disposeScreen(tester);
-  });
-
-  testWidgets('Settings lists every board theme and equips a tapped one',
-      (tester) async {
-    final settings = SettingsController();
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
-      home: SettingsScreen(settings: settings),
-    ));
-
-    expect(find.text('Game theme'), findsOneWidget);
-    for (final b in CosmeticCatalog.boards) {
-      expect(find.byKey(ValueKey('board-theme-${b.id}')), findsOneWidget);
-    }
-
-    final neon = find.byKey(const ValueKey('board-theme-neon'));
-    await tester.ensureVisible(neon);
-    await tester.tap(neon);
-    await tester.pump();
-    expect(settings.boardThemeId, 'neon');
   });
 
   group('game screens', () {

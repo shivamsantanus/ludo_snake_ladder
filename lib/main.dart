@@ -5,6 +5,7 @@ import 'core/audio_service.dart';
 import 'core/haptics_service.dart';
 import 'core/music_service.dart';
 import 'core/settings_controller.dart';
+import 'economy/wallet_controller.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -18,23 +19,32 @@ Future<void> main() async {
   AudioService.instance.configure(settings);
   HapticsService.instance.configure(settings);
   MusicService.instance.configure(settings);
+  // Coins and owned items (F11). On its first run the wallet keeps whatever
+  // is equipped (everything was free before); then anything equipped that
+  // isn't owned goes back to the free default.
+  final wallet = await WalletController.load(
+      equipped: [settings.boardThemeId, settings.backdropId]);
+  settings.keepOwned(wallet.owns);
   // Fire-and-forget: gathers ad consent (Google's form for EEA/UK users), then
   // starts the Mobile Ads SDK on Android/iOS (no-op elsewhere). Not awaited:
   // the UI shouldn't wait on it, and banners load once ads are allowed.
   AdsService.instance.initialize();
-  runApp(LudoSnakeLadderApp(settings: settings));
+  runApp(LudoSnakeLadderApp(settings: settings, wallet: wallet));
 }
 
 class LudoSnakeLadderApp extends StatelessWidget {
   final SettingsController settings;
 
-  const LudoSnakeLadderApp({super.key, required this.settings});
+  /// The coin wallet. Null (bare tests) leaves the coin UI out.
+  final WalletController? wallet;
+
+  const LudoSnakeLadderApp({super.key, required this.settings, this.wallet});
 
   @override
   Widget build(BuildContext context) {
     // The scope lets any screen (the game screens' settings gear) reach the
     // controller without it being passed down every route.
-    return SettingsScope(
+    final app = SettingsScope(
       settings: settings,
       child: ListenableBuilder(
         listenable: settings,
@@ -65,5 +75,7 @@ class LudoSnakeLadderApp extends StatelessWidget {
         },
       ),
     );
+    final wallet = this.wallet;
+    return wallet == null ? app : WalletScope(wallet: wallet, child: app);
   }
 }

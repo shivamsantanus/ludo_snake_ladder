@@ -5,11 +5,15 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/game_storage.dart';
 import '../core/settings_controller.dart';
+import '../economy/coin_widgets.dart';
+import '../economy/daily_bonus_popup.dart';
+import '../economy/wallet_controller.dart';
 import '../games/ludo/ludo_game.dart';
 import '../games/ludo/ludo_screen.dart';
 import '../games/snake_and_ladder/snake_ladder_game.dart';
 import '../games/snake_and_ladder/snake_ladder_screen.dart';
 import '../theme/app_theme.dart';
+import 'customize_screen.dart';
 import 'lobby_screen.dart';
 import 'player_setup_screen.dart';
 import 'settings_screen.dart';
@@ -38,7 +42,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final GameStorage _storage = GameStorage();
 
   /// The saved in-progress game, if any. Drives the Resume card.
@@ -52,10 +56,32 @@ class _HomeScreenState extends State<HomeScreen>
   );
   bool _introDecided = false;
 
+  /// The coin chip, so the daily bonus coins know where to fly.
+  final GlobalKey _chipKey = GlobalKey();
+
+  /// Daily bonus coins already in the wallet but not yet shown on the chip
+  /// (they're still in the popup). [_chipCount] counts them onto the chip,
+  /// 0 → 1, as the flying coins land.
+  int _held = 0;
+  late final AnimationController _chipCount = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  )..addStatusListener((s) {
+      if (s == AnimationStatus.completed) setState(() => _held = 0);
+    });
+  bool _dailyShowing = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _reloadSave();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Left open past midnight: the next day's bonus on coming back.
+    if (state == AppLifecycleState.resumed) _maybeDailyBonus();
   }
 
   @override
@@ -69,16 +95,53 @@ class _HomeScreenState extends State<HomeScreen>
         !HomeScreen._introPlayed && !MediaQuery.disableAnimationsOf(context);
     HomeScreen._introPlayed = true;
     if (play) {
-      _intro.forward();
+      _intro.forward().then((_) => _maybeDailyBonus());
     } else {
       _intro.value = 1;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _maybeDailyBonus());
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _intro.dispose();
+    _chipCount.dispose();
     super.dispose();
+  }
+
+  /// The first home visit of the day pays the daily bonus and shows it
+  /// (F11). Checked once the opening animation ends, on coming back from any
+  /// screen opened here, and when the app returns to the foreground.
+  Future<void> _maybeDailyBonus() async {
+    if (!mounted || _dailyShowing) return;
+    // Not while a game or another screen is on top.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final wallet = WalletScope.read(context);
+    final bonus = wallet?.claimDaily(DateTime.now());
+    if (bonus == null) return;
+    _dailyShowing = true;
+    _chipCount.value = 0;
+    setState(() => _held = bonus.amount);
+    await showDailyBonus(
+      context,
+      bonus: bonus,
+      chipKey: _chipKey,
+      onLanded: _landBonus,
+    );
+    _dailyShowing = false;
+    if (mounted && _held > 0 && !_chipCount.isAnimating) _landBonus();
+  }
+
+  /// The flying coins reached the chip: count them on.
+  void _landBonus() {
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _held = 0);
+    } else {
+      _chipCount.forward(from: 0);
+    }
   }
 
   Future<void> _reloadSave() async {
@@ -93,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute(builder: (_) => PlayerSetupScreen(gameType: type)),
     );
     _reloadSave();
+    _maybeDailyBonus();
   }
 
   Future<void> _resume() async {
@@ -102,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute(builder: (_) => _screenFor(saved)),
     );
     _reloadSave();
+    _maybeDailyBonus();
   }
 
   /// Rebuild the correct game + screen from a saved envelope.
@@ -123,16 +188,28 @@ class _HomeScreenState extends State<HomeScreen>
     _reloadSave();
   }
 
-  void _openSettings() {
-    Navigator.of(context).push(
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SettingsScreen(settings: widget.settings)),
     );
+    _maybeDailyBonus();
   }
 
-  void _openOnline() {
-    Navigator.of(context).push(
+  Future<void> _openCustomize(WalletController wallet) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            CustomizeScreen(settings: widget.settings, wallet: wallet),
+      ),
+    );
+    _maybeDailyBonus();
+  }
+
+  Future<void> _openOnline() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const OnlineLobbyScreen()),
     );
+    _maybeDailyBonus();
   }
 
   /// One step of the opening animation: fades in and rises [dy] px, with a
@@ -151,6 +228,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final wallet = WalletScope.of(context);
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -308,6 +386,25 @@ class _HomeScreenState extends State<HomeScreen>
                       );
                     },
                   ),
+                  // The balance, top-left opposite the gear (user, F11);
+                  // tap for the Customize shop.
+                  if (wallet != null)
+                    Positioned(
+                      top: 10,
+                      left: 14,
+                      child: _step(
+                        1.6,
+                        0.4,
+                        dy: 0,
+                        _BonusChip(
+                          key: _chipKey,
+                          amount: wallet.coins,
+                          held: _held,
+                          count: _chipCount,
+                          onTap: () => _openCustomize(wallet),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     top: 4,
                     right: 4,
@@ -329,6 +426,55 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The home coin chip. While daily bonus coins are [held] back it shows the
+/// balance without them, then [count] (0 → 1) counts them on with a gold
+/// glow.
+class _BonusChip extends StatelessWidget {
+  final int amount;
+  final int held;
+  final Animation<double> count;
+  final VoidCallback onTap;
+
+  const _BonusChip({
+    super.key,
+    required this.amount,
+    required this.held,
+    required this.count,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: count,
+      builder: (context, _) {
+        final v = count.value;
+        final shown =
+            amount - (held * (1 - Curves.easeOut.transform(v))).round();
+        final glow = count.isAnimating ? math.sin(v * math.pi) : 0.0;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: glow <= 0
+                ? null
+                : [
+                    BoxShadow(
+                      color: CoinColors.gold.withValues(alpha: 0.6 * glow),
+                      blurRadius: 18,
+                      spreadRadius: 2,
+                    ),
+                  ],
+          ),
+          child: Transform.scale(
+            scale: 1 + 0.08 * glow,
+            child: CoinChip(amount: shown, onTap: onTap),
+          ),
+        );
+      },
     );
   }
 }

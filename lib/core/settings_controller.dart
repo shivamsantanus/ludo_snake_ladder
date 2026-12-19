@@ -202,6 +202,13 @@ class SettingsController extends ChangeNotifier {
     _save((prefs) => prefs.setString(backdropKey, id));
   }
 
+  /// Puts back the free defaults for any equipped item that [owns] says
+  /// isn't owned (F11), e.g. after the wallet's data was cleared on its own.
+  void keepOwned(bool Function(String id) owns) {
+    if (!owns(_boardThemeId)) setBoardThemeId(CosmeticCatalog.defaultBoardId);
+    if (!owns(_backdropId)) setBackdropId(CosmeticCatalog.defaultBackdropId);
+  }
+
   void setSoundEnabled(bool value) {
     if (value == _soundEnabled) return;
     _soundEnabled = value;

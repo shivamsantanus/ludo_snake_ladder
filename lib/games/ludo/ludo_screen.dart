@@ -19,6 +19,8 @@ import '../../core/online/emote_feed.dart';
 import '../../core/online/online_match.dart';
 import '../../cosmetics/backdrops.dart';
 import '../../cosmetics/dice_styles.dart';
+import '../../economy/match_coins.dart';
+import '../../economy/wallet_controller.dart';
 import '../../screens/home_screen.dart' show GameType;
 import '../../screens/how_to_play_screen.dart';
 import '../../theme/app_theme.dart' show SkinChrome;
@@ -140,6 +142,11 @@ class _LudoScreenState extends State<LudoScreen>
   // many times after a win); re-armed when a rematch clears the winner.
   bool _matchEndAdShown = false;
 
+  /// Coins this match paid (F11): set once when the winner is decided, null
+  /// again on a rematch. Null also when it paid nothing.
+  int? _coinsEarned;
+  bool _matchPaid = false;
+
   /// Online only: keeps this engine in lock-step with the room.
   MatchSync? _sync;
 
@@ -216,13 +223,33 @@ class _LudoScreenState extends State<LudoScreen>
     _persist();
     if (game.winnerId != null) {
       _closePause();
+      _payMatch();
       if (!_matchEndAdShown) {
         _matchEndAdShown = true;
         AdsService.instance.maybeShowInterstitial();
       }
     } else {
       _matchEndAdShown = false; // rematch/reset re-arms it
+      _matchPaid = false;
+      _coinsEarned = null;
     }
+  }
+
+  /// Pays this device's coins for the match, once (F11). A finish replayed
+  /// while catching up on rejoin pays nothing: it ended before this device
+  /// came back.
+  void _payMatch() {
+    if (_matchPaid) return;
+    _matchPaid = true;
+    if (_sync?.isCatchingUp ?? false) return;
+    final local = _session.localPlayerId;
+    _coinsEarned = payMatch(
+      WalletScope.read(context),
+      players: game.players,
+      winnerId: game.winnerId!,
+      localPlayerId: local,
+      localPlayerLeft: local != null && game.hasLeft(local),
+    )?.total;
   }
 
   @override
@@ -618,6 +645,7 @@ class _LudoScreenState extends State<LudoScreen>
             backLabel: online?.backLabel ?? 'Back to menu',
             backIcon: online?.backIcon ?? Icons.home_rounded,
             onBackToMenu: () => Navigator.of(context).pop(),
+            coinsEarned: _coinsEarned,
           );
         }
 

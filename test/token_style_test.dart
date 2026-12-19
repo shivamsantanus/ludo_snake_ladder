@@ -6,7 +6,6 @@ import 'package:ludo_snake_ladder/core/models/player.dart';
 import 'package:ludo_snake_ladder/core/settings_controller.dart';
 import 'package:ludo_snake_ladder/cosmetics/cosmetic_catalog.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_piece.dart';
-import 'package:ludo_snake_ladder/cosmetics/token_previews.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_skin.dart';
 import 'package:ludo_snake_ladder/cosmetics/token_styles.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_board.dart';
@@ -15,7 +14,6 @@ import 'package:ludo_snake_ladder/games/ludo/ludo_models.dart';
 import 'package:ludo_snake_ladder/games/ludo/ludo_screen.dart';
 import 'package:ludo_snake_ladder/games/snake_and_ladder/snake_ladder_board_view.dart';
 import 'package:ludo_snake_ladder/main.dart';
-import 'package:ludo_snake_ladder/screens/settings_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 import 'package:ludo_snake_ladder/theme/board_skin.dart';
 
@@ -155,35 +153,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-
-  testWidgets('Settings shows the equipped theme\'s pieces and swaps them',
-      (tester) async {
-    final settings = SettingsController();
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
-      home: SettingsScreen(settings: settings),
-    ));
-    final list = find.byType(Scrollable).first;
-    final pieces = find.byKey(const ValueKey('theme-pieces-highlight'));
-    await tester.scrollUntilVisible(pieces, 200, scrollable: list);
-    expect(find.text('Classic pieces'), findsOneWidget);
-    // No separate token or highlight pickers: the theme is the only choice.
-    expect(find.text('Tokens'), findsOneWidget); // the strip's caption only
-    expect(find.byKey(const ValueKey('highlight-theme')), findsNothing);
-
-    final neon = find.byKey(const ValueKey('board-theme-neon'));
-    await tester.ensureVisible(neon);
-    await tester.pump();
-    await tester.tap(neon);
-    await tester.pump();
-    expect(settings.boardThemeId, 'neon');
-    expect(find.text('Neon pieces'), findsOneWidget);
-    final preview =
-        tester.widget<HighlightPreview>(find.byType(HighlightPreview));
-    expect(preview.highlight, TokenHighlight.glow);
-    expect(preview.style, isA<NeonTokenStyle>());
-    await tester.pumpWidget(const SizedBox());
-  });
 
   test('highlight strokes are deep on light tracks, light on dark ones', () {
     const red = Color(0xFFE53935);

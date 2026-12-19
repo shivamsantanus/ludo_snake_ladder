@@ -215,9 +215,9 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F11** (F5 done 2026-12-18): ask the user F11's open questions
-first (see the Economy chunk); if they aren't ready, do F9. The phone pass
-runs alongside.
+**NEXT UP: F7** (rewarded ads, Economy part 2), after F11 (done
+2026-12-19). Before it starts, the USER creates a rewarded ad unit in AdMob.
+F11's phone pass runs alongside.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -303,7 +303,20 @@ runs alongside.
 - [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
       AdMob rewarded unit): "watch to unlock this item", "watch to double this
       match's coins", "watch for a free daily coin bonus", with a daily cap.
-      Do it after F11. See the "Economy" chunk.
+      Do it after F11. See the "Economy" chunk. FIRST ITEM (user, at F11):
+      "watch an ad to double this match's coins" on the results view, next
+      to the "+N coins" line. USER PICKED **B** (2026-12-19): its own
+      full-width button under the coins line, "Watch an ad: double to +90"
+      (mockup `screenshots/mockups/f11/double_*.png`, right half; render
+      with `tool/screenshots/mockup_f11_test.dart`). Plays the full ad;
+      pays the match's coins again only in `onUserEarnedReward`. Needs a
+      rewarded unit the USER creates in AdMob, and the R3e consent prompt.
+- [ ] **F23 — Paid "remove ads" (Play Billing).** Wanted by the user
+      (2026-12-18, at F11's questions). A one-off in-app purchase that turns
+      off the banner and interstitial ads (rewarded ads stay available, since
+      they're opt-in). Coin packs could come with it if the user wants them.
+      Needs its own policy work (Play Billing, data-safety form, privacy
+      policy, restoring purchases after a reinstall). Do it after F7.
 - [ ] **F8 — Additional game.** The user must pick the game and its rules
       first. Don't start without that.
 - [ ] **F9 — Housekeeping (small).** Bump `firebase_database` /
@@ -324,12 +337,21 @@ runs alongside.
       has a Dice tile. Details: "Chunk: F10 Themes part 3" in
       `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build, look
       at the die in each theme mid-roll and on a 6.
-- [ ] **F11 — Economy, part 1: coins + Customize shop + unlocks.** A
-      persisted coin wallet, coins earned per match, locked/owned/equipped
-      state for every catalog item, a Customize screen (Themes only: since
-      F2/F10 a theme bundles board + tokens + animation + dice) with previews and "buy for N coins", and a coin chip on home plus
-      a "+N coins" line on the results view. No ads yet (that's F7). See the
-      "Economy" chunk. NEEDS USER first: the open questions listed there.
+- [x] **F11 — Economy, part 1: coins + Customize shop + unlocks.** DONE
+      2026-12-19 (525 tests, analyze clean). Coins (a ₹ coin painted in
+      code), a local `WalletController` (`lib/economy/`), payouts per finished
+      match (halved vs bots only, nothing for a player who left), a big
+      "+N coins" line on the results view, a coin chip top-left on home that
+      opens the new Customize shop (themes two a row → a theme preview screen
+      → Buy with a confirmation sheet; backgrounds three a row), Classic free
+      and the other themes locked, backdrops sold too, Constellation and Chalk
+      reserved for ads (F7). Settings lost its pickers for a single Customize
+      row. Daily bonus: a mid-screen popup on the first home visit of the day
+      (rays, flipping coin, count-up, 7-day streak, Collect → coins fly to the
+      chip), at rest with reduce motion. Details: "Chunk: F11" in
+      `PLAN_ARCHIVE.md`. NOT yet checked on a phone: buy a theme, finish a
+      match vs a bot and vs a friend, and see the bonus popup on a new day
+      (or after clearing app data).
 - [x] **F12 — Ludo screen redesign.** DONE 2026-12-06 (178 tests, analyze
       clean). Corner player cards replace the dock on Ludo; one die
       (`GlobalKey`) moves into the active card; card-edge idle timer with a
@@ -564,7 +586,14 @@ before re-deriving how something works.
 - **Pause (F20):** local matches only. `pause_card.dart` (route + card),
   `pause_snake.dart` (the snake behind it), `_pause` in each game screen on
   the same `_onHold` as "Leave the game?" and How to play.
-- **Tests:** 481 passing, analyze clean (as of 2026-12-18, after F5).
+- **Economy (F11):** `lib/economy/`: `WalletController` + `WalletScope`
+  (coins, owned ids, daily streak, ledger; `shared_preferences`),
+  `RewardRules`, `payMatch` (called once per finished match by both game
+  screens), `CoinIcon` / `CoinChip` / `CoinAmount`, `showDailyBonus`
+  (popup on home). Catalog items carry `unlock` + `price`. Shop:
+  `lib/screens/customize_screen.dart` (opened from the home chip and the
+  Settings "Customize" row); `settings.keepOwned` drops unowned picks.
+- **Tests:** 525 passing, analyze clean (as of 2026-12-19, after F11).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 
@@ -684,9 +713,9 @@ needing state from any other chunk. Work through them in any order.
     theme = board + tokens + animation + dice since F2/F10), a grid of
     live previews. States: Equipped / Owned (tap to equip) / Locked (buy or watch).
     Moves the F1/F2/F10 pickers out of Settings into here.
-  - Results view: "+35 coins" with a count-up, plus the F7 "Watch to double"
-    button.
-  - Small "+N" toast when the daily bonus is granted.
+  - Results view: "+35 coins" with a count-up (built in F11), plus the F7
+    "Watch an ad: double to +N" full-width button (user picked B).
+  - Daily bonus (built in F11): a mid-screen popup, not a toast (user).
 - **Rewarded ads (F7):** `RewardedAd` from `google_mobile_ads` (already a
   dependency). A new rewarded unit id in AdMob (USER creates it); debug uses
   Google's test rewarded id like the banner/interstitial already do. Add
@@ -711,9 +740,34 @@ needing state from any other chunk. Work through them in any order.
   data-safety form if anything new is collected (nothing new is planned).
   Real-money purchases (IAP / Play Billing, "remove ads", coin packs) are OUT
   of scope here and would be their own phase with their own policy work.
-- **Open questions for the user (ask at the start of F11):** currency name and
-  icon; the starting price/reward numbers above; which items start free vs
-  coins vs ad-locked; whether a "remove ads" purchase is ever wanted.
+- **F11 DECISIONS (user, 2026-12-18), replacing the open questions:**
+  - Currency: **Coins**. Icon (user, 2026-12-18, from a reference picture):
+    a flat gold coin (light rim, two-tone face) with a raised **₹** instead
+    of a $. Painted in code (`_CoinPainter` in `lib/economy/coin_widgets.dart`; the ₹ is a
+    path, not a font glyph). Close-up: `screenshots/mockups/f11/coin.png`.
+  - Themes: **Classic (+ Classic Night) is free; Wood, Neon, Candy and Ocean
+    are locked** behind coins.
+  - Backdrops **join the shop** as their own tab: None, Oak and Doodles are
+    free (Doodles is the default), the rest are cheap.
+  - Numbers: **keep the plan's starting numbers above** and tune them later
+    (they live in one rules file).
+  - Existing players: **whatever is equipped when F11 first runs stays owned
+    for good**; everything else locks. A fresh install equips the free
+    defaults, so nothing extra is granted.
+  - **Reserve some items for ads now**: they show "▶ x3" but stay locked
+    until F7 adds rewarded ads. All other locked items cost coins.
+  - Shop location: **coin chip on home → Customize screen**, plus a
+    "Customize" row in Settings. The theme and backdrop pickers **move out of
+    Settings** into Customize.
+  - A paid **"remove ads" purchase is wanted later**: a new phase, F23.
+- **Starting numbers chosen by Claude within those decisions (not yet seen
+  by the user, all in `lib/economy/reward_rules.dart` / the catalog):**
+  finish +10; win +25, plus 10 for each opponent after the first; half (rounded
+  up) when every opponent is a bot; a forfeit or quit pays nothing. Daily bonus
+  20, 25, 30 … up to 50 on day 7 and after; a missed day restarts the streak.
+  Theme prices: Wood 150, Candy 250, Ocean 300, Neon 400. Backdrops cost 50
+  (Maple, Dense doodles, Big doodles) or 75 (Walnut, Felt, Colour doodles,
+  Doodles on oak). Ad-reserved: Constellation and Chalk, 3 ads each.
 - **Tests:** `WalletController` unit tests (earn/spend/insufficient funds/
   persistence round-trip/daily bonus across dates/unknown ids), a widget test
   for the Customize screen's lock → buy → equip flow, and a fake ad service so

@@ -2705,3 +2705,77 @@ Roadmap entry as it stood when the work started (verbatim):
         recommends bubble + mixed). Build notes: a new `/matches/<CODE>/emotes`
         path (own uid, an emote id from a fixed list, client cooldown ~3 s), so
         another rules deploy; S&L gets the same (it has corner cards since F19).
+
+### Chunk: F11 Economy part 1 — coins, Customize shop, unlocks, daily bonus ✅ done + tested (2026-12-19)
+- **Roadmap entry while in progress (verbatim, 2026-12-18):**
+
+- [~] **F11 — Economy, part 1: coins + Customize shop + unlocks.**
+      PROGRESS 2026-12-18. USER PICKS from the mockups: coin chip = coin +
+      number only, NO arrow, anywhere the balance shows; chip top-left on
+      home (taps through to Customize); shop themes two a row, a tap opens
+      the theme's preview screen (the "B showcase": big board, its tokens /
+      ready-to-move / dice, Equip or "Buy for N"), Buy asks for confirmation
+      in a sheet; results = one big "+N coins" line above Rematch, just the
+      amount, no breakdown; prices and payouts as listed in the Economy chunk.
+      BUILT (517 tests then, analyze clean): `lib/economy/` (wallet, rules,
+      `coin_widgets.dart` = `CoinIcon` / `CoinChip` / `CoinAmount`,
+      `match_coins.dart` = `payMatch`, `WalletScope`), `main.dart` loads the
+      wallet (first run keeps the equipped items, then `keepOwned`),
+      `lib/screens/customize_screen.dart` (`CustomizeScreen`,
+      `ThemePreviewScreen`, `showBuySheet`), the home chip, Settings' single
+      "Look → Customize" row (the theme / background pickers are gone from
+      Settings), both game screens pay once per finished match (not while
+      catching up on rejoin, not if this device's player had left; a rematch
+      re-arms) and pass `coinsEarned` to `GameResultView`.
+      Tests: `test/wallet_test.dart`, `test/customize_screen_test.dart`;
+      the old Settings-picker tests were removed.
+      Renders: `tool/screenshots/mockup_f11_test.dart` (incl. `built_*` =
+      the real screens, `double_*` = F7 options) and the daily bonus demo
+      `tool/screenshots/mockup_f11_bonus_test.dart` +
+      `make_f11_bonus_demo.sh` → `screenshots/mockups/f11/bonus_demo_*.mp4`.
+      LEFT: the DAILY BONUS (user: mid-screen and it must feel rewarding).
+      The demo is a centred popup over home: rays + a coin that flips in,
+      "+25" counting up, a 7-day streak row (past ticked, today glowing),
+      "Collect" → coins fly to the top-left chip, which counts up. WAITING
+      for approval; then build it (claim on the first home visit of the day
+      with `wallet.claimDaily(DateTime.now())`, skip the animation with
+      reduce motion), test it, phone-check and commit F11. A
+      persisted coin wallet, coins earned per match, locked/owned/equipped
+      state for every catalog item, a Customize screen (Themes only: since
+      F2/F10 a theme bundles board + tokens + animation + dice) with previews and "buy for N coins", and a coin chip on home plus
+      a "+N coins" line on the results view. No ads yet (that's F7). See the
+      "Economy" chunk. NEEDS USER first: the open questions listed there.
+
+- **Finished 2026-12-19.** User approved the daily bonus demo ("build the
+  bonus popup") and picked **B** for F7's double-coins button (full-width,
+  recorded on F7 in the plan).
+- **Daily bonus, built:** `lib/economy/daily_bonus_popup.dart`
+  (`showDailyBonus` → `DailyBonusPopup`), a see-through `showGeneralDialog`
+  route, so Back works: Back = Collect (`PopScope`), never leaves the app.
+  One `Ticker` drives the demo's timeline (intro 2.1 s; outro from the tap:
+  card out 0.05–0.45 s, 8 coins fly 0.15 s + 0.05 s stagger over 0.75 s,
+  `onLanded` at 0.6 s, route pops at 1.3 s). Collect before the intro ends
+  skips to its end. Coins fly to the home chip's centre (a `GlobalKey` on
+  the chip; falls back to the top-left). Reduce motion: no ticker, card at
+  rest, Collect closes at once. Past day 7 the streak row keeps today on
+  D7 (6 ticks); day 1 says "Come back tomorrow for +25".
+- **Home wiring** (`home_screen.dart`): `_maybeDailyBonus()` runs when the
+  opening animation ends (post-frame if skipped), after every screen opened
+  from home returns, and on app resume (`WidgetsBindingObserver`, for a
+  phone left open past midnight); skipped while another route is on top.
+  `claimDaily` pays straight away (safe if the app is killed mid-popup);
+  the chip holds back the amount (`_held`) and `_BonusChip` counts it on
+  over 600 ms with a gold glow when the coins land.
+- **Tests:** `test/daily_bonus_test.dart` (8): first visit pays + chip
+  holds then counts, already paid today = no popup, streak ticks and
+  tomorrow's amount, day 9 stays on D7, a missed day restarts, reduce
+  motion, Back collects, early Collect. Any test or mockup that shows home
+  with a fresh wallet now gets the popup: pass `lastDaily: DateTime.now()`
+  to the `WalletController` to keep it away (done in
+  `customize_screen_test.dart` and the F11 mockups).
+- **Renders:** `mockup_f11_bonus_test.dart` now also films the BUILT popup
+  over the real home ("real popup frames"), `make_f11_bonus_demo.sh` →
+  `screenshots/mockups/f11/bonus_real_{light,dark}.{mp4,gif}`.
+- **Gotcha:** `showGeneralDialog` on this Flutter has no
+  `reverseTransitionDuration`; `transitionDuration: Duration.zero` is
+  enough since the popup animates itself.
