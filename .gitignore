@@ -21,3 +21,7 @@ ios/.symlinks/
 
 # Local UI screenshots (flutter test tool/screenshots)
 /screenshots/
+
+# Local test builds (APKs dropped in the project root for phones)
+/*.apk
+/*.aab

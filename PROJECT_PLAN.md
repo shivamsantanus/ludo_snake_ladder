@@ -167,7 +167,8 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       the AdMob GDPR consent message.
 - [ ] **R4 — Publish (mostly the user; Claude drafts).** Play Console app,
       store listing text, data-safety and content-rating forms, upload the
-      bundle. FIRST (user, from R3): back up the upload keystore +
+      bundle. FIRST (user, from R3): create the AdMob REWARDED unit (F7) so
+      Claude can put its id in `ads_service.dart`; back up the upload keystore +
       `key.properties`; replace the `[PLACEHOLDERS]` in `PRIVACY_POLICY.md`
       (developer name, contact email, date, and the Children section: pick
       the target audience, since an audience with under-13s brings in the
@@ -215,9 +216,8 @@ rewrite. See the "Customization" and "Economy" chunks.
       strip (tokens + looping animation). Details: "Chunk: F2 Themes part 2"
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
-**NEXT UP: F7** (rewarded ads, Economy part 2), after F11 (done
-2026-12-19). Before it starts, the USER creates a rewarded ad unit in AdMob.
-F11's phone pass runs alongside.
+**NEXT UP:** F23 (paid "remove ads") or the phone pass; F7 is done
+(2026-12-20) and waits only on the USER's AdMob rewarded unit for R4.
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -300,17 +300,26 @@ F11's phone pass runs alongside.
       (option C) was not picked. Details: "Chunk: F6" in `PLAN_ARCHIVE.md`.
       NOT yet checked on a phone: turn the phone mid-match (both games), and
       check a real 320×50 banner fills the strip.
-- [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
-      AdMob rewarded unit): "watch to unlock this item", "watch to double this
-      match's coins", "watch for a free daily coin bonus", with a daily cap.
-      Do it after F11. See the "Economy" chunk. FIRST ITEM (user, at F11):
-      "watch an ad to double this match's coins" on the results view, next
-      to the "+N coins" line. USER PICKED **B** (2026-12-19): its own
-      full-width button under the coins line, "Watch an ad: double to +90"
-      (mockup `screenshots/mockups/f11/double_*.png`, right half; render
-      with `tool/screenshots/mockup_f11_test.dart`). Plays the full ad;
-      pays the match's coins again only in `onUserEarnedReward`. Needs a
-      rewarded unit the USER creates in AdMob, and the R3e consent prompt.
+- [x] **F7 — Economy, part 2: rewarded videos.** DONE 2026-12-20 (536
+      tests, analyze clean). Opt-in rewarded videos (`RewardedSource` /
+      `AdMobRewarded` in `lib/core/rewarded_ads.dart`, `AdsService.rewarded`),
+      paying only from `onUserEarnedReward`: **Get 2×** on the results view
+      (user's pick B, its own button under "+N coins") and under Collect in
+      the daily bonus popup (A), plus **watch-to-unlock** for Constellation
+      and Chalk (3 videos each, progress kept, tile shows "▶ 1/3"). **5
+      videos a day, shared** (`RewardRules.dailyAdCap`); then the buttons
+      grey out ("2× is back tomorrow" / "Come back tomorrow"). No video
+      loaded → "Not available right now. Try again later." USER
+      (2026-12-20): the buttons say what you get ("Get 2× · +90"), never
+      "watch an ad"; only the ▶ icon marks a video. The post-match
+      interstitial now shows when the player LEAVES the results (Rematch /
+      Back) and is skipped if they took 2× (it used to fire as the match
+      ended, before 2× could be tapped). Details: "Chunk: F7" in
+      `PLAN_ARCHIVE.md`. **NEEDS USER before R4:** create the rewarded unit
+      in AdMob; Claude puts its id in `_releaseRewardedAndroid` (release
+      builds use Google's TEST rewarded unit until then). NOT yet checked on
+      a phone: watch a test video for each offer, and see that a match you
+      doubled shows no interstitial when you leave the results.
 - [ ] **F23 — Paid "remove ads" (Play Billing).** Wanted by the user
       (2026-12-18, at F11's questions). A one-off in-app purchase that turns
       off the banner and interstitial ads (rewarded ads stay available, since
@@ -593,7 +602,12 @@ before re-deriving how something works.
   (popup on home). Catalog items carry `unlock` + `price`. Shop:
   `lib/screens/customize_screen.dart` (opened from the home chip and the
   Settings "Customize" row); `settings.keepOwned` drops unowned picks.
-- **Tests:** 525 passing, analyze clean (as of 2026-12-19, after F11).
+  Rewarded videos (F7): `lib/economy/rewarded_offers.dart` (`watchForCoins`,
+  `watchForItem`, `DoubleCoinsButton`), the wallet's shared daily cap and
+  per-item video progress; tests fake `AdsService.rewarded`.
+- **Tests:** 536 passing, analyze clean (as of 2026-12-20, after F7).
+- **Nightly auto-save:** `tool/auto_commit.ps1`, Windows task "BoardGames
+  auto-commit" at 23:00 (see CLAUDE.md).
 
 ## Feature chunks (pick ONE per context — no cross-dependencies)
 

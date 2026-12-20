@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../economy/coin_widgets.dart';
+import '../economy/rewarded_offers.dart';
+import '../economy/wallet_controller.dart';
 import '../theme/app_theme.dart';
 
 /// One player's final placing, shown in the end-of-game standings list.
@@ -55,6 +57,15 @@ class GameResultView extends StatefulWidget {
   /// the buttons, counting up. Null or 0 hides it.
   final int? coinsEarned;
 
+  /// The match's coins were paid a second time by a rewarded video (F7):
+  /// the line shows twice [coinsEarned] with a "Doubled" tag.
+  final bool coinsDoubled;
+
+  /// Plays the "Get 2×" video (F7). Null hides the offer; so does a match
+  /// that paid nothing, or one already doubled. With today's videos used up
+  /// the button greys out instead.
+  final VoidCallback? onDoubleCoins;
+
   const GameResultView({
     super.key,
     required this.winnerName,
@@ -68,6 +79,8 @@ class GameResultView extends StatefulWidget {
     this.backLabel = 'Back to menu',
     this.backIcon = Icons.home_rounded,
     this.coinsEarned,
+    this.coinsDoubled = false,
+    this.onDoubleCoins,
   });
 
   @override
@@ -143,8 +156,27 @@ class _GameResultViewState extends State<GameResultView>
               child: Column(
                 children: [
                   if (widget.coinsEarned case final coins? when coins > 0) ...[
-                    _CoinsLine(coins: coins),
-                    const SizedBox(height: 14),
+                    Stack(clipBehavior: Clip.none, children: [
+                      _CoinsLine(
+                          coins: widget.coinsDoubled ? coins * 2 : coins),
+                      if (widget.coinsDoubled)
+                        const Positioned(
+                            right: -14, top: -12, child: DoubledTag()),
+                    ]),
+                    const SizedBox(height: 12),
+                    if (!widget.coinsDoubled &&
+                        widget.onDoubleCoins != null &&
+                        rewardedOffersAvailable) ...[
+                      DoubleCoinsButton(
+                        total: coins * 2,
+                        onTap: widget.onDoubleCoins,
+                        capReached: !(WalletScope.of(context)
+                                ?.canWatchAd(DateTime.now()) ??
+                            false),
+                      ),
+                      const SizedBox(height: 14),
+                    ] else
+                      const SizedBox(height: 2),
                   ],
                   if (widget.onRematch != null) ...[
                     SizedBox(

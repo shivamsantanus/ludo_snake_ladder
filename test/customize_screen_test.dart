@@ -165,19 +165,7 @@ void main() {
       expect(settings.backdropId, 'bg-felt');
     });
 
-    testWidgets('an ad-only background says it unlocks with videos',
-        (t) async {
-      final settings = SettingsController();
-      final wallet = WalletController(coins: 1000);
-      await _open(t, settings, wallet);
-      await _tap(t, 'shop-tab-backgrounds');
-      await _tap(t, 'shop-backdrop-bg-chalk');
-      expect(find.textContaining('watching 3 videos'), findsOneWidget);
-      expect(find.byKey(const ValueKey('buy-confirm')), findsNothing);
-      await _tap(t, 'buy-ok');
-      expect(wallet.coins, 1000);
-      expect(settings.backdropId, isNot('bg-chalk'));
-    });
+    // An ad-only background's watch-to-unlock sheet: rewarded_test.dart.
   });
 
   group('entry points', () {

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'ad_consent.dart';
+import 'rewarded_ads.dart';
 
 /// Central home for AdMob configuration and one-time initialization.
 ///
@@ -12,6 +13,9 @@ import 'ad_consent.dart';
 ///  - **Interstitial** — one full-screen ad shown at a natural break (when a
 ///    match ends), managed imperatively here via [loadInterstitial] /
 ///    [maybeShowInterstitial], rate-limited by [minInterstitialGap].
+///  - **Rewarded** (F7) — opt-in videos that pay a reward ("2×" coins, an
+///    item unlock); [rewarded], loaded after the SDK starts and after each
+///    show.
 ///
 /// Ads are only supported on Android/iOS. On web and Windows the
 /// `google_mobile_ads` plugin channel doesn't exist, so [isSupported] gates
@@ -93,7 +97,10 @@ class AdsService {
     adsReady.value = true;
     // Warm up the first post-match interstitial so it's ready by the time the
     // earliest match could end.
-    if (preloadOnStart) loadInterstitial();
+    if (preloadOnStart) {
+      loadInterstitial();
+      rewarded.load();
+    }
   }
 
   /// Restores the initial state. Tests only.
@@ -105,6 +112,7 @@ class AdsService {
     _interstitial = null;
     _loadingInterstitial = false;
     _lastInterstitialShownAt = null;
+    rewarded = _defaultRewarded();
   }
 
   // --- Ad unit IDs -----------------------------------------------------------
@@ -149,6 +157,37 @@ class AdsService {
     }
     return isIos ? _testInterstitialIos : _testInterstitialAndroid;
   }
+
+  // Google's official TEST rewarded unit IDs (debug always uses these).
+  static const _testRewardedAndroid = 'ca-app-pub-3940256099942544/5224354917';
+  static const _testRewardedIos = 'ca-app-pub-3940256099942544/1712485313';
+
+  // TODO(R4): the user creates a rewarded unit in AdMob for the "Board Games"
+  // Android app; put its id here. Until then release builds use the TEST unit
+  // too (no real rewarded ads are served, and none are clicked by us).
+  static const _releaseRewardedAndroid = _testRewardedAndroid;
+  static const _releaseRewardedIos = _testRewardedIos;
+
+  /// The rewarded ad unit ID for the current platform and build mode.
+  String get rewardedAdUnitId {
+    final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+    if (kReleaseMode) {
+      return isIos ? _releaseRewardedIos : _releaseRewardedAndroid;
+    }
+    return isIos ? _testRewardedIos : _testRewardedAndroid;
+  }
+
+  // --- Rewarded (F7) ---------------------------------------------------------
+
+  /// The rewarded videos. Tests replace it with a fake [RewardedSource]
+  /// ([resetForTest] puts the real one back).
+  late RewardedSource rewarded = _defaultRewarded();
+
+  RewardedSource _defaultRewarded() => AdMobRewarded(
+        supported: () => isSupported,
+        ready: adsReady,
+        unitId: () => rewardedAdUnitId,
+      );
 
   // --- Interstitial (post-match) ---------------------------------------------
   // ONE full-screen ad shown at a natural break — when a match ends, over the

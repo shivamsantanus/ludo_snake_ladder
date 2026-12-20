@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../core/rewarded_ads.dart';
 import '../theme/app_theme.dart';
 import 'coin_widgets.dart';
 import 'reward_rules.dart';
+import 'rewarded_offers.dart';
 import 'wallet_controller.dart';
 
 /// Shows the daily bonus popup mid-screen (F11, user: "should be felt like
@@ -18,11 +20,16 @@ import 'wallet_controller.dart';
 /// The coins are already in the wallet ([WalletController.claimDaily] paid
 /// them); this is only the show. With "reduce motion" the popup appears at
 /// rest and Collect closes it at once.
+///
+/// [onDouble] (F7) puts a "Get 2×" button under Collect: it plays a
+/// rewarded video that pays the bonus again, and the popup shows the doubled
+/// amount when it returns [RewardedResult.rewarded]. Null hides the button.
 Future<void> showDailyBonus(
   BuildContext context, {
   required DailyBonus bonus,
   GlobalKey? chipKey,
   VoidCallback? onLanded,
+  Future<RewardedResult> Function()? onDouble,
 }) {
   return showGeneralDialog<void>(
     context: context,
@@ -33,6 +40,7 @@ Future<void> showDailyBonus(
       bonus: bonus,
       chipKey: chipKey,
       onLanded: onLanded,
+      onDouble: onDouble,
     ),
   );
 }
@@ -43,12 +51,14 @@ class DailyBonusPopup extends StatefulWidget {
   final DailyBonus bonus;
   final GlobalKey? chipKey;
   final VoidCallback? onLanded;
+  final Future<RewardedResult> Function()? onDouble;
 
   const DailyBonusPopup({
     super.key,
     required this.bonus,
     this.chipKey,
     this.onLanded,
+    this.onDouble,
   });
 
   @override
@@ -84,6 +94,11 @@ class _DailyBonusPopupState extends State<DailyBonusPopup>
   double? _tapAt;
   bool _landed = false;
   bool _closed = false;
+
+  /// F7: the bonus was paid twice; a video is up; no video could play.
+  bool _doubled = false;
+  bool _doubling = false;
+  bool _unavailable = false;
 
   // Where the coins fly from and to, fixed at the tap.
   Offset _from = Offset.zero;
@@ -130,8 +145,24 @@ class _DailyBonusPopupState extends State<DailyBonusPopup>
     Navigator.of(context).pop();
   }
 
+  Future<void> _double() async {
+    final onDouble = widget.onDouble;
+    if (onDouble == null || _doubled || _doubling || _tapAt != null) return;
+    setState(() {
+      _doubling = true;
+      _unavailable = false;
+    });
+    final result = await onDouble();
+    if (!mounted) return;
+    setState(() {
+      _doubling = false;
+      _doubled = result == RewardedResult.rewarded;
+      _unavailable = result == RewardedResult.unavailable;
+    });
+  }
+
   void _collect() {
-    if (_tapAt != null) return;
+    if (_tapAt != null || _doubling) return;
     HapticFeedback.lightImpact();
     if (_still) {
       _tapAt = _now;
@@ -187,6 +218,13 @@ class _DailyBonusPopupState extends State<DailyBonusPopup>
               still: _still,
               bonus: widget.bonus,
               onCollect: _collect,
+              doubled: _doubled,
+              onDouble: widget.onDouble == null ||
+                      _doubled ||
+                      !rewardedOffersAvailable
+                  ? null
+                  : _double,
+              unavailable: _unavailable,
             ),
           if (tap != null)
             for (var i = 0; i < _flyingCoins; i++) _flyingCoin(out, i),
@@ -228,6 +266,9 @@ class _Card extends StatelessWidget {
   final bool still;
   final DailyBonus bonus;
   final VoidCallback onCollect;
+  final bool doubled;
+  final VoidCallback? onDouble;
+  final bool unavailable;
 
   const _Card({
     required this.t,
@@ -235,6 +276,9 @@ class _Card extends StatelessWidget {
     required this.still,
     required this.bonus,
     required this.onCollect,
+    required this.doubled,
+    required this.onDouble,
+    required this.unavailable,
   });
 
   @override
@@ -243,8 +287,9 @@ class _Card extends StatelessWidget {
     final inT = _seg(t, 0.15, 0.55);
     final scale = Curves.easeOutBack.transform(inT) * (1 - 0.25 * out);
     final opacity = ((inT * 2).clamp(0.0, 1.0) * (1 - out)).toDouble();
-    final count =
-        (bonus.amount * Curves.easeOutCubic.transform(_seg(t, 1.0, 0.8)))
+    final count = doubled
+        ? bonus.amount * 2
+        : (bonus.amount * Curves.easeOutCubic.transform(_seg(t, 1.0, 0.8)))
             .round();
     final width = math.min(312.0, MediaQuery.sizeOf(context).width - 32);
     final day = bonus.streakDay;
@@ -282,15 +327,21 @@ class _Card extends StatelessWidget {
                           .copyWith(letterSpacing: 2.5)),
                   const SizedBox(height: 4),
                   Semantics(
-                    label: '${bonus.amount} coins',
+                    label: '${doubled ? bonus.amount * 2 : bonus.amount} '
+                        'coins${doubled ? ', doubled' : ''}',
                     excludeSemantics: true,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('+$count',
-                          key: const ValueKey('daily-amount'),
-                          style: _text(54, FontWeight.w900, p.ink)
-                              .copyWith(height: 1.05)),
-                    ),
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('+$count',
+                            key: const ValueKey('daily-amount'),
+                            style: _text(54, FontWeight.w900, p.ink)
+                                .copyWith(height: 1.05)),
+                      ),
+                      if (doubled)
+                        const Positioned(
+                            right: -104, top: 18, child: DoubledTag()),
+                    ]),
                   ),
                   Text('coins', style: _text(16, FontWeight.w700, p.inkSoft)),
                   const SizedBox(height: 16),
@@ -305,7 +356,29 @@ class _Card extends StatelessWidget {
                   const SizedBox(height: 16),
                   Opacity(
                     opacity: _seg(t, 1.7, 0.35),
-                    child: _CollectButton(onTap: onCollect),
+                    child: Column(children: [
+                      _CollectButton(
+                          onTap: onCollect,
+                          label: doubled
+                              ? 'Collect +${bonus.amount * 2}'
+                              : 'Collect'),
+                      if (onDouble != null) ...[
+                        const SizedBox(height: 10),
+                        DoubleCoinsButton(
+                          total: bonus.amount * 2,
+                          onTap: onDouble,
+                          soft: true,
+                          height: 48,
+                        ),
+                      ],
+                      if (unavailable) ...[
+                        const SizedBox(height: 8),
+                        Text(rewardedUnavailableText,
+                            key: const ValueKey('daily-unavailable'),
+                            textAlign: TextAlign.center,
+                            style: _text(12.5, FontWeight.w600, p.inkSoft)),
+                      ],
+                    ]),
                   ),
                 ]),
               ),
@@ -343,7 +416,8 @@ class _Card extends StatelessWidget {
 
 class _CollectButton extends StatefulWidget {
   final VoidCallback onTap;
-  const _CollectButton({required this.onTap});
+  final String label;
+  const _CollectButton({required this.onTap, required this.label});
 
   @override
   State<_CollectButton> createState() => _CollectButtonState();
@@ -356,7 +430,7 @@ class _CollectButtonState extends State<_CollectButton> {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Collect',
+      label: widget.label,
       excludeSemantics: true,
       child: GestureDetector(
         key: const ValueKey('daily-collect'),
@@ -374,7 +448,7 @@ class _CollectButtonState extends State<_CollectButton> {
               color: _pressed ? const Color(0xFFD99A12) : CoinColors.gold,
               borderRadius: AppRadii.buttonRadius,
             ),
-            child: Text('Collect',
+            child: Text(widget.label,
                 style: _text(18, FontWeight.w900, CoinColors.onGold)),
           ),
         ),

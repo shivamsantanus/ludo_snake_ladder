@@ -26,6 +26,9 @@ class WalletController extends ChangeNotifier {
   static const lastDailyKey = 'wallet.lastDaily';
   static const streakKey = 'wallet.streak';
   static const ledgerKey = 'wallet.ledger';
+  static const adsDayKey = 'wallet.adsDay';
+  static const adsCountKey = 'wallet.adsCount';
+  static const adProgressKey = 'wallet.adProgress';
 
   /// How many recent grants the ledger keeps.
   static const ledgerSize = 20;
@@ -37,12 +40,22 @@ class WalletController extends ChangeNotifier {
   final List<LedgerEntry> _ledger;
   final bool _persist;
 
+  /// Rewarded videos paid out on [_adsDay] (F7's daily cap).
+  DateTime? _adsDay;
+  int _adsCount;
+
+  /// Videos watched so far toward each ad-unlocked item.
+  final Map<String, int> _adProgress;
+
   /// An in-memory wallet. Nothing is saved.
   WalletController({
     int coins = 0,
     Iterable<String> owned = const [],
     DateTime? lastDaily,
     int streak = 0,
+    DateTime? adsDay,
+    int adsCount = 0,
+    Map<String, int> adProgress = const {},
   }) : this._(
           coins: coins < 0 ? 0 : coins,
           owned: _paidIds(owned),
@@ -50,6 +63,9 @@ class WalletController extends ChangeNotifier {
           streak: streak,
           ledger: [],
           persist: false,
+          adsDay: adsDay == null ? null : _day(adsDay),
+          adsCount: adsCount,
+          adProgress: Map.of(adProgress),
         );
 
   WalletController._({
@@ -59,12 +75,18 @@ class WalletController extends ChangeNotifier {
     required int streak,
     required List<LedgerEntry> ledger,
     required bool persist,
+    DateTime? adsDay,
+    int adsCount = 0,
+    Map<String, int> adProgress = const {},
   })  : _coins = coins,
         _owned = owned,
         _lastDaily = lastDaily,
         _streak = streak,
         _ledger = ledger,
-        _persist = persist;
+        _persist = persist,
+        _adsDay = adsDay,
+        _adsCount = adsCount,
+        _adProgress = Map.of(adProgress);
 
   /// Loads the saved wallet and returns one that saves each change.
   ///
@@ -78,6 +100,9 @@ class WalletController extends ChangeNotifier {
     DateTime? lastDaily;
     var streak = 0;
     var ledger = <LedgerEntry>[];
+    DateTime? adsDay;
+    var adsCount = 0;
+    var adProgress = <String, int>{};
     var firstRun = false;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -93,6 +118,10 @@ class WalletController extends ChangeNotifier {
           .map(LedgerEntry.tryParse)
           .whereType<LedgerEntry>()
           .toList();
+      adsDay = DateTime.tryParse(prefs.getString(adsDayKey) ?? '');
+      if (adsDay != null) adsDay = _day(adsDay);
+      adsCount = prefs.getInt(adsCountKey) ?? 0;
+      adProgress = _decodeProgress(prefs.getStringList(adProgressKey));
     } catch (e) {
       debugPrint('WalletController.load failed (using an empty wallet): $e');
     }
@@ -103,6 +132,9 @@ class WalletController extends ChangeNotifier {
       streak: streak,
       ledger: ledger,
       persist: true,
+      adsDay: adsDay,
+      adsCount: adsCount,
+      adProgress: adProgress,
     );
     // Write the owned list straight away, so the grant above happens once.
     if (firstRun) wallet._saveOwned();
@@ -203,6 +235,83 @@ class WalletController extends ChangeNotifier {
     return DailyBonus(amount: amount, streakDay: _streak);
   }
 
+  // --- Rewarded videos (F7) -------------------------------------------------
+
+  /// Rewarded videos already paid out on [now]'s local day.
+  int adsWatchedToday(DateTime now) =>
+      _adsDay == _day(now) ? _adsCount : 0;
+
+  /// Whether another rewarded video may pay out today
+  /// ([RewardRules.dailyAdCap], shared by every use).
+  bool canWatchAd(DateTime now) =>
+      adsWatchedToday(now) < RewardRules.dailyAdCap;
+
+  /// Videos watched so far toward the ad-unlocked item [id].
+  int adProgress(String id) => _adProgress[id] ?? 0;
+
+  /// Pays [amount] coins for a rewarded video ("2×" a match or the daily
+  /// bonus). Call it from the video's reward callback only. Counts toward
+  /// today's cap; pays nothing once the cap is used up. Returns what it paid.
+  int earnRewarded(int amount, String reason, DateTime now) {
+    if (!canWatchAd(now)) return 0;
+    _countAd(now);
+    return earn(amount, reason);
+  }
+
+  /// Counts one rewarded video toward the ad-unlocked item [id] (call it
+  /// from the video's reward callback). The item's [CosmeticItem.price]-th
+  /// video unlocks it for good. Does nothing for an unknown, owned or
+  /// coin-priced item, or once today's cap is used up.
+  AdUnlockResult watchedForItem(String id, DateTime now) {
+    final item = CosmeticCatalog.item(id);
+    if (item == null || item.unlock != CosmeticUnlock.ad || owns(id)) {
+      return AdUnlockResult.notApplicable;
+    }
+    if (!canWatchAd(now)) return AdUnlockResult.capReached;
+    _countAd(now);
+    final n = adProgress(id) + 1;
+    if (n >= item.price) {
+      _adProgress.remove(id);
+      _saveProgress();
+      grant(id, 'unlocked by videos');
+      return AdUnlockResult.unlocked;
+    }
+    _adProgress[id] = n;
+    _log(0, 'video $n/${item.price} for $id');
+    notifyListeners();
+    _saveProgress();
+    return AdUnlockResult.progressed;
+  }
+
+  void _countAd(DateTime now) {
+    final today = _day(now);
+    _adsCount = _adsDay == today ? _adsCount + 1 : 1;
+    _adsDay = today;
+    final count = _adsCount;
+    _save((prefs) async {
+      await prefs.setString(adsDayKey, _dateString(today));
+      return prefs.setInt(adsCountKey, count);
+    });
+  }
+
+  void _saveProgress() {
+    final list = [
+      for (final e in _adProgress.entries) '${e.key}:${e.value}',
+    ]..sort();
+    _save((prefs) => prefs.setStringList(adProgressKey, list));
+  }
+
+  static Map<String, int> _decodeProgress(List<String>? raw) {
+    final out = <String, int>{};
+    for (final s in raw ?? const <String>[]) {
+      final i = s.lastIndexOf(':');
+      if (i <= 0) continue;
+      final n = int.tryParse(s.substring(i + 1));
+      if (n != null && n > 0) out[s.substring(0, i)] = n;
+    }
+    return out;
+  }
+
   void _log(int amount, String reason) {
     _ledger.add(LedgerEntry(amount: amount, reason: reason, at: DateTime.now()));
     if (_ledger.length > ledgerSize) _ledger.removeAt(0);
@@ -249,6 +358,9 @@ class WalletController extends ChangeNotifier {
 
 /// What [WalletController.buy] did.
 enum BuyResult { bought, alreadyOwned, notEnoughCoins, notForCoins, unknownItem }
+
+/// What [WalletController.watchedForItem] did.
+enum AdUnlockResult { progressed, unlocked, capReached, notApplicable }
 
 /// A granted daily bonus.
 class DailyBonus {

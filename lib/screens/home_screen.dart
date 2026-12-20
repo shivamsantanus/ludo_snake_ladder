@@ -5,8 +5,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/game_storage.dart';
 import '../core/settings_controller.dart';
+import '../core/rewarded_ads.dart';
 import '../economy/coin_widgets.dart';
 import '../economy/daily_bonus_popup.dart';
+import '../economy/rewarded_offers.dart';
 import '../economy/wallet_controller.dart';
 import '../games/ludo/ludo_game.dart';
 import '../games/ludo/ludo_screen.dart';
@@ -129,9 +131,24 @@ class _HomeScreenState extends State<HomeScreen>
       bonus: bonus,
       chipKey: _chipKey,
       onLanded: _landBonus,
+      onDouble: wallet!.canWatchAd(DateTime.now())
+          ? () => _doubleBonus(wallet, bonus)
+          : null,
     );
     _dailyShowing = false;
     if (mounted && _held > 0 && !_chipCount.isAnimating) _landBonus();
+  }
+
+  /// "Get 2×" in the bonus popup (F7): a rewarded video pays the bonus
+  /// again, and the chip holds the doubled amount back until it lands.
+  Future<RewardedResult> _doubleBonus(
+      WalletController wallet, DailyBonus bonus) async {
+    final result = await watchForCoins(wallet,
+        coins: bonus.amount, reason: 'daily bonus doubled');
+    if (result == RewardedResult.rewarded && mounted) {
+      setState(() => _held = bonus.amount * 2);
+    }
+    return result;
   }
 
   /// The flying coins reached the chip: count them on.

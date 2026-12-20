@@ -19,6 +19,10 @@ class RewardRules {
   static const dailyStep = 5;
   static const dailyMaxStreak = 7;
 
+  /// Rewarded videos (F7) that pay out per local day, shared by every use:
+  /// 2× a match's coins, 2× the daily bonus, and item unlocks.
+  static const dailyAdCap = 5;
+
   /// The coins for one finished match.
   ///
   /// * [won]: a player on this device came 1st.

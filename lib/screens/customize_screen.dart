@@ -8,6 +8,7 @@ import '../cosmetics/dice_styles.dart';
 import '../cosmetics/token_previews.dart';
 import '../economy/coin_widgets.dart';
 import '../economy/reward_rules.dart';
+import '../economy/rewarded_offers.dart';
 import '../economy/wallet_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_dock.dart';
@@ -17,7 +18,8 @@ import '../widgets/game_dock.dart';
 /// Themes sit two a row; tapping one opens its [ThemePreviewScreen] (big
 /// board, its pieces, and Equip / Buy). Backgrounds sit three a row; tapping
 /// an owned one equips it, a locked one opens the buy sheet. Items saved for
-/// rewarded ads (F7) say so and stay locked for now.
+/// rewarded videos (F7) show how many are watched ("▶ 1/3") and open a sheet
+/// that plays the next one.
 class CustomizeScreen extends StatefulWidget {
   final SettingsController settings;
   final WalletController wallet;
@@ -363,7 +365,6 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     late final Color bg;
     late final Widget label;
     VoidCallback? onTap;
@@ -387,9 +388,16 @@ class _ActionButton extends StatelessWidget {
       ]);
       onTap = onBuy;
     } else {
-      bg = p.paperDeep;
-      label = Text('Unlocks with videos soon',
-          style: _text(15, FontWeight.w700, p.inkSoft));
+      bg = CoinColors.gold;
+      label = Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.smart_display_rounded,
+            color: CoinColors.onGold, size: 20),
+        const SizedBox(width: 6),
+        Text('Unlock · ${WalletScope.of(context)?.adProgress(item.id) ?? 0}'
+            '/${item.price} videos',
+            style: _text(16, FontWeight.w800, CoinColors.onGold)),
+      ]);
+      onTap = onBuy;
     }
     return Semantics(
       button: onTap != null,
@@ -600,12 +608,14 @@ class _StatePill extends StatelessWidget {
       child = CoinAmount(item.price,
           color: p.ink, fontSize: fs, coinSize: fs + 2);
     } else {
-      bg = p.paperDeep;
+      bg = CoinColors.gold.withValues(alpha: 0.18);
+      line = CoinColors.gold.withValues(alpha: 0.6);
+      final n = '${wallet.adProgress(item.id)}/${item.price}';
       child = Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.smart_display_rounded, size: fs + 3, color: p.inkSoft),
         const SizedBox(width: 3),
-        Text(small ? '×${item.price}' : '×${item.price} · soon',
-            style: _text(fs, FontWeight.w800, p.inkSoft)),
+        Text(small ? n : '$n videos',
+            style: _text(fs, FontWeight.w800, p.ink)),
       ]);
     }
     return Container(
@@ -657,7 +667,8 @@ class _Tick extends StatelessWidget {
 /// The buy sheet for a locked [item]: "Buy X?" with the price and what's left
 /// after, then Buy & equip (which calls [onBought] after [wallet] spends the
 /// coins). Short of coins, it says how many more and how to earn them. An
-/// item saved for rewarded ads says it unlocks with videos soon (F7).
+/// item saved for rewarded videos gets the watch-to-unlock sheet instead
+/// (F7): progress dots, "Watch video N of K", then Equip once unlocked.
 Future<void> showBuySheet(
   BuildContext context, {
   required CosmeticItem item,
@@ -673,6 +684,10 @@ Future<void> showBuySheet(
     builder: (sheet) {
       final p = sheet.palette;
       final forCoins = item.unlock == CosmeticUnlock.coins;
+      if (!forCoins) {
+        return _VideoUnlockSheet(
+            item: item, wallet: wallet, preview: preview, onUnlocked: onBought);
+      }
       final short = item.price - wallet.coins;
       final enough = forCoins && short <= 0;
       final what = item.type == CosmeticType.board
@@ -727,13 +742,7 @@ Future<void> showBuySheet(
               ),
             ]),
             const SizedBox(height: 16),
-            if (!forCoins)
-              Text(
-                'Unlocks by watching ${item.price} videos. Coming soon!',
-                textAlign: TextAlign.center,
-                style: _text(14, FontWeight.w600, p.inkSoft),
-              )
-            else if (enough)
+            if (enough)
               Text('You\'ll have ${wallet.coins - item.price} coins left.',
                   style: _text(14, FontWeight.w600, p.inkSoft))
             else ...[
@@ -770,4 +779,222 @@ Future<void> showBuySheet(
       );
     },
   );
+}
+
+String _what(CosmeticItem item) => item.type == CosmeticType.board
+    ? 'Board, tokens, dice, snakes & ladders'
+    : 'Background behind the game screens';
+
+/// The watch-to-unlock sheet (F7) for an item saved for rewarded videos:
+/// one dot per video, "Watch video N of K", and Equip once the last one
+/// unlocks it. Progress is kept between visits; today's shared cap greys the
+/// button out with "Come back tomorrow".
+class _VideoUnlockSheet extends StatefulWidget {
+  final CosmeticItem item;
+  final WalletController wallet;
+  final Widget preview;
+  final VoidCallback onUnlocked;
+
+  const _VideoUnlockSheet({
+    required this.item,
+    required this.wallet,
+    required this.preview,
+    required this.onUnlocked,
+  });
+
+  @override
+  State<_VideoUnlockSheet> createState() => _VideoUnlockSheetState();
+}
+
+class _VideoUnlockSheetState extends State<_VideoUnlockSheet> {
+  bool _busy = false;
+  bool _unavailable = false;
+
+  Future<void> _watch() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _unavailable = false;
+    });
+    await watchForItem(widget.wallet, widget.item.id,
+        unavailable: () => _unavailable = true);
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final item = widget.item;
+    return ListenableBuilder(
+      listenable: widget.wallet,
+      builder: (context, _) {
+        final wallet = widget.wallet;
+        final done = wallet.owns(item.id);
+        final total = item.price;
+        final watched = done ? total : wallet.adProgress(item.id);
+        final cap = !done && !wallet.canWatchAd(DateTime.now());
+        final line = done
+            ? 'It\'s yours to keep.'
+            : cap
+                ? '$watched of $total watched. You\'ve used today\'s '
+                    '${RewardRules.dailyAdCap} videos.'
+                : watched == 0
+                    ? 'Watch $total short videos to unlock it.'
+                    : '$watched of $total watched. Your progress is kept.';
+        Widget button;
+        if (done) {
+          button = _sheetButton(
+            'video-unlock-equip',
+            Text('Equip', style: _text(16, FontWeight.w800, Colors.white)),
+            AppColors.primary,
+            () {
+              widget.onUnlocked();
+              Navigator.of(context).pop();
+            },
+          );
+        } else if (cap) {
+          button = _sheetButton(
+            'video-unlock-cap',
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.schedule_rounded, color: p.inkSoft, size: 22),
+              const SizedBox(width: 7),
+              Text('Come back tomorrow',
+                  style: _text(16, FontWeight.w800, p.inkSoft)),
+            ]),
+            p.paperDeep,
+            null,
+          );
+        } else {
+          button = _sheetButton(
+            'video-unlock-watch',
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.smart_display_rounded,
+                  color: CoinColors.onGold, size: 22),
+              const SizedBox(width: 7),
+              Text('Watch video ${watched + 1} of $total',
+                  style: _text(16, FontWeight.w800, CoinColors.onGold)),
+            ]),
+            CoinColors.gold,
+            _busy ? null : _watch,
+          );
+        }
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: p.surfaceLine,
+                    borderRadius: BorderRadius.circular(2)),
+              ),
+              const SizedBox(height: 16),
+              Row(children: [
+                widget.preview,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(done ? '${item.name} unlocked!' : item.name,
+                            style: _text(20, FontWeight.w900, p.ink)),
+                        const SizedBox(height: 4),
+                        Text(_what(item),
+                            style: _text(12.5, FontWeight.w500, p.inkSoft)),
+                      ]),
+                ),
+              ]),
+              const SizedBox(height: 18),
+              _VideoDots(total: total, watched: watched, done: done),
+              const SizedBox(height: 10),
+              Text(line,
+                  key: const ValueKey('video-unlock-line'),
+                  textAlign: TextAlign.center,
+                  style: _text(14, FontWeight.w600, p.inkSoft)),
+              if (_unavailable) ...[
+                const SizedBox(height: 6),
+                Text(rewardedUnavailableText,
+                    key: const ValueKey('video-unlock-unavailable'),
+                    textAlign: TextAlign.center,
+                    style: _text(13, FontWeight.w700, p.ink)),
+              ],
+              const SizedBox(height: 16),
+              button,
+              const SizedBox(height: 6),
+              TextButton(
+                key: const ValueKey('video-unlock-close'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(done ? 'Later' : 'Not now',
+                    style: _text(15, FontWeight.w700, p.inkSoft)),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _sheetButton(
+          String key, Widget label, Color bg, VoidCallback? onTap) =>
+      Semantics(
+        button: true,
+        enabled: onTap != null,
+        child: Material(
+          color: bg,
+          borderRadius: AppRadii.buttonRadius,
+          child: InkWell(
+            key: ValueKey(key),
+            borderRadius: AppRadii.buttonRadius,
+            onTap: onTap,
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: Center(
+                  child: FittedBox(fit: BoxFit.scaleDown, child: label)),
+            ),
+          ),
+        ),
+      );
+}
+
+/// One dot per video: ticked once watched, the next one ringed.
+class _VideoDots extends StatelessWidget {
+  final int total;
+  final int watched;
+  final bool done;
+  const _VideoDots(
+      {required this.total, required this.watched, required this.done});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (var i = 0; i < total; i++) ...[
+        if (i > 0)
+          Container(
+            width: 34,
+            height: 3,
+            color: i < watched ? CoinColors.gold : p.surfaceLine,
+          ),
+        Container(
+          key: ValueKey('video-dot-$i'),
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: i < watched ? CoinColors.gold : p.paperDeep,
+            border: i == watched && !done
+                ? Border.all(color: CoinColors.gold, width: 2)
+                : null,
+          ),
+          child: i < watched
+              ? const Icon(Icons.check_rounded,
+                  size: 20, color: CoinColors.onGold)
+              : Icon(Icons.smart_display_rounded, size: 18, color: p.inkSoft),
+        ),
+      ],
+    ]);
+  }
 }

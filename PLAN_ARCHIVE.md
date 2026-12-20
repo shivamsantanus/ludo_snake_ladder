@@ -2779,3 +2779,68 @@ Roadmap entry as it stood when the work started (verbatim):
 - **Gotcha:** `showGeneralDialog` on this Flutter has no
   `reverseTransitionDuration`; `transitionDuration: Duration.zero` is
   enough since the popup animates itself.
+
+
+### Chunk: F7 Economy part 2 — rewarded videos (DONE 2026-12-20)
+Roadmap entry as it stood before it was ticked:
+
+- [ ] **F7 — Economy, part 2: rewarded ads.** Opt-in rewarded video (a new
+      AdMob rewarded unit): "watch to unlock this item", "watch to double this
+      match's coins", "watch for a free daily coin bonus", with a daily cap.
+      Do it after F11. See the "Economy" chunk. FIRST ITEM (user, at F11):
+      "watch an ad to double this match's coins" on the results view, next
+      to the "+N coins" line. USER PICKED **B** (2026-12-19): its own
+      full-width button under the coins line, "Watch an ad: double to +90"
+      (mockup `screenshots/mockups/f11/double_*.png`, right half; render
+      with `tool/screenshots/mockup_f11_test.dart`). Plays the full ad;
+      pays the match's coins again only in `onUserEarnedReward`. Needs a
+      rewarded unit the USER creates in AdMob, and the R3e consent prompt.
+      **F7 DECISIONS (user, 2026-12-19):** (1) No rewarded unit yet: build on
+      Google's test rewarded id with a marked TODO for the release id; the
+      USER creates the unit before R4 and Claude swaps it in. (2) Daily bonus
+      ad = a "Watch an ad: double to +N" button in the F11 bonus popup, under
+      Collect (no separate +50 tile). (3) Cap: **5 rewarded ads a day, shared**
+      by double-coins, double-bonus and item unlocks; once it's used up, the
+      buttons read "Come back tomorrow". (4) No interstitial after a match
+      whose rewarded ad was watched. Claude's defaults (not asked): online
+      matches can double too; no button when the match paid 0; one double
+      per match and per day's bonus; no "try it for one match".
+      Mockups rendered (awaiting the user's pick, no lib/ changes yet):
+      `flutter test tool/screenshots/mockup_f7_test.dart` (~5 s) →
+      `screenshots/mockups/f7/{results,bonus,unlock}_{light,dark}.png`:
+      results states (offer, doubled, cap used, no video), bonus popup
+      A (ad under Collect, lighter) vs B (ad first, "Just collect" link) +
+      the doubled state, and the watch-to-unlock tile pill (▶ 0/3 → 2/3 →
+      On) + sheet (progress dots, "Watch video N of 3", unlocked → Equip,
+      cap → "Come back tomorrow").
+
+**As built (2026-12-20):**
+- User's change at the mockups: "no need to tell watch ad to get, just show
+  get 2x, don't show ad anywhere". So the buttons read "Get 2× · +N" with a
+  ▶ icon; the shop's unlock sheet keeps "Watch video N of 3" (user: the rest
+  looked fine). Bonus popup: option A (2× under Collect, gold outline).
+- `lib/core/rewarded_ads.dart`: `RewardedResult` (rewarded / dismissed /
+  unavailable), `RewardedSource` (available, load, show(onReward)),
+  `AdMobRewarded` (loads after the SDK starts and after each show; `show`
+  with nothing loaded returns unavailable and starts a load).
+  `AdsService.rewarded` (tests swap in a fake; `resetForTest` restores it),
+  `rewardedAdUnitId` (Google TEST ids; release id is a TODO(R4)).
+- Wallet: `adsWatchedToday`, `canWatchAd`, `earnRewarded`, `adProgress`,
+  `watchedForItem` → `AdUnlockResult`; saved as `wallet.adsDay`,
+  `wallet.adsCount`, `wallet.adProgress` ("id:n" list).
+- `lib/economy/rewarded_offers.dart`: `watchForCoins` / `watchForItem`
+  (one video at a time), `rewardedOffersAvailable`, `DoubleCoinsButton`,
+  `DoubledTag`, `rewardedUnavailableText`.
+- Results: `GameResultView.coinsDoubled` + `onDoubleCoins`; both game
+  screens keep `_coinsDoubled` and arm the interstitial at match end
+  (`_matchEndAdPending`), showing it from `_showMatchEndAd()` on reset
+  (rematch) or dispose (back), unless doubled. The deferral has no test
+  (`maybeShowInterstitial` is a no-op without the plugin).
+- Daily popup: `showDailyBonus(onDouble:)`; home's `_doubleBonus` raises
+  `_held` so the chip counts the doubled amount on.
+- Shop: `_StatePill` / `_ActionButton` show "▶ n/K"; `showBuySheet` sends
+  ad items to `_VideoUnlockSheet` (dots, Watch video N of K, Equip / Later,
+  cap → Come back tomorrow).
+- Tests: `test/rewarded_test.dart` (12). Renders:
+  `flutter test tool/screenshots/mockup_f7_test.dart` →
+  `screenshots/mockups/f7/{built,results,bonus,unlock}_{light,dark}.png`.

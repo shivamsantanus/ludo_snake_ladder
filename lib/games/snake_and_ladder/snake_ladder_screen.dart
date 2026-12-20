@@ -8,7 +8,9 @@ import '../../core/ads_service.dart';
 import '../../core/audio_service.dart';
 import '../../core/game_event.dart';
 import '../../core/game_session.dart';
+import '../../core/rewarded_ads.dart';
 import '../../economy/match_coins.dart';
+import '../../economy/rewarded_offers.dart';
 import '../../economy/wallet_controller.dart';
 import '../../core/game_storage.dart';
 import '../../core/haptics_service.dart';
@@ -125,9 +127,16 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
   late final StreamSubscription<GameEvent> _audioSub;
   final GameStorage _storage = GameStorage();
 
-  // Fires the post-match interstitial once per finished match (the game notifies
-  // many times after a win); re-armed when a rematch clears the winner.
-  bool _matchEndAdShown = false;
+  // The post-match interstitial: armed once per finished match (the game
+  // notifies many times after a win), shown when the player leaves the
+  // results (rematch or back), and skipped when they took the "Get 2×"
+  // video (F7, user: no ad stacking). Re-armed when a rematch clears the
+  // winner.
+  bool _matchEndAdArmed = false;
+  bool _matchEndAdPending = false;
+
+  /// The match's coins were paid twice by a rewarded video (F7).
+  bool _coinsDoubled = false;
 
   /// Coins this match paid (F11): set once when the winner is decided, null
   /// again on a rematch. Null also when it paid nothing.
@@ -192,8 +201,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     }
   }
 
-  /// Game-state listener: persist, and fire the one-per-match interstitial the
-  /// moment a winner is decided (it shows full-screen over the results view).
+  /// Game-state listener: persist, pay the match, and arm the one-per-match
+  /// interstitial when a winner is decided (it shows as the results close).
   void _onGameChanged() {
     // A new roll is coming: the tag waits for the die to land again.
     if (game.lastRoll == 0 || (game.isMoving && !_wasMoving)) _shownRoll = 0;
@@ -203,14 +212,40 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
     if (game.winnerId != null) {
       _closePause();
       _payMatch();
-      if (!_matchEndAdShown) {
-        _matchEndAdShown = true;
-        AdsService.instance.maybeShowInterstitial();
+      if (!_matchEndAdArmed) {
+        _matchEndAdArmed = true;
+        _matchEndAdPending = true;
       }
     } else {
-      _matchEndAdShown = false; // rematch/reset re-arms it
+      _showMatchEndAd(); // leaving the results for a rematch
+      _matchEndAdArmed = false; // rematch/reset re-arms it
       _matchPaid = false;
       _coinsEarned = null;
+      _coinsDoubled = false;
+    }
+  }
+
+  /// Shows the finished match's interstitial, once, unless this device took
+  /// the "Get 2×" video for it.
+  void _showMatchEndAd() {
+    if (!_matchEndAdPending) return;
+    _matchEndAdPending = false;
+    if (!_coinsDoubled) AdsService.instance.maybeShowInterstitial();
+  }
+
+  /// "Get 2×" on the results view (F7): plays a rewarded video and, only
+  /// from its reward callback, pays the match's coins again.
+  Future<void> _doubleCoins() async {
+    final wallet = WalletScope.read(context);
+    final coins = _coinsEarned;
+    if (wallet == null || coins == null || _coinsDoubled) return;
+    final result =
+        await watchForCoins(wallet, coins: coins, reason: 'match doubled');
+    if (!mounted) return;
+    if (result == RewardedResult.rewarded) {
+      setState(() => _coinsDoubled = true);
+    } else if (result == RewardedResult.unavailable) {
+      showRewardedUnavailable(context);
     }
   }
 
@@ -448,6 +483,7 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
 
   @override
   void dispose() {
+    _showMatchEndAd(); // leaving the results for home
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(_onGameChanged);
     _handoff.dispose();
@@ -581,6 +617,8 @@ class _SnakeLadderScreenState extends State<SnakeLadderScreen>
             backIcon: online?.backIcon ?? Icons.home_rounded,
             onBackToMenu: () => Navigator.of(context).pop(),
             coinsEarned: _coinsEarned,
+            coinsDoubled: _coinsDoubled,
+            onDoubleCoins: _doubleCoins,
           );
         }
         return _buildPlay(sync);
