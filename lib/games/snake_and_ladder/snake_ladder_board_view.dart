@@ -177,8 +177,7 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView>
                 player: p,
                 position: widget.positions[p.id] ?? 0,
                 at: fanned
-                    ? centre +
-                        SnakeLadderBoardView.fanOffset(i, group.length)
+                    ? centre + SnakeLadderBoardView.fanOffset(i, group.length)
                     : centre,
                 size: fanned
                     ? SnakeLadderBoardView.fannedTokenSize
@@ -211,8 +210,8 @@ class _SnakeLadderBoardViewState extends State<SnakeLadderBoardView>
                   height: side + 2 * rim,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                          BoardSurface.frameRadius(side)),
+                      borderRadius:
+                          BorderRadius.circular(BoardSurface.frameRadius(side)),
                       boxShadow: [
                         BoxShadow(
                           color: skin.ludoShadow,
@@ -393,9 +392,10 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
       if (_motion == _Motion.zip) {
         widget.fx.climb(widget.effects, start, end, time);
       } else if (_motion == _Motion.swallow) {
-        const out = (_gulpIn + _gulpTravel) / (_gulpIn + _gulpTravel + _gulpOut);
-        widget.fx.hit(widget.effects, end, widget.player.color,
-            after: time * out);
+        const out =
+            (_gulpIn + _gulpTravel) / (_gulpIn + _gulpTravel + _gulpOut);
+        widget.fx
+            .hit(widget.effects, end, widget.player.color, after: time * out);
       }
     } else if (widget.at != old.at || widget.size != old.size) {
       // Its place in the square changed (someone arrived or left). A token
@@ -440,8 +440,8 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
         return _Pose(b, widget.size);
       case _Motion.settle:
         final e = Curves.easeOutCubic.transform(u);
-        return _Pose(Offset.lerp(a, b, e)!,
-            _fromSize + (widget.size - _fromSize) * e);
+        return _Pose(
+            Offset.lerp(a, b, e)!, _fromSize + (widget.size - _fromSize) * e);
       case _Motion.skip:
         // Ludo's skip (F14): a low hop, squashed at take-off and landing.
         return _Pose(
@@ -525,8 +525,8 @@ class _TokenState extends State<_Token> with SingleTickerProviderStateMixin {
                 width: t.size * 0.9 * cell * t.sx,
                 height: t.size * 0.34 * cell,
                 child: Opacity(
-                  opacity: (1 - 1.6 * t.lift).clamp(0.0, 1.0) *
-                      t.sx.clamp(0.0, 1.0),
+                  opacity:
+                      (1 - 1.6 * t.lift).clamp(0.0, 1.0) * t.sx.clamp(0.0, 1.0),
                   child: const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: RadialGradient(
@@ -666,11 +666,21 @@ class _BoardPainter extends CustomPainter {
       canvas.drawRect(rect, border);
 
       if (number == 1) {
-        _drawText(canvas, 'START', Offset(rect.left + cell * 0.1, rect.bottom - cell * 0.3),
-            cell * 0.13, skin.snlStartText, bold: true);
+        _drawText(
+            canvas,
+            'START',
+            Offset(rect.left + cell * 0.1, rect.bottom - cell * 0.3),
+            cell * 0.13,
+            skin.snlStartText,
+            bold: true);
       } else if (number == boardSize) {
-        _drawText(canvas, 'FINISH', Offset(rect.left + cell * 0.08, rect.bottom - cell * 0.3),
-            cell * 0.13, skin.snlFinishText, bold: true);
+        _drawText(
+            canvas,
+            'FINISH',
+            Offset(rect.left + cell * 0.08, rect.bottom - cell * 0.3),
+            cell * 0.13,
+            skin.snlFinishText,
+            bold: true);
       }
     }
   }
@@ -683,12 +693,12 @@ class _BoardPainter extends CustomPainter {
       final col = (c.dx - 0.5).round();
       final row = (c.dy - 0.5).round();
       final at = Offset(col * cell + cell * 0.08, row * cell + cell * 0.06);
-      _drawText(canvas, '$number', at, cell * 0.16, skin.snlNumber,
-          halo: true);
+      _drawText(canvas, '$number', at, cell * 0.16, skin.snlNumber, halo: true);
     }
   }
 
-  void _drawText(Canvas canvas, String text, Offset at, double fontSize, Color color,
+  void _drawText(
+      Canvas canvas, String text, Offset at, double fontSize, Color color,
       {bool bold = false, bool halo = false}) {
     final weight = bold ? FontWeight.bold : FontWeight.w500;
     // Optional white outline so the text stays readable over snakes/ladders.

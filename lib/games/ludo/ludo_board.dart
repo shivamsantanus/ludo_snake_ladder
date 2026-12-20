@@ -68,7 +68,8 @@ class LudoBoard extends StatefulWidget {
     [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], // 13-17 (green start at 13)
     [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14], // 18-23
     [7, 14], // 24
-    [8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9], // 25-30 (yellow start at 26)
+    [8, 14], [8, 13], [8, 12], [8, 11], [8, 10],
+    [8, 9], // 25-30 (yellow start at 26)
     [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], // 31-35
     [14, 8], [14, 7], [14, 6], // 36-38
     [13, 6], [12, 6], [11, 6], [10, 6], [9, 6], // 39-43 (blue start at 39)
@@ -80,16 +81,36 @@ class LudoBoard extends StatefulWidget {
   /// index 5 (adjacent to center). Matches `LudoToken.homeStretchIndex`.
   static const Map<LudoColor, List<List<int>>> _homeStretch = {
     LudoColor.red: [
-      [7, 1], [7, 2], [7, 3], [7, 4], [7, 5], [7, 6],
+      [7, 1],
+      [7, 2],
+      [7, 3],
+      [7, 4],
+      [7, 5],
+      [7, 6],
     ],
     LudoColor.green: [
-      [1, 7], [2, 7], [3, 7], [4, 7], [5, 7], [6, 7],
+      [1, 7],
+      [2, 7],
+      [3, 7],
+      [4, 7],
+      [5, 7],
+      [6, 7],
     ],
     LudoColor.yellow: [
-      [7, 13], [7, 12], [7, 11], [7, 10], [7, 9], [7, 8],
+      [7, 13],
+      [7, 12],
+      [7, 11],
+      [7, 10],
+      [7, 9],
+      [7, 8],
     ],
     LudoColor.blue: [
-      [13, 7], [12, 7], [11, 7], [10, 7], [9, 7], [8, 7],
+      [13, 7],
+      [12, 7],
+      [11, 7],
+      [10, 7],
+      [9, 7],
+      [8, 7],
     ],
   };
 
@@ -99,17 +120,31 @@ class LudoBoard extends StatefulWidget {
   /// sits at `col0+2` and `col0+4`, symmetric about that centre.
   static const Map<LudoColor, List<Offset>> _yardSlotCenters = {
     LudoColor.red: [Offset(2, 2), Offset(4, 2), Offset(2, 4), Offset(4, 4)],
-    LudoColor.green: [Offset(11, 2), Offset(13, 2), Offset(11, 4), Offset(13, 4)],
-    LudoColor.yellow: [Offset(11, 11), Offset(13, 11), Offset(11, 13), Offset(13, 13)],
-    LudoColor.blue: [Offset(2, 11), Offset(4, 11), Offset(2, 13), Offset(4, 13)],
+    LudoColor.green: [
+      Offset(11, 2),
+      Offset(13, 2),
+      Offset(11, 4),
+      Offset(13, 4)
+    ],
+    LudoColor.yellow: [
+      Offset(11, 11),
+      Offset(13, 11),
+      Offset(11, 13),
+      Offset(13, 13)
+    ],
+    LudoColor.blue: [
+      Offset(2, 11),
+      Offset(4, 11),
+      Offset(2, 13),
+      Offset(4, 13)
+    ],
   };
 
   @override
   State<LudoBoard> createState() => _LudoBoardState();
 }
 
-class _LudoBoardState extends State<LudoBoard>
-    with TickerProviderStateMixin {
+class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
   /// Breathes the active yard's colour ring (thickness + outer halo). Slow and
   /// gentle: it marks the turn, it shouldn't flash.
   late final AnimationController _pulse = AnimationController(
@@ -122,8 +157,8 @@ class _LudoBoardState extends State<LudoBoard>
 
   /// A token was knocked out on the square centred on [hit] and goes home to
   /// [home] over [time].
-  void _onKnock(MoveEffects look, Color color, Offset hit, Offset home,
-      Duration time) {
+  void _onKnock(
+      MoveEffects look, Color color, Offset hit, Offset home, Duration time) {
     _fx.hit(look, hit, color);
     // A token that doesn't fly home makes a second, matching entrance there.
     final wait = switch (look.knock) {
@@ -330,8 +365,8 @@ class _LudoBoardState extends State<LudoBoard>
               movable: movable,
               tapRadius: fanned ? discSize * 0.55 : null,
               knock: effects.knock,
-              onKnock: (hit, home, time) => _onKnock(effects,
-                  widget.view.colorOf(token.color), hit, home, time),
+              onKnock: (hit, home, time) => _onKnock(
+                  effects, widget.view.colorOf(token.color), hit, home, time),
               onTap: movable ? () => widget.onTokenTap(token) : null,
             ));
           }
@@ -375,8 +410,8 @@ class _LudoBoardState extends State<LudoBoard>
                   height: side + 2 * rim,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                          BoardSurface.frameRadius(side)),
+                      borderRadius:
+                          BorderRadius.circular(BoardSurface.frameRadius(side)),
                       boxShadow: [
                         BoxShadow(
                           color: skin.ludoShadow,
@@ -675,8 +710,7 @@ class _TokenMoverState extends State<_TokenMover>
       _Move.glide => Curves.easeOut.transform(u),
       _Move.hop => u,
       _Move.enter || _Move.home => Curves.easeInOutSine.transform(u),
-      _Move.knock when widget.knock != KnockMotion.fly =>
-        u < _sunk ? 0.0 : 1.0,
+      _Move.knock when widget.knock != KnockMotion.fly => u < _sunk ? 0.0 : 1.0,
       _Move.knock => u < _knockJolt
           ? 0.0
           : Curves.easeInOutSine.transform((u - _knockJolt) / (1 - _knockJolt)),
@@ -723,11 +757,13 @@ class _TokenMoverState extends State<_TokenMover>
       case _Move.knock when widget.knock == KnockMotion.sink:
         if (u < _surfaces) {
           return TokenPose(
-              scale: 1 - 0.55 * Curves.easeInOut.transform(math.min(1, u / _sunk)));
+              scale: 1 -
+                  0.55 * Curves.easeInOut.transform(math.min(1, u / _sunk)));
         }
         final w = (u - _surfaces) / (1 - _surfaces);
         return TokenPose(
-            lift: 1.1 * _bump(w), scale: 0.4 + 0.6 * Curves.easeOut.transform(w));
+            lift: 1.1 * _bump(w),
+            scale: 0.4 + 0.6 * Curves.easeOut.transform(w));
       case _Move.knock when widget.knock == KnockMotion.flicker:
         return TokenPose.rest;
       case _Move.knock:

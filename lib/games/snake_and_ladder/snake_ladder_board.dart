@@ -78,7 +78,8 @@ class BoardLayout {
       final rowFromBottom = n ~/ 10;
       final posInRow = n % 10;
       final gridRow = (9 - rowFromBottom).toDouble();
-      final gridCol = (rowFromBottom.isEven ? posInRow : 9 - posInRow).toDouble();
+      final gridCol =
+          (rowFromBottom.isEven ? posInRow : 9 - posInRow).toDouble();
       return (gridCol, gridRow);
     }
 
@@ -93,7 +94,8 @@ class BoardLayout {
 
     // Proper segment-intersection test (ignores shared endpoints/collinear —
     // endpoints are unique cells anyway).
-    double orient(double px, double py, double qx, double qy, double rx, double ry) =>
+    double orient(
+            double px, double py, double qx, double qy, double rx, double ry) =>
         (qx - px) * (ry - py) - (qy - py) * (rx - px);
     bool segsCross(List<double> s, double ax, double ay, double bx, double by) {
       final d1 = orient(s[0], s[1], s[2], s[3], ax, ay);
@@ -102,8 +104,10 @@ class BoardLayout {
       final d4 = orient(ax, ay, bx, by, s[2], s[3]);
       return ((d1 > 0) != (d2 > 0)) && ((d3 > 0) != (d4 > 0));
     }
+
     // Distance from point to segment, and min distance between two segments.
-    double ptSeg(double px, double py, double ax, double ay, double bx, double by) {
+    double ptSeg(
+        double px, double py, double ax, double ay, double bx, double by) {
       final dx = bx - ax, dy = by - ay;
       final len2 = dx * dx + dy * dy;
       final t = (len2 == 0 ? 0.0 : (((px - ax) * dx + (py - ay) * dy) / len2))
@@ -112,7 +116,10 @@ class BoardLayout {
       final ex = px - (ax + t * dx), ey = py - (ay + t * dy);
       return sqrt(ex * ex + ey * ey);
     }
-    double segDist(List<double> s, double ax, double ay, double bx, double by) => [
+
+    double segDist(
+            List<double> s, double ax, double ay, double bx, double by) =>
+        [
           ptSeg(ax, ay, s[0], s[1], s[2], s[3]),
           ptSeg(bx, by, s[0], s[1], s[2], s[3]),
           ptSeg(s[0], s[1], ax, ay, bx, by),
@@ -177,7 +184,10 @@ class BoardLayout {
     while (snakes.length < homeStretchSnakes && attempts++ < 12000) {
       final head = 91 + rng.nextInt(9); // 91..99
       final tail = head - (3 + rng.nextInt(20));
-      if (tail < 2 || !free(head) || !free(tail) || !withinRows(head, tail, 1, 4)) {
+      if (tail < 2 ||
+          !free(head) ||
+          !free(tail) ||
+          !withinRows(head, tail, 1, 4)) {
         continue;
       }
       final (ax, ay) = gridXY(head);
@@ -189,7 +199,8 @@ class BoardLayout {
     // A deliberate mix of sizes: some large (3–5 rows), the rest small (1–2).
     grow(ladders, true, (ladderCount * 0.4).round(), 3, 5); // large ladders
     grow(ladders, true, ladderCount, 1, 2); // fill with small ladders
-    grow(snakes, false, snakes.length + (snakeCount * 0.4).round(), 3, 5); // large
+    grow(snakes, false, snakes.length + (snakeCount * 0.4).round(), 3,
+        5); // large
     grow(snakes, false, snakeCount, 1, 2); // fill with small snakes
 
     return BoardLayout(snakes: snakes, ladders: ladders);

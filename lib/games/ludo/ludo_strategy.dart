@@ -43,7 +43,8 @@ LudoToken chooseLudoToken({
   BotLevel level = BotLevel.normal,
   math.Random? random,
 }) {
-  assert(movable.isNotEmpty, 'chooseLudoToken needs at least one movable token');
+  assert(
+      movable.isNotEmpty, 'chooseLudoToken needs at least one movable token');
   final opponents = opponentTokens.toList(growable: false);
 
   if (level == BotLevel.easy) {
@@ -91,8 +92,8 @@ LudoToken chooseLudoToken({
     return landing != null && safeCells.contains(landing); // onto a safe star
   }).toList();
   if (safeOrHome.isNotEmpty) {
-    safeOrHome
-        .sort((a, b) => _landingSteps(b, roll).compareTo(_landingSteps(a, roll)));
+    safeOrHome.sort(
+        (a, b) => _landingSteps(b, roll).compareTo(_landingSteps(a, roll)));
     return safeOrHome.first;
   }
 
@@ -198,12 +199,14 @@ int _threats(int cell, List<LudoToken> opponents, {LudoToken? except}) {
 /// The opponent token this move would capture, or null if it captures nothing.
 /// A capture requires landing on the shared path (not the home stretch) on a
 /// cell that isn't safe and holds at least one opponent token.
-LudoToken? _captureVictim(LudoToken token, int roll, List<LudoToken> opponents) {
+LudoToken? _captureVictim(
+    LudoToken token, int roll, List<LudoToken> opponents) {
   final landing = _landingSharedIndex(token, roll);
   if (landing == null || safeCells.contains(landing)) return null;
   LudoToken? victim;
   for (final o in opponents) {
-    if (o.sharedIndex == landing && (victim == null || o.steps > victim.steps)) {
+    if (o.sharedIndex == landing &&
+        (victim == null || o.steps > victim.steps)) {
       victim = o;
     }
   }

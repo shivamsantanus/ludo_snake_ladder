@@ -183,7 +183,10 @@ class LudoGame extends ChangeNotifier {
     }
     homeOrder[playerId]!.clear();
 
-    final left = [for (final p in players) if (!isOut(p.id)) p];
+    final left = [
+      for (final p in players)
+        if (!isOut(p.id)) p
+    ];
     if (left.length <= 1) {
       _autoMoveTimer?.cancel();
       movableTokens = [];
@@ -216,9 +219,8 @@ class LudoGame extends ChangeNotifier {
   /// order after the known ones.
   int? homeSlot(LudoToken token) {
     if (!token.isHome) return null;
-    final owner = playerColors.entries
-        .firstWhere((e) => e.value == token.color)
-        .key;
+    final owner =
+        playerColors.entries.firstWhere((e) => e.value == token.color).key;
     final order = homeOrder[owner] ?? const [];
     final i = order.indexOf(token.id);
     if (i >= 0) return i;
@@ -237,8 +239,7 @@ class LudoGame extends ChangeNotifier {
     final done = [
       for (final id in finishOrder) players.firstWhere((p) => p.id == id)
     ];
-    int steps(Player p) =>
-        tokens[p.id]!.fold(0, (sum, t) => sum + t.steps);
+    int steps(Player p) => tokens[p.id]!.fold(0, (sum, t) => sum + t.steps);
     final rest = [
       for (final p in players)
         if (!isOut(p.id)) p
@@ -259,10 +260,7 @@ class LudoGame extends ChangeNotifier {
 
   /// True when [rollDice] would be accepted right now.
   bool get canRoll =>
-      winnerId == null &&
-      movableTokens.isEmpty &&
-      !isResolving &&
-      !isAnimating;
+      winnerId == null && movableTokens.isEmpty && !isResolving && !isAnimating;
 
   /// True while the current player must pick which token to move.
   bool get awaitingTokenChoice => movableTokens.isNotEmpty && !isAnimating;
@@ -302,7 +300,8 @@ class LudoGame extends ChangeNotifier {
     if (movableTokens.length == 1) {
       _moveToken(movableTokens.first);
     } else {
-      message = '${currentPlayer.name} rolled $lastRoll — choose a token to move';
+      message =
+          '${currentPlayer.name} rolled $lastRoll — choose a token to move';
       notifyListeners();
       _scheduleAutoMove();
     }

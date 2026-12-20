@@ -154,29 +154,30 @@ class LudoPlayerCard extends StatelessWidget {
             place: place,
             size: avatarSize)
         : Container(
-      width: avatarSize,
-      height: avatarSize,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_light(c, 0.15), _deep(c, 0.15)],
-        ),
-        border: Border.all(color: Colors.white, width: 2),
-      ),
-      alignment: Alignment.center,
-      child: isBot
-          ? const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 20)
-          : Text(
-              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
+            width: avatarSize,
+            height: avatarSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_light(c, 0.15), _deep(c, 0.15)],
               ),
+              border: Border.all(color: Colors.white, width: 2),
             ),
-    );
+            alignment: Alignment.center,
+            child: isBot
+                ? const Icon(Icons.smart_toy_rounded,
+                    color: Colors.white, size: 20)
+                : Text(
+                    name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
+                  ),
+          );
 
     final align =
         dieOnRight ? CrossAxisAlignment.start : CrossAxisAlignment.end;

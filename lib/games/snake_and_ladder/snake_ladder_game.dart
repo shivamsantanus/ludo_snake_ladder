@@ -113,7 +113,8 @@ class SnakeLadderGame extends ChangeNotifier {
       StreamController<GameEvent>.broadcast();
   Stream<GameEvent> get events => _events.stream;
 
-  SnakeLadderGame(List<Player> players, {Dice? dice, BoardLayout? layout, Random? rng})
+  SnakeLadderGame(List<Player> players,
+      {Dice? dice, BoardLayout? layout, Random? rng})
       : dice = dice ?? Dice(),
         _rng = rng ?? Random(),
         _fixedLayout = layout,
@@ -234,7 +235,10 @@ class SnakeLadderGame extends ChangeNotifier {
       return;
     }
     forfeited.add(playerId);
-    final left = [for (final p in players) if (!isOut(p.id)) p];
+    final left = [
+      for (final p in players)
+        if (!isOut(p.id)) p
+    ];
     if (left.length <= 1) {
       winnerId = finishOrder.isNotEmpty
           ? finishOrder.first

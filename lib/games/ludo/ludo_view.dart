@@ -118,6 +118,6 @@ class LudoView {
       LudoColor.values.every((s) => other.paintOf(s) == paintOf(s));
 
   @override
-  int get hashCode => Object.hash(
-      quarterTurns, Object.hashAll(LudoColor.values.map(paintOf)));
+  int get hashCode =>
+      Object.hash(quarterTurns, Object.hashAll(LudoColor.values.map(paintOf)));
 }

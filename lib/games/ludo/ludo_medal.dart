@@ -85,7 +85,13 @@ class _RosettePainter extends CustomPainter {
         begin: flip ? Alignment.bottomRight : Alignment.topLeft,
         end: flip ? Alignment.topLeft : Alignment.bottomRight,
         colors: [
-          metal[2], metal[0], metal[1], metal[2], metal[3], metal[2], metal[1],
+          metal[2],
+          metal[0],
+          metal[1],
+          metal[2],
+          metal[3],
+          metal[2],
+          metal[1],
         ],
         stops: const [0, 0.18, 0.32, 0.5, 0.72, 0.88, 1],
       ).createShader(r);
@@ -198,7 +204,8 @@ class _RosettePainter extends CustomPainter {
     final s = size.width;
     final tails = ribbon;
     // With tails the medal sits high so they hang below it in the square.
-    final c = tails == null ? size.center(Offset.zero) : Offset(s / 2, s * 0.38);
+    final c =
+        tails == null ? size.center(Offset.zero) : Offset(s / 2, s * 0.38);
     final r = tails == null ? s * 0.48 : s * 0.32;
     if (tails != null) _tails(canvas, c, r, tails);
 
