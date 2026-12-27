@@ -27,6 +27,8 @@ App facts (for reference):
 | Flutter | 3.44.4 (Dart 3.12.2) |
 | AdMob app ID | `ca-app-pub-6089854441357564~6251788973` (in `AndroidManifest.xml`) |
 | Real banner unit | `ca-app-pub-6089854441357564/4938707302` (in `lib/core/ads_service.dart`) |
+| Real interstitial unit | `ca-app-pub-6089854441357564/3245796779` (in `lib/core/ads_service.dart`) |
+| Real rewarded unit | `ca-app-pub-6089854441357564/9183990219` (in `lib/core/ads_service.dart`) |
 
 > **Ads by build mode:** `debug` builds show Google **test** ads; `release`
 > builds show **real** ads. This is automatic — `AdsService.bannerAdUnitId`

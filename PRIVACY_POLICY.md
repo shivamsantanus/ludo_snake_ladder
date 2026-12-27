@@ -1,27 +1,28 @@
 # Privacy Policy — Board Games (Ludo & Snakes and Ladders)
 
 <!--
-  DRAFT for the developer. Before publishing:
-  1. Replace every [BRACKETED] placeholder.
-  2. Host this text at a public URL (GitHub Pages, Google Sites, your own
-     domain). Play Console needs that URL in the store listing and in the
-     data-safety form.
+  SOURCE COPY. The published copy is hand-written HTML at
+  https://shivamsantanus.github.io/privacy-policy/ (repo
+  shivamsantanus/shivamsantanus.github.io, file privacy-policy/index.html).
+  When this text changes, change that file too and push it.
+  Play Console needs that URL in the store listing and the data-safety form.
   3. Keep it in step with the app: update it (and the Play data-safety form)
      whenever an SDK or a new kind of data is added.
   Delete this comment block from the published copy.
 -->
 
-**Effective date:** [DATE, e.g. 1 January 2027]
+**Effective date:** 20 December 2026
 
 This policy explains what information the **Board Games** app ("the app",
-Android package `com.tristech.boardgames`), published by **[DEVELOPER NAME]**
-("we", "us"), collects, why, and the choices you have.
+Android package `com.tristech.boardgames`), published by **Shivam Sahoo
+(Tristech)** ("we", "us"), collects, why, and the choices you have.
 
 ## The short version
 
 - You don't create an account, and we never ask for your name, email, phone
   number, contacts, photos or location.
-- Your settings and any saved game stay **on your device**.
+- Your settings, coins, unlocked themes and any saved game stay **on your
+  device**. Coins are an in-game reward only; there are no purchases.
 - The app shows **ads from Google AdMob**. AdMob collects device information
   to show and measure ads. In the EEA, the UK and Switzerland you are asked
   for consent first, and you can change your choice at any time in
@@ -34,8 +35,9 @@ Android package `com.tristech.boardgames`), published by **[DEVELOPER NAME]**
 
 | What | Why |
 |---|---|
-| Settings (light/dark theme, sound, vibration) | To remember your preferences |
+| Settings (light/dark, game theme, background, sound, music, vibration, volumes) | To remember your preferences |
 | One saved, unfinished local game | So you can resume it later |
+| Coins, unlocked themes and backgrounds, daily-bonus streak, and how many reward videos you watched today | To run the in-game rewards and shop |
 | The last online room code you used | To pre-fill the rejoin box |
 
 This information never leaves your device. Uninstalling the app, or clearing
@@ -44,8 +46,11 @@ its data in Android settings, deletes it.
 ## Advertising (Google AdMob)
 
 The app shows banner ads and an occasional full-screen ad between matches,
-served by Google AdMob (Google LLC). To show, cap, measure and (where allowed)
-personalise ads, and to prevent fraud, the Google Mobile Ads SDK may collect:
+served by Google AdMob (Google LLC). It also offers **optional reward
+videos**: you choose to watch one to double the coins from a match or a daily
+bonus, or to unlock some themes. Nothing plays unless you tap the offer.
+
+To show, cap, measure and (where allowed) personalise ads, and to prevent fraud, the Google Mobile Ads SDK may collect:
 
 - your device's **advertising ID**, and app-set ID,
 - your **IP address**, which can indicate approximate location,
@@ -77,8 +82,10 @@ Google Firebase (Google LLC):
   service.
 - **Firebase Realtime Database** stores each game room: the room code, the
   display names typed in for each seat (for example "Player 1", or whatever
-  you enter), seat colours, which seats are bots, and the moves of the match.
-  Anyone who joins the same room with its code can see this.
+  you enter), seat colours, which seats are bots, the moves of the match, the
+  round number and last winner (for rematches), and the quick emotes sent in
+  the match (a fixed set of emoji and short phrases; there is no free-text
+  chat). Anyone who joins the same room with its code can see this.
   Our servers are in Singapore (`asia-southeast1`).
 - When the host closes a room, its data is deleted. Rooms that are abandoned
   without being closed may stay until we clean them up.
@@ -98,24 +105,19 @@ name. Firebase privacy information: <https://firebase.google.com/support/privacy
 
 - **On-device data:** deleted when you uninstall the app or clear its data.
 - **Anonymous Firebase ID and room data:** you can ask us to delete them by
-  emailing **[CONTACT EMAIL]**. Because the ID is anonymous, tell us the room
+  emailing **shivam.tristech@outlook.com**. Because the ID is anonymous, tell us the room
   codes you used and roughly when, so we can find the data.
 - **Advertising data:** held by Google under its own policies (see the links
   above). You can reset your advertising ID at any time.
 
 ## Children
 
-[CHOOSE ONE, to match the target audience you declare in Play Console:]
-
-[OPTION A — general audience:] The app is not directed at children under 13
-(or the minimum age in your country), and we do not knowingly collect personal
-information from them. If you believe a child has used online play and want
-that data removed, contact us at the email below.
-
-[OPTION B — includes children:] If you choose a target audience that includes
-children, Google Play's Families Policy applies. The app's ad and Firebase
-setup must change first (child-directed ad requests, Families-certified ad
-SDKs). Rewrite this section after that is done.
+<!-- Audience 13+ (confirmed 2026-12-22). If it ever includes under-13s, the
+     Families Policy applies: change the ad setup first, then rewrite this. -->
+The app is not directed at children under 13 (or the minimum age in your
+country), and we do not knowingly collect personal information from them. If
+you believe a child has used online play and want that data removed, contact
+us at the email below.
 
 ## Security
 
@@ -131,4 +133,4 @@ store listing.
 
 ## Contact
 
-[DEVELOPER NAME] — **[CONTACT EMAIL]**
+Shivam Sahoo (Tristech) — **shivam.tristech@outlook.com**

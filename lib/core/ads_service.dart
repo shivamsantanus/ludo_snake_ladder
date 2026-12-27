@@ -162,10 +162,10 @@ class AdsService {
   static const _testRewardedAndroid = 'ca-app-pub-3940256099942544/5224354917';
   static const _testRewardedIos = 'ca-app-pub-3940256099942544/1712485313';
 
-  // TODO(R4): the user creates a rewarded unit in AdMob for the "Board Games"
-  // Android app; put its id here. Until then release builds use the TEST unit
-  // too (no real rewarded ads are served, and none are clicked by us).
-  static const _releaseRewardedAndroid = _testRewardedAndroid;
+  // Real rewarded unit for the "Board Games" Android app (created 2026-12-20)
+  // — used in release builds only (debug always serves the test unit above).
+  // iOS has no registered app yet, so it stays on the test unit.
+  static const _releaseRewardedAndroid = 'ca-app-pub-6089854441357564/9183990219';
   static const _releaseRewardedIos = _testRewardedIos;
 
   /// The rewarded ad unit ID for the current platform and build mode.
