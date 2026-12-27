@@ -165,10 +165,48 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       **NEEDS USER (do before R4, listed there too):** back up the `.jks` +
       `android/key.properties`; fill in and host the privacy policy; create
       the AdMob GDPR consent message.
-- [ ] **R4 — Publish (mostly the user; Claude drafts).** Play Console app,
+- [~] **R4 — Publish (mostly the user; Claude drafts).** Play Console app,
       store listing text, data-safety and content-rating forms, upload the
-      bundle. FIRST (user, from R3): create the AdMob REWARDED unit (F7) so
-      Claude can put its id in `ads_service.dart`; back up the upload keystore +
+      bundle. DONE 2026-12-20: AdMob REWARDED unit created
+      (`ca-app-pub-6089854441357564/9183990219`, in `_releaseRewardedAndroid`).
+      AdMob account = publisher `pub-6089854441357564` (Firebase CLI on this PC
+      is `shivamsantanusahoo@gmail.com`; same Google account not confirmed).
+      Privacy policy FILLED 2026-12-20: Shivam Sahoo (Tristech),
+      shivam.tristech@outlook.com, effective 20 Dec 2026; brought up to date
+      (coins, reward videos, emotes, rematch). Children = general audience
+      13+ PROVISIONAL until the user confirms. HOSTED 2026-12-20 on GitHub
+      Pages (public repo `shivamsantanus/shivamsantanus.github.io`, local
+      `D:\Projects\shivamsantanus.github.io`, hand-written HTML: edit
+      `privacy-policy/index.html` there whenever `PRIVACY_POLICY.md`
+      changes). Privacy URL `https://shivamsantanus.github.io/privacy-policy/`;
+      developer website `https://shivamsantanus.github.io`; `app-ads.txt`
+      live at its root (`google.com, pub-6089854441357564, DIRECT,
+      f08c47fec0942fa0`).
+      USER DECISION 2026-12-22: **ship v1 with online play HIDDEN** (R1 not
+      passed). `kOnlinePlayEnabled = false` in `home_screen.dart` drops the
+      "Play online" card (and "online" from the footer); the online code
+      stays in the app, unreachable, and Firebase only starts when the lobby
+      opens, so v1 sends nothing to Firebase. Test in `home_screen_test.dart`
+      (537 pass). When R1 passes: flip the flag, bump the version, and the
+      data-safety form must then add Firebase's data.
+      USER 2026-12-22: no Play Console account yet; it will be PERSONAL (so
+      the 12-tester / 14-day closed test applies before production).
+      Audience 13+ CONFIRMED. Countries: everywhere. Wants the ₹ coin
+      replaced for a worldwide audience: options A–D in
+      `screenshots/mockups/star_currency/options.png`
+      (`tool/screenshots/mockup_star_currency_test.dart`), not picked yet;
+      can ship in a closed-test update.
+      AdMob GDPR message "Board Games GDPR" PUBLISHED 2026-12-22 (Consent,
+      Manage options and Do not consent on for all countries, privacy URL
+      above). EEA consent form not yet seen in the app: check with a
+      debug geography EEA build.
+      2026-12-27: Play Console account READY (user). Bundle rebuilt as
+      `1.0.0+3` (59.4 MB, upload-key signature verified, targetSdk 36, 537
+      tests pass, analyze clean). Form answers and listing text are in
+      `store/PLAY_CONSOLE.md`; icon converted to 32-bit PNG. LEFT: coin symbol
+      pick (A-D), feature graphic 1024x500, phone screenshots 1080x1920,
+      internal test on a real phone, then the 12-tester closed test.
+      FIRST (user, from R3): back up the upload keystore +
       `key.properties`; replace the `[PLACEHOLDERS]` in `PRIVACY_POLICY.md`
       (developer name, contact email, date, and the Children section: pick
       the target audience, since an audience with under-13s brings in the
@@ -217,7 +255,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       in `PLAN_ARCHIVE.md`. NOT yet checked on a phone: next device build,
       play a turn in each theme and judge the animations' speed and size.
 **NEXT UP:** F23 (paid "remove ads") or the phone pass; F7 is done
-(2026-12-20) and waits only on the USER's AdMob rewarded unit for R4.
+(2026-12-20) and its real rewarded unit is wired (R4).
 - [x] **F19 — Snakes & Ladders: bring it level with Ludo.** DONE
       2026-12-15 (381 tests, analyze clean). Corner player cards holding
       the die (as Ludo), the toss die with the burst + "Again!" on a 1,
@@ -315,9 +353,7 @@ rewrite. See the "Customization" and "Economy" chunks.
       interstitial now shows when the player LEAVES the results (Rematch /
       Back) and is skipped if they took 2× (it used to fire as the match
       ended, before 2× could be tapped). Details: "Chunk: F7" in
-      `PLAN_ARCHIVE.md`. **NEEDS USER before R4:** create the rewarded unit
-      in AdMob; Claude puts its id in `_releaseRewardedAndroid` (release
-      builds use Google's TEST rewarded unit until then). NOT yet checked on
+      `PLAN_ARCHIVE.md`. Real rewarded unit wired 2026-12-20 (R4). NOT yet checked on
       a phone: watch a test video for each offer, and see that a match you
       doubled shows no interstitial when you leave the results.
 - [ ] **F23 — Paid "remove ads" (Play Billing).** Wanted by the user
