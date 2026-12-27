@@ -10,13 +10,16 @@ import 'package:ludo_snake_ladder/core/settings_controller.dart';
 import 'package:ludo_snake_ladder/screens/home_screen.dart';
 import 'package:ludo_snake_ladder/theme/app_theme.dart';
 
-Widget _app({bool reduceMotion = false}) {
+Widget _app({bool reduceMotion = false, bool showOnline = true}) {
   return MaterialApp(
     theme: AppTheme.light,
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-        child: HomeScreen(settings: SettingsController()),
+        child: HomeScreen(
+          settings: SettingsController(),
+          showOnline: showOnline,
+        ),
       ),
     ),
   );
@@ -56,6 +59,24 @@ void main() {
     final title = tester.getRect(find.text('Play online'));
     expect(tag.top, greaterThan(globe.center.dy));
     expect(tag.right, lessThan(title.left));
+  });
+
+  testWidgets('the v1 release hides online play', (tester) async {
+    // The shipped default: no "Play online" card, no online footer text.
+    expect(kOnlinePlayEnabled, isFalse);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: HomeScreen(settings: SettingsController()),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Ludo'), findsOneWidget);
+    expect(find.text('Snakes & Ladders'), findsOneWidget);
+    expect(find.text('Play online'), findsNothing);
+    expect(find.text('PREVIEW'), findsNothing);
+    expect(find.textContaining('online'), findsNothing);
   });
 
   testWidgets('opening animation plays once, then the page is at rest',

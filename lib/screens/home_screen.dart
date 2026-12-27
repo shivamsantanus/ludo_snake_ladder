@@ -26,10 +26,24 @@ enum GameType { ludo, snakeAndLadder }
 /// this timeline with [_IntroStep] (start + duration, in seconds).
 const double _introSeconds = 2.2;
 
+/// Whether the "Play online" card shows on home. OFF for the v1 store release
+/// (decided 2026-12-22: the two-phone online test, R1, isn't finished). Flip
+/// to true, and bump the version, once R1 passes. The online code stays in
+/// the app; only its entry point is hidden.
+const bool kOnlinePlayEnabled = false;
+
 class HomeScreen extends StatefulWidget {
   final SettingsController settings;
 
-  const HomeScreen({super.key, required this.settings});
+  /// Show the "Play online" card. Defaults to [kOnlinePlayEnabled]; tests
+  /// pass it explicitly.
+  final bool showOnline;
+
+  const HomeScreen({
+    super.key,
+    required this.settings,
+    this.showOnline = kOnlinePlayEnabled,
+  });
 
   /// The opening animation runs once per app launch. Later HomeScreens (a
   /// rebuilt route, a hot restart of the widget) show the page at rest.
@@ -359,28 +373,31 @@ class _HomeScreenState extends State<HomeScreen>
                                               _open(GameType.snakeAndLadder),
                                         ),
                                       ),
-                                      const SizedBox(height: 16),
-                                      _step(
-                                        1.45,
-                                        0.55,
-                                        dy: 48,
-                                        _GameCard(
-                                          title: 'Play online',
-                                          subtitle:
-                                              'Create a room, share the code',
-                                          accent: AppColors.playerBlue,
-                                          motif: const Padding(
-                                            padding: EdgeInsets.only(bottom: 14),
-                                            child: Icon(
-                                              Icons.public_rounded,
-                                              color: AppColors.playerBlue,
-                                              size: 34,
+                                      if (widget.showOnline) ...[
+                                        const SizedBox(height: 16),
+                                        _step(
+                                          1.45,
+                                          0.55,
+                                          dy: 48,
+                                          _GameCard(
+                                            title: 'Play online',
+                                            subtitle:
+                                                'Create a room, share the code',
+                                            accent: AppColors.playerBlue,
+                                            motif: const Padding(
+                                              padding:
+                                                  EdgeInsets.only(bottom: 14),
+                                              child: Icon(
+                                                Icons.public_rounded,
+                                                color: AppColors.playerBlue,
+                                                size: 34,
+                                              ),
                                             ),
+                                            tag: const _PreviewTag(),
+                                            onTap: _openOnline,
                                           ),
-                                          tag: const _PreviewTag(),
-                                          onTap: _openOnline,
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -389,7 +406,9 @@ class _HomeScreenState extends State<HomeScreen>
                                   0.5,
                                   Center(
                                     child: Text(
-                                      'Pass-and-play or online · 2–4 players',
+                                      widget.showOnline
+                                          ? 'Pass-and-play or online · 2–4 players'
+                                          : 'Pass-and-play or vs bots · 2–4 players',
                                       textAlign: TextAlign.center,
                                       style: textTheme.bodyMedium
                                           ?.copyWith(color: palette.inkSoft),
