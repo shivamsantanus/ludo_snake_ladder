@@ -59,8 +59,11 @@ The app contains ads. Some optional rewards are offered for watching a video.
 **Graphics**
 
 - App icon: `store/play_icon_512.png` (ready)
-- Feature graphic: 1024 x 500, JPEG or 24-bit PNG, no alpha. Required. TO DO
-- Phone screenshots: 2 to 8, no alpha; at least four at 1080 x 1920 recommended. TO DO
+- Feature graphic: `store/graphics/feature_graphic.png` (1024 x 500)
+- Phone screenshots: `store/graphics/01_ludo.png` to `06_ocean_snakes.png`, in
+  that order (1080 x 1920)
+- To redraw them: `flutter test tool/screenshots/store_graphics_test.dart`, then
+  `python tool/screenshots/flatten_store_graphics.py`
 
 ## App content
 

@@ -203,9 +203,13 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       2026-12-27: Play Console account READY (user). Bundle rebuilt as
       `1.0.0+3` (59.4 MB, upload-key signature verified, targetSdk 36, 537
       tests pass, analyze clean). Form answers and listing text are in
-      `store/PLAY_CONSOLE.md`; icon converted to 32-bit PNG. LEFT: coin symbol
-      pick (A-D), feature graphic 1024x500, phone screenshots 1080x1920,
-      internal test on a real phone, then the 12-tester closed test.
+      `store/PLAY_CONSOLE.md`; icon converted to 32-bit PNG. Internal test
+      LIVE 2026-12-27. Feature graphic + 6 phone screenshots drawn 2027-01-01
+      (`store/graphics/`, no coin shown), waiting for the user's OK. LEFT:
+      check the internal build on a real phone, Dashboard setup forms, the
+      12-tester / 14-day closed test, coin symbol pick (A-D, can ship as an
+      update). Found: Ludo's "Pick a token" label is cut to "Pick a to…" on
+      360 dp wide phones; fix in the next build.
       FIRST (user, from R3): back up the upload keystore +
       `key.properties`; replace the `[PLACEHOLDERS]` in `PRIVACY_POLICY.md`
       (developer name, contact email, date, and the Children section: pick
