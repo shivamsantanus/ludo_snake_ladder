@@ -414,11 +414,11 @@ void main() {
               child: tilted(_board('classic', ludo: false), 420, 14)),
           const Center(
             child: Text(
-              'Ludo\n& Snakes\nand Ladders',
+              'Ludo\n& Snakes',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Roboto',
-                fontSize: 64,
+                fontSize: 84,
                 height: 1.08,
                 letterSpacing: -1,
                 fontWeight: FontWeight.w900,

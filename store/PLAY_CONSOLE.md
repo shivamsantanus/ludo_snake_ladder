@@ -8,7 +8,7 @@ Copy each value into the matching Play Console field. Google's rules checked
 
 | Field | Value |
 |---|---|
-| App name | Ludo & Snakes and Ladders |
+| App name | Ludo & Snakes |
 | Package | `com.tristech.boardgames` |
 | Default language | English |
 | App or game | Game |

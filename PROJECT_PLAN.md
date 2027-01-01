@@ -205,8 +205,9 @@ bundle mean R4 rebuilds it with a bumped `+N` anyway).
       tests pass, analyze clean). Form answers and listing text are in
       `store/PLAY_CONSOLE.md`; icon converted to 32-bit PNG. Internal test
       LIVE 2026-12-27. Feature graphic + 6 phone screenshots drawn 2027-01-01
-      (`store/graphics/`, no coin shown), waiting for the user's OK. LEFT:
-      check the internal build on a real phone, Dashboard setup forms, the
+      (`store/graphics/`, no coin shown). Store name is "Ludo & Snakes" (user,
+      2027-01-01); banner matches. Dashboard forms filled; closed test being
+      set up. LEFT: check the internal build on a real phone, the
       12-tester / 14-day closed test, coin symbol pick (A-D, can ship as an
       update). Found: Ludo's "Pick a token" label is cut to "Pick a to…" on
       360 dp wide phones; fix in the next build.
